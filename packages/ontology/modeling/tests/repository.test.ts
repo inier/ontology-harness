@@ -109,7 +109,8 @@ describe.each(adapters)('$name 仓储契约', ({ create }) => {
       }),
     ).toThrowError('联动失败');
 
-    expect(store.models.list().map((item) => item.modelCode)).toEqual(['MDL_BASE']);
+    // 回滚目标是上一次已提交的状态：MDL_OK 必须保留，事务内的新增与改写必须全部撤销
+    expect(store.models.list().map((item) => item.modelCode)).toEqual(['MDL_BASE', 'MDL_OK']);
     expect(store.models.list()[0]?.modelName).toBe('模型MDL_BASE');
     expect(store.releases.listAll()).toEqual([]);
     expect(store.validations.listAll()).toEqual([]);

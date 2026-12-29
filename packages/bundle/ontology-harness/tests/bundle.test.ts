@@ -35,12 +35,12 @@ const bundleJson = readJson('../package.json') as {
   files: string[];
   dsh: { bundle: { id: string; plugins: { package: string; runtime: string; version: string }[] } };
 };
-const hostJson = readJson('../../ontology/modeling/package.json') as {
+const hostJson = readJson('../../../ontology/modeling/package.json') as {
   name: string;
   version: string;
   dsh: { plugin: { id: string; runtime: string; entry: string; provides: string[]; tools: string[] } };
 };
-const clientJson = readJson('../../client/ui-ontology/package.json') as {
+const clientJson = readJson('../../../client/ui-ontology/package.json') as {
   name: string;
   version: string;
   dsh: { client: { id: string; runtime: string; entry: string } };
