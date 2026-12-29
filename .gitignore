@@ -11,3 +11,7 @@ dist/
 *.sqlite
 *.sqlite3
 data/
+
+# test & coverage outputs
+coverage/
+.vitest/

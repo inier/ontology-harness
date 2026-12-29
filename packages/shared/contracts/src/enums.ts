@@ -1,0 +1,44 @@
+/**
+ * 枚举值逐字取自 yaml/m1-object-model.yaml，禁止另造别名。
+ */
+
+/** AGG-ONTOLOGY-MODEL.currentStatus / AGG-ONTOLOGY-MODEL.lifecycle */
+export const MODEL_STATUSES = ['草稿', '已发布', '已归档'] as const;
+export type ModelStatus = (typeof MODEL_STATUSES)[number];
+
+/** AGG-ONTOLOGY-MODEL.latestValidationResult */
+export const VALIDATION_RESULTS = ['未校验', '通过', '不通过'] as const;
+export type ValidationResult = (typeof VALIDATION_RESULTS)[number];
+
+/** OntologyElementDefinition.elementType / AGG-SEMANTIC-ENTRY.elementType（Palantir 本体元素类型，C-04） */
+export const ELEMENT_TYPES = ['对象类型', '属性类型', '链接类型', '操作类型', '函数', '接口'] as const;
+export type ElementType = (typeof ELEMENT_TYPES)[number];
+
+/** OntologyElementDefinition.enabledStatus */
+export const ENABLED_STATUSES = ['启用', '停用'] as const;
+export type EnabledStatus = (typeof ENABLED_STATUSES)[number];
+
+/** AGG-ONTOLOGY-VALIDATION.validationConclusion */
+export const VALIDATION_CONCLUSIONS = ['通过', '不通过'] as const;
+export type ValidationConclusion = (typeof VALIDATION_CONCLUSIONS)[number];
+
+/** AGG-ONTOLOGY-VALIDATION.lifecycle：校验记录一次性只增 */
+export const VALIDATION_RECORD_LIFECYCLE = ['已记录'] as const;
+
+/** AGG-ONTOLOGY-RELEASE.releaseStatus / lifecycle */
+export const RELEASE_STATUSES = ['可用', '已停用', '已归档'] as const;
+export type ReleaseStatus = (typeof RELEASE_STATUSES)[number];
+
+/** AGG-SEMANTIC-ENTRY.entryStatus / lifecycle */
+export const ENTRY_STATUSES = ['有效', '失效'] as const;
+export type EntryStatus = (typeof ENTRY_STATUSES)[number];
+
+/** 逻辑删除标记：flag=0 有效，flag=1 已逻辑删除 */
+export const FLAG_ACTIVE = 0;
+export const FLAG_DELETED = 1;
+
+/** 链接类型 relatedDefKey 的源/目标对象类型分隔约定（INV-16 需要两端标识） */
+export const LINK_ENDPOINT_SEPARATOR = '->';
+
+/** 非链接类型 relatedDefKey 的多引用分隔约定 */
+export const RELATED_KEY_SEPARATOR = ',';
