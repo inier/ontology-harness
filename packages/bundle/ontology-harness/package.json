@@ -1,0 +1,43 @@
+{
+  "name": "@ontology-harness/ontology-harness-bundle",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "本体驱动 Harness DSH 组合包：挂载本体建模 Host 插件与 Client 界面插件，不修改 DSH 核心",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "cordis.patch.yml", "README.md"],
+  "dsh": {
+    "bundle": {
+      "id": "ontology-harness",
+      "plugins": [
+        {
+          "package": "@ontology-harness/ontology-modeling",
+          "runtime": "host",
+          "version": "0.1.0"
+        },
+        {
+          "package": "@ontology-harness/ui-ontology",
+          "runtime": "client",
+          "version": "0.1.0"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ontology-harness/contracts": "workspace:*",
+    "@ontology-harness/ontology-modeling": "workspace:*",
+    "@ontology-harness/ui-ontology": "workspace:*"
+  }
+}

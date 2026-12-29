@@ -1,0 +1,50 @@
+{
+  "name": "@ontology-harness/ui-ontology",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "本体建模域 Client 界面插件包：MU 菜单与 S01~S04 屏幕/操作点元数据（本切片不做完整页面渲染）",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "import": "./dist/client.js"
+    }
+  },
+  "files": ["dist", "README.md"],
+  "dsh": {
+    "client": {
+      "id": "ui-ontology",
+      "runtime": "client",
+      "entry": "./dist/client.js",
+      "menus": ["menu-ontology"],
+      "screens": [
+        "frmOntologyModelList",
+        "frmOntologyElementEdit",
+        "frmOntologyReleaseList",
+        "frmOntologyQuery"
+      ]
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh": "*"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ontology-harness/contracts": "workspace:*"
+  }
+}
