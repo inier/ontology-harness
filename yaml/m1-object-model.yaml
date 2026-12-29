@@ -1,0 +1,1296 @@
+model_type: OBJECT
+version: '2.1'
+domain: 本体驱动 Harness
+aggregates:
+- id: AGG-ONTOLOGY-MODEL
+  name: 本体模型
+  alias: OntologyModel
+  aggregateType: AGGREGATE_ROOT
+  description: 面向一个业务领域的 Palantir 风格业务本体定义容器，承载本体元素定义并支持校验与发布
+  lifecycle:
+  - 草稿
+  - 已发布
+  - 已归档
+  tags:
+  - 本体建模域
+  attributes:
+  - name: modelCode
+    label: 模型编码
+    type: String
+    required: true
+    unique: true
+    description: 系统自动生成；业务唯一标识
+  - name: modelName
+    label: 模型名称
+    type: String
+    required: true
+    unique: true
+    description: 2～50 字符，REF-01
+    refRules:
+    - name: 模型名称长度
+      description: 2～50 字符
+      expression: LENGTH(value) >= 2 AND LENGTH(value) <= 50
+      violationMessage: 模型名称长度必须为 2～50 个字符
+      enforcedAt: ALWAYS
+  - name: businessDomain
+    label: 业务域
+    type: String
+    required: true
+    description: 模型所属业务领域
+  - name: modelDescription
+    label: 模型说明
+    type: String
+    description: 建模目的与覆盖范围
+  - name: currentStatus
+    label: 当前状态
+    type: Enum
+    required: true
+    defaultValue: 草稿
+    enumValues:
+    - 草稿
+    - 已发布
+    - 已归档
+    description: 状态机：草稿→已发布→已归档
+  - name: currentVersionNo
+    label: 当前版本号
+    type: String
+    description: 最近一次发布的版本号，发布后回填
+  - name: latestValidationResult
+    label: 最近校验结论
+    type: Enum
+    required: true
+    defaultValue: 未校验
+    enumValues:
+    - 未校验
+    - 通过
+    - 不通过
+    description: 由最近一次校验记录回填
+  - name: businessOwner
+    label: 业务负责人
+    type: String
+    description: 业务建模负责人
+  entities:
+  - name: 本体元素定义
+    alias: OntologyElementDefinition
+    description: 本体模型内按 Palantir 本体元素类型组织的定义条目
+    localId: definitionCode
+    cardinality: ONE_OR_MORE
+    cascadeDelete: true
+    attributes:
+    - name: definitionCode
+      label: 定义编码
+      type: String
+      required: true
+      unique: true
+    - name: modelCode
+      label: 所属本体模型编码
+      type: String
+      required: true
+      description: 聚合内冗余关联键
+    - name: elementType
+      label: 元素类型
+      type: Enum
+      required: true
+      enumValues:
+      - 对象类型
+      - 属性类型
+      - 链接类型
+      - 操作类型
+      - 函数
+      - 接口
+    - name: elementKey
+      label: 元素标识
+      type: String
+      required: true
+      description: Palantir 风格 API 名称，同模型同类型唯一（INV-01）
+    - name: elementName
+      label: 元素名称
+      type: String
+      required: true
+    - name: parentDefKey
+      label: 所属定义标识
+      type: String
+      description: 属性类型所属对象类型标识等
+    - name: relatedDefKey
+      label: 关联定义标识
+      type: String
+      description: 链接类型源/目标对象类型、操作/函数/接口引用定义标识
+    - name: definitionContent
+      label: 定义内容
+      type: String
+      required: true
+      description: 元素定义详情（数据类型、基数、参数、提交规则、写回动作、函数实现引用、接口契约等）
+    - name: enabledStatus
+      label: 启停状态
+      type: Enum
+      required: true
+      defaultValue: 启用
+      enumValues:
+      - 启用
+      - 停用
+    - name: sortOrder
+      label: 排序号
+      type: Integer
+  invariants:
+  - name: INV-01 元素标识唯一
+    expression: UNIQUE(elementDefinitions.elementType, elementDefinitions.elementKey)
+    violationMessage: 同一本体模型下同一元素类型的元素标识不可重复
+    enforcedAt: ALWAYS
+  - name: INV-16 链接类型端点对象类型有效
+    expression: 'FOREACH l IN elementDefinitions[elementType==''链接类型''] : EXISTS o1,o2 IN elementDefinitions[elementType==''对象类型''] WHERE o1.elementKey IN l.relatedDefKey AND o2.elementKey IN l.relatedDefKey'
+    violationMessage: 链接类型的源/目标对象类型标识必须存在于同一模型的对象类型定义中
+    enforcedAt: ALWAYS
+  - name: INV-17 属性/操作/函数/接口引用定义有效
+    expression: 'FOREACH e IN elementDefinitions[elementType!=''对象类型''] : e.parentDefKey IS NULL OR EXISTS p IN elementDefinitions WHERE p.elementKey == e.parentDefKey'
+    violationMessage: 属性/操作/函数/接口引用定义必须存在于同一模型定义中
+    enforcedAt: ALWAYS
+- id: AGG-ONTOLOGY-VALIDATION
+  name: 本体校验记录
+  alias: OntologyValidationRecord
+  aggregateType: AGGREGATE_ROOT
+  description: 对某本体模型执行一致性校验的一次结果记录
+  lifecycle:
+  - 已记录
+  tags:
+  - 本体建模域
+  attributes:
+  - name: validationCode
+    label: 校验编码
+    type: String
+    required: true
+    unique: true
+  - name: modelCode
+    label: 所属本体模型
+    type: AggregateRootRef
+    targetAggregate: AGG-ONTOLOGY-MODEL
+    required: true
+  - name: validationTime
+    label: 校验时间
+    type: DateTime
+    required: true
+  - name: totalCheckItems
+    label: 校验项总数
+    type: Integer
+    required: true
+    refRules:
+    - name: 校验项总数非负
+      description: 校验项总数≥0
+      expression: value >= 0
+      violationMessage: 校验项总数不能为负数
+      enforcedAt: ALWAYS
+  - name: passedCheckItems
+    label: 通过项数
+    type: Integer
+    required: true
+    refRules:
+    - name: 通过项数非负
+      description: 通过项数≥0
+      expression: value >= 0
+      violationMessage: 通过项数不能为负数
+      enforcedAt: ALWAYS
+  - name: validationConclusion
+    label: 校验结论
+    type: Enum
+    required: true
+    enumValues:
+    - 通过
+    - 不通过
+  - name: validationReport
+    label: 校验报告
+    type: String
+    required: true
+    description: 逐项校验结果与未通过原因
+  invariants:
+  - name: INV-02 通过项数不超总数
+    expression: passedCheckItems <= totalCheckItems
+    violationMessage: 通过项数不得大于校验项总数
+    enforcedAt: ALWAYS
+  - name: INV-03 通过结论一致性
+    expression: validationConclusion != '通过' OR passedCheckItems == totalCheckItems
+    violationMessage: 校验结论为通过时通过项数必须等于校验项总数
+    enforcedAt: ALWAYS
+- id: AGG-ONTOLOGY-RELEASE
+  name: 本体发布版本
+  alias: OntologyRelease
+  aggregateType: AGGREGATE_ROOT
+  description: 本体模型校验通过后发布形成的不可变版本快照，含本体元素定义与编译 Schema 快照
+  lifecycle:
+  - 可用
+  - 已停用
+  - 已归档
+  tags:
+  - 本体建模域
+  attributes:
+  - name: releaseCode
+    label: 发布版本编码
+    type: String
+    required: true
+    unique: true
+  - name: modelCode
+    label: 所属本体模型
+    type: AggregateRootRef
+    targetAggregate: AGG-ONTOLOGY-MODEL
+    required: true
+  - name: releaseVersionNo
+    label: 发布版本号
+    type: String
+    required: true
+    description: 同一模型下唯一（INV-04）
+  - name: versionSnapshot
+    label: 版本快照
+    type: String
+    required: true
+    description: 发布时本体元素定义+编译 Schema 快照（不可变）
+  - name: releaseNote
+    label: 发布说明
+    type: String
+  - name: releaseTime
+    label: 发布时间
+    type: DateTime
+    required: true
+  - name: releaseStatus
+    label: 版本状态
+    type: Enum
+    required: true
+    defaultValue: 可用
+    enumValues:
+    - 可用
+    - 已停用
+    - 已归档
+  invariants:
+  - name: INV-04 发布版本号唯一
+    expression: UNIQUE(modelCode, releaseVersionNo)
+    violationMessage: 同一本体模型下发布版本号不可重复
+    enforcedAt: ALWAYS
+- id: AGG-SEMANTIC-ENTRY
+  name: 语义注册表条目
+  alias: SemanticRegistryEntry
+  aggregateType: AGGREGATE_ROOT
+  description: 本体发布版本中可被引用的业务本体语义资产条目（对象类型/属性类型/链接类型/操作类型/函数/接口）
+  lifecycle:
+  - 有效
+  - 失效
+  tags:
+  - 本体建模域
+  attributes:
+  - name: entryCode
+    label: 条目编码
+    type: String
+    required: true
+    unique: true
+  - name: releaseCode
+    label: 所属发布版本
+    type: AggregateRootRef
+    targetAggregate: AGG-ONTOLOGY-RELEASE
+    required: true
+  - name: modelCode
+    label: 所属本体模型
+    type: AggregateRootRef
+    targetAggregate: AGG-ONTOLOGY-MODEL
+    required: true
+  - name: elementType
+    label: 元素类型
+    type: Enum
+    required: true
+    enumValues:
+    - 对象类型
+    - 属性类型
+    - 链接类型
+    - 操作类型
+    - 函数
+    - 接口
+  - name: semanticName
+    label: 语义名称
+    type: String
+    required: true
+  - name: semanticKey
+    label: 语义标识
+    type: String
+    required: true
+  - name: semanticDescription
+    label: 语义说明
+    type: String
+  - name: entryStatus
+    label: 条目状态
+    type: Enum
+    required: true
+    defaultValue: 有效
+    enumValues:
+    - 有效
+    - 失效
+  invariants:
+  - name: INV-05 语义条目归属一致
+    expression: modelCode == release.modelCode
+    violationMessage: 所属本体模型必须等于所属发布版本的本体模型
+    enforcedAt: ALWAYS
+  - name: INV-06 语义标识唯一
+    expression: UNIQUE(releaseCode, semanticKey)
+    violationMessage: 同一发布版本内语义标识不可重复
+    enforcedAt: ALWAYS
+- id: AGG-KNOWLEDGE-BASE
+  name: 知识库
+  alias: KnowledgeBase
+  aggregateType: AGGREGATE_ROOT
+  description: 知识文档集合，链路完全参考 jonex（数据源接入、多模态解析、索引、本体抽取与 ABox 图谱）
+  lifecycle:
+  - 草稿
+  - 已启用
+  - 已停用
+  - 已作废
+  tags:
+  - 知识库域
+  attributes:
+  - name: kbCode
+    label: 知识库编码
+    type: String
+    required: true
+    unique: true
+  - name: kbName
+    label: 知识库名称
+    type: String
+    required: true
+    unique: true
+    refRules:
+    - name: 知识库名称长度
+      description: 2～50 字符
+      expression: LENGTH(value) >= 2 AND LENGTH(value) <= 50
+      violationMessage: 知识库名称长度必须为 2～50 个字符
+      enforcedAt: ALWAYS
+  - name: kbDescription
+    label: 知识库说明
+    type: String
+  - name: ontologyModelCode
+    label: 关联本体模型
+    type: AggregateRootRef
+    targetAggregate: AGG-ONTOLOGY-MODEL
+    description: 本体启用状态=启用时必填
+  - name: ontologyEnabled
+    label: 本体启用状态
+    type: Enum
+    required: true
+    defaultValue: 停用
+    enumValues:
+    - 启用
+    - 停用
+  - name: documentCount
+    label: 文档数量
+    type: Integer
+    required: true
+    defaultValue: 0
+    refRules:
+    - name: 文档数量非负
+      description: 文档数量≥0
+      expression: value >= 0
+      violationMessage: 文档数量不能为负数
+      enforcedAt: ALWAYS
+  - name: indexedDocumentCount
+    label: 已索引文档数
+    type: Integer
+    required: true
+    defaultValue: 0
+    refRules:
+    - name: 已索引文档数非负
+      description: 已索引文档数≥0
+      expression: value >= 0
+      violationMessage: 已索引文档数不能为负数
+      enforcedAt: ALWAYS
+  - name: kbStatus
+    label: 知识库状态
+    type: Enum
+    required: true
+    defaultValue: 草稿
+    enumValues:
+    - 草稿
+    - 已启用
+    - 已停用
+    - 已作废
+  - name: enabledAt
+    label: 启用时间
+    type: DateTime
+  entities:
+  - name: 知识数据源
+    alias: KnowledgeDataSource
+    description: 知识库文档接入配置（文件上传/API拉取/对象存储/API推送）
+    localId: dataSourceCode
+    cardinality: ONE_OR_MORE
+    cascadeDelete: true
+    attributes:
+    - name: dataSourceCode
+      label: 数据源编码
+      type: String
+      required: true
+      unique: true
+    - name: kbCode
+      label: 所属知识库编码
+      type: String
+      required: true
+    - name: dataSourceName
+      label: 数据源名称
+      type: String
+      required: true
+    - name: accessType
+      label: 接入类型
+      type: Enum
+      required: true
+      enumValues:
+      - 文件上传
+      - API 拉取
+      - 对象存储
+      - API 推送
+    - name: accessConfig
+      label: 接入配置
+      type: String
+      required: true
+      description: 凭据加密保存、展示脱敏
+    - name: enabledStatus
+      label: 启用状态
+      type: Enum
+      required: true
+      defaultValue: 启用
+      enumValues:
+      - 启用
+      - 停用
+    - name: lastSyncTime
+      label: 最后同步时间
+      type: DateTime
+    - name: remark
+      label: 备注
+      type: String
+  - name: 知识文档
+    alias: KnowledgeDocument
+    description: 知识库内的源文档，支持多模态解析与异步索引
+    localId: docCode
+    cardinality: ONE_OR_MORE
+    cascadeDelete: true
+    attributes:
+    - name: docCode
+      label: 文档编码
+      type: String
+      required: true
+      unique: true
+    - name: kbCode
+      label: 所属知识库编码
+      type: String
+      required: true
+    - name: dataSourceCode
+      label: 来源数据源编码
+      type: String
+    - name: docName
+      label: 文档名称
+      type: String
+      required: true
+    - name: docType
+      label: 文档类型
+      type: DictionaryRef
+      dictionaryRef:
+        dictionaryId: DICT-DOC-TYPE
+        typeCode: DOC_TYPE
+      required: true
+    - name: fileSource
+      label: 文件来源
+      type: String
+      required: true
+    - name: fileSizeKb
+      label: 文件大小(KB)
+      type: Decimal
+      refRules:
+      - name: 文件大小为正
+        description: 文件大小>0
+        expression: value > 0
+        violationMessage: 文件大小必须大于 0
+        enforcedAt: ALWAYS
+    - name: contentSummary
+      label: 内容摘要
+      type: String
+    - name: parseTaskId
+      label: 解析任务标识
+      type: String
+      description: 对齐 jonex rag_task_id
+    - name: indexDocId
+      label: 索引文档标识
+      type: String
+      description: 对齐 jonex rag_doc_ids
+    - name: docStatus
+      label: 文档状态
+      type: Enum
+      required: true
+      defaultValue: 待解析
+      enumValues:
+      - 待解析
+      - 解析中
+      - 已索引
+      - 解析失败
+      - 作废中
+      - 已作废
+    - name: parseFailureReason
+      label: 解析失败原因
+      type: String
+    - name: lastIndexTime
+      label: 最后索引时间
+      type: DateTime
+  - name: 文档分块
+    alias: DocumentChunk
+    description: 知识文档解析切分出的可检索文本片段
+    localId: chunkCode
+    cardinality: ONE_OR_MORE
+    cascadeDelete: true
+    attributes:
+    - name: chunkCode
+      label: 分块编码
+      type: String
+      required: true
+      unique: true
+    - name: docCode
+      label: 所属文档编码
+      type: String
+      required: true
+    - name: kbCode
+      label: 所属知识库编码
+      type: String
+      required: true
+    - name: chunkSeq
+      label: 分块序号
+      type: Integer
+      required: true
+      refRules:
+      - name: 分块序号从1开始
+        description: 分块序号≥1
+        expression: value >= 1
+        violationMessage: 分块序号必须大于等于 1
+        enforcedAt: ALWAYS
+    - name: chunkContent
+      label: 分块内容
+      type: String
+      required: true
+    - name: charCount
+      label: 字符数
+      type: Integer
+      required: true
+      refRules:
+      - name: 字符数为正
+        description: 字符数>0
+        expression: value > 0
+        violationMessage: 分块字符数必须大于 0
+        enforcedAt: ALWAYS
+    - name: indexRef
+      label: 索引标识
+      type: String
+  invariants:
+  - name: INV-07 已索引数不超文档数
+    expression: indexedDocumentCount <= documentCount
+    violationMessage: 已索引文档数不得大于文档数量
+    enforcedAt: ALWAYS
+  - name: INV-08 失败原因必填
+    expression: 'FOREACH d IN documents[docStatus==''解析失败''] : d.parseFailureReason IS NOT NULL AND d.parseFailureReason != '''''
+    violationMessage: 文档状态为解析失败时解析失败原因必填
+    enforcedAt: ALWAYS
+  - name: INV-09 分块序号唯一
+    expression: UNIQUE(documentChunks.docCode, documentChunks.chunkSeq)
+    violationMessage: 同一文档内分块序号不可重复
+    enforcedAt: ALWAYS
+  - name: INV-10 分块归属一致
+    expression: 'FOREACH c IN documentChunks : EXISTS d IN documents WHERE d.docCode == c.docCode AND d.kbCode == c.kbCode'
+    violationMessage: 分块所属知识库必须等于所属文档的所属知识库
+    enforcedAt: ALWAYS
+- id: AGG-ONTOLOGY-OBJECT-INSTANCE
+  name: 本体对象实例
+  alias: OntologyObjectInstance
+  aggregateType: AGGREGATE_ROOT
+  description: 知识库启用本体抽取后按 Palantir 对象类型抽取生成的对象实例（ABox Object）
+  lifecycle:
+  - 有效
+  - 失效
+  tags:
+  - 知识库域
+  attributes:
+  - name: objectInstanceCode
+    label: 对象实例编码
+    type: String
+    required: true
+    unique: true
+  - name: kbCode
+    label: 所属知识库
+    type: AggregateRootRef
+    targetAggregate: AGG-KNOWLEDGE-BASE
+    required: true
+  - name: modelCode
+    label: 关联本体模型
+    type: AggregateRootRef
+    targetAggregate: AGG-ONTOLOGY-MODEL
+    required: true
+  - name: objectTypeKey
+    label: 对象类型标识
+    type: String
+    required: true
+    description: 对应对象类型元素标识
+  - name: canonicalName
+    label: 规范名称
+    type: String
+    required: true
+  - name: attributeValues
+    label: 属性值
+    type: String
+    description: 抽取得到的对象属性键值
+  - name: sourceDocCode
+    label: 来源文档编码
+    type: String
+  - name: sourceChunkCode
+    label: 来源分块编码
+    type: String
+  - name: objectStatus
+    label: 对象状态
+    type: Enum
+    required: true
+    defaultValue: 有效
+    enumValues:
+    - 有效
+    - 失效
+  invariants:
+  - name: INV-18 对象实例唯一
+    expression: UNIQUE(kbCode, objectTypeKey, canonicalName)
+    violationMessage: 同一知识库下对象类型标识+规范名称不可重复
+    enforcedAt: ALWAYS
+- id: AGG-ONTOLOGY-LINK-INSTANCE
+  name: 本体链接实例
+  alias: OntologyLinkInstance
+  aggregateType: AGGREGATE_ROOT
+  description: 本体对象实例之间按 Palantir 链接类型抽取建立的链接实例（ABox Link）
+  lifecycle:
+  - 有效
+  - 失效
+  tags:
+  - 知识库域
+  attributes:
+  - name: linkInstanceCode
+    label: 链接实例编码
+    type: String
+    required: true
+    unique: true
+  - name: kbCode
+    label: 所属知识库
+    type: AggregateRootRef
+    targetAggregate: AGG-KNOWLEDGE-BASE
+    required: true
+  - name: linkTypeKey
+    label: 链接类型标识
+    type: String
+    required: true
+    description: 对应链接类型元素标识
+  - name: srcObjectInstanceCode
+    label: 源对象实例
+    type: AggregateRootRef
+    targetAggregate: AGG-ONTOLOGY-OBJECT-INSTANCE
+    required: true
+  - name: tgtObjectInstanceCode
+    label: 目标对象实例
+    type: AggregateRootRef
+    targetAggregate: AGG-ONTOLOGY-OBJECT-INSTANCE
+    required: true
+  - name: sourceDocCode
+    label: 来源文档编码
+    type: String
+  - name: sourceChunkCode
+    label: 来源分块编码
+    type: String
+  - name: linkStatus
+    label: 链接状态
+    type: Enum
+    required: true
+    defaultValue: 有效
+    enumValues:
+    - 有效
+    - 失效
+  invariants:
+  - name: INV-19 链接实例归属一致
+    expression: srcObjectInstance.kbCode == kbCode AND tgtObjectInstance.kbCode == kbCode
+    violationMessage: 所属知识库与源/目标对象实例一致且端点存在
+    enforcedAt: ALWAYS
+- id: AGG-SKILL
+  name: 技能
+  alias: Skill
+  aggregateType: AGGREGATE_ROOT
+  description: 可被 Agent 按需加载的可复用任务指令包，具备调用策略与生命周期
+  lifecycle:
+  - 已登记
+  - 已启用
+  - 已停用
+  - 已下架
+  tags:
+  - 技能管理域
+  attributes:
+  - name: skillCode
+    label: 技能编码
+    type: String
+    required: true
+    unique: true
+  - name: skillKey
+    label: 技能标识
+    type: String
+    required: true
+    unique: true
+    refRules:
+    - name: 技能标识长度
+      description: 2～64 字符
+      expression: LENGTH(value) >= 2 AND LENGTH(value) <= 64
+      violationMessage: 技能标识长度必须为 2～64 个字符
+      enforcedAt: ALWAYS
+  - name: displayName
+    label: 显示名称
+    type: String
+    required: true
+  - name: skillDescription
+    label: 技能描述
+    type: String
+    required: true
+  - name: sourceCode
+    label: 所属技能来源
+    type: AggregateRootRef
+    targetAggregate: AGG-SKILL-SOURCE
+    required: true
+  - name: currentVersionNo
+    label: 当前版本号
+    type: String
+    required: true
+  - name: invocationPolicy
+    label: 调用策略
+    type: Enum
+    required: true
+    enumValues:
+    - 模型与用户均可调用
+    - 仅模型调用
+    - 仅用户调用
+    - 均不可调用
+  - name: skillStatus
+    label: 技能状态
+    type: Enum
+    required: true
+    defaultValue: 已登记
+    enumValues:
+    - 已登记
+    - 已启用
+    - 已停用
+    - 已下架
+  - name: enabledAt
+    label: 启用时间
+    type: DateTime
+  - name: instructionPath
+    label: 指令文件路径
+    type: String
+  entities:
+  - name: 技能版本
+    alias: SkillVersion
+    description: 技能某次导入或更新形成的版本记录
+    localId: versionRecordCode
+    cardinality: ONE_OR_MORE
+    cascadeDelete: true
+    attributes:
+    - name: versionRecordCode
+      label: 版本记录编码
+      type: String
+      required: true
+      unique: true
+    - name: skillCode
+      label: 所属技能编码
+      type: String
+      required: true
+    - name: versionNo
+      label: 版本号
+      type: String
+      required: true
+    - name: changeNote
+      label: 变更说明
+      type: String
+    - name: instructionContent
+      label: 指令内容
+      type: String
+      required: true
+    - name: importTime
+      label: 导入时间
+      type: DateTime
+      required: true
+    - name: isCurrentVersion
+      label: 是否当前版本
+      type: Boolean
+      required: true
+      defaultValue: false
+  invariants:
+  - name: INV-11 版本号唯一
+    expression: UNIQUE(skillVersions.skillCode, skillVersions.versionNo)
+    violationMessage: 同一技能下版本号不可重复
+    enforcedAt: ALWAYS
+  - name: INV-12 当前版本唯一
+    expression: 'FOREACH s IN skillVersions GROUP BY skillCode : COUNT(s WHERE isCurrentVersion==true) == 1'
+    violationMessage: 同一技能下有且仅有一个当前版本
+    enforcedAt: ALWAYS
+- id: AGG-SKILL-SOURCE
+  name: 技能来源
+  alias: SkillSource
+  aggregateType: AGGREGATE_ROOT
+  description: 技能发现与导入的来源登记
+  lifecycle:
+  - 启用
+  - 停用
+  tags:
+  - 技能管理域
+  attributes:
+  - name: sourceCode
+    label: 来源编码
+    type: String
+    required: true
+    unique: true
+  - name: sourceName
+    label: 来源名称
+    type: String
+    required: true
+    unique: true
+  - name: sourceType
+    label: 来源类型
+    type: Enum
+    required: true
+    enumValues:
+    - 项目目录
+    - 用户目录
+    - 自定义目录
+    - 内置
+    - 远程仓库
+  - name: sourcePath
+    label: 来源路径
+    type: String
+    required: true
+    refRules:
+    - name: 来源路径非空
+      description: 来源路径不能为空
+      expression: value != ''
+      violationMessage: 来源路径不能为空
+      enforcedAt: ALWAYS
+  - name: sourceStatus
+    label: 来源状态
+    type: Enum
+    required: true
+    defaultValue: 启用
+    enumValues:
+    - 启用
+    - 停用
+  - name: remark
+    label: 备注
+    type: String
+- id: AGG-AGENT-APP
+  name: Agent 应用
+  alias: AgentApp
+  aggregateType: AGGREGATE_ROOT
+  description: 将本体发布版本、知识库、技能与模型装配为可发布可运行的智能体应用
+  lifecycle:
+  - 草稿
+  - 已发布
+  - 已停用
+  - 已归档
+  tags:
+  - Agent 应用管理域
+  attributes:
+  - name: appCode
+    label: 应用编码
+    type: String
+    required: true
+    unique: true
+  - name: appKey
+    label: 应用标识
+    type: String
+    required: true
+    unique: true
+    refRules:
+    - name: 应用标识长度
+      description: 2～64 字符
+      expression: LENGTH(value) >= 2 AND LENGTH(value) <= 64
+      violationMessage: 应用标识长度必须为 2～64 个字符
+      enforcedAt: ALWAYS
+  - name: appName
+    label: 应用名称
+    type: String
+    required: true
+    unique: true
+  - name: appDescription
+    label: 应用说明
+    type: String
+  - name: defaultModel
+    label: 默认模型
+    type: String
+    required: true
+  - name: currentVersionNo
+    label: 当前版本号
+    type: String
+  - name: refHealthStatus
+    label: 引用健康状态
+    type: Enum
+    required: true
+    defaultValue: 正常
+    enumValues:
+    - 正常
+    - 需重新发布
+  - name: appStatus
+    label: 应用状态
+    type: Enum
+    required: true
+    defaultValue: 草稿
+    enumValues:
+    - 草稿
+    - 已发布
+    - 已停用
+    - 已归档
+  entities:
+  - name: 应用版本
+    alias: AppVersion
+    description: Agent 应用一次发布形成的版本快照
+    localId: appVersionCode
+    cardinality: ONE_OR_MORE
+    cascadeDelete: true
+    attributes:
+    - name: appVersionCode
+      label: 应用版本编码
+      type: String
+      required: true
+      unique: true
+    - name: appCode
+      label: 所属应用编码
+      type: String
+      required: true
+    - name: versionNo
+      label: 版本号
+      type: String
+      required: true
+    - name: capabilitySnapshot
+      label: 能力快照
+      type: String
+      required: true
+    - name: releaseNote
+      label: 发布说明
+      type: String
+    - name: releaseTime
+      label: 发布时间
+      type: DateTime
+      required: true
+    - name: versionStatus
+      label: 版本状态
+      type: Enum
+      required: true
+      defaultValue: 生效中
+      enumValues:
+      - 生效中
+      - 已停用
+      - 已归档
+  - name: 应用能力绑定
+    alias: AppCapabilityBinding
+    description: Agent 应用与可引用能力的多对多关联
+    localId: bindingCode
+    cardinality: ONE_OR_MORE
+    cascadeDelete: true
+    attributes:
+    - name: bindingCode
+      label: 绑定编码
+      type: String
+      required: true
+      unique: true
+    - name: appCode
+      label: 所属应用编码
+      type: String
+      required: true
+    - name: bindingType
+      label: 绑定类型
+      type: Enum
+      required: true
+      enumValues:
+      - 本体版本
+      - 知识库
+      - 技能
+    - name: bindingTargetKey
+      label: 绑定目标标识
+      type: String
+      required: true
+      description: 本体发布版本编码/知识库编码/技能编码
+    - name: bindingStatus
+      label: 绑定状态
+      type: Enum
+      required: true
+      defaultValue: 有效
+      enumValues:
+      - 有效
+      - 失效
+    - name: bindingRemark
+      label: 绑定说明
+      type: String
+  invariants:
+  - name: INV-13 版本号唯一
+    expression: UNIQUE(appVersions.appCode, appVersions.versionNo)
+    violationMessage: 同一应用下版本号不可重复
+    enforcedAt: ALWAYS
+  - name: INV-14 生效版本唯一
+    expression: 'FOREACH a IN appVersions GROUP BY appCode : COUNT(a WHERE versionStatus==''生效中'') <= 1'
+    violationMessage: 同一应用下最多一个生效中版本
+    enforcedAt: ALWAYS
+  - name: INV-15 绑定不重复
+    expression: UNIQUE(appCapabilityBindings.appCode, appCapabilityBindings.bindingType, appCapabilityBindings.bindingTargetKey)
+    violationMessage: 同一应用下绑定类型+绑定目标不可重复
+    enforcedAt: ALWAYS
+- id: AGG-PLUGIN-PACKAGE
+  name: 插件包
+  alias: PluginPackage
+  aggregateType: AGGREGATE_ROOT
+  description: DSH 运行时单个插件的能力登记视图（投影）
+  lifecycle:
+  - 投影
+  tags:
+  - 插件扩展域
+  attributes:
+  - name: pluginName
+    label: 插件名称
+    type: String
+    required: true
+    unique: true
+  - name: pluginVersion
+    label: 插件版本
+    type: String
+    required: true
+  - name: pluginDescription
+    label: 插件说明
+    type: String
+  - name: bundleName
+    label: 所属组合包
+    type: String
+  - name: compatStatus
+    label: 兼容状态
+    type: Enum
+    required: true
+    enumValues:
+    - 兼容
+    - 不兼容
+    - 未知
+- id: AGG-PLUGIN-BUNDLE
+  name: 组合包
+  alias: PluginBundle
+  aggregateType: AGGREGATE_ROOT
+  description: DSH 组合包管理视图，能力插件分发与装载单元
+  lifecycle:
+  - 已安装
+  - 未安装
+  - 安装失败
+  tags:
+  - 插件扩展域
+  attributes:
+  - name: bundleName
+    label: 组合包名称
+    type: String
+    required: true
+    unique: true
+  - name: bundleVersion
+    label: 组合包版本
+    type: String
+    required: true
+  - name: bundleDescription
+    label: 组合包说明
+    type: String
+  - name: installStatus
+    label: 安装状态
+    type: Enum
+    required: true
+    enumValues:
+    - 已安装
+    - 未安装
+    - 安装失败
+  - name: enableStatus
+    label: 启用状态
+    type: Enum
+    required: true
+    enumValues:
+    - 已启用
+    - 未启用
+- id: AGG-PLUGIN-ACTIVATION
+  name: 插件启用配置
+  alias: PluginActivation
+  aggregateType: AGGREGATE_ROOT
+  description: 当前 DSH profile 中某插件项的启用/禁用配置记录
+  lifecycle:
+  - 启用
+  - 禁用
+  - 未配置
+  tags:
+  - 插件扩展域
+  attributes:
+  - name: activationCode
+    label: 配置编码
+    type: String
+    required: true
+    unique: true
+  - name: pluginName
+    label: 所属插件项
+    type: String
+    required: true
+  - name: enabledStatus
+    label: 启用状态
+    type: Enum
+    required: true
+    defaultValue: 未配置
+    enumValues:
+    - 启用
+    - 禁用
+    - 未配置
+  - name: configSource
+    label: 配置来源
+    type: Enum
+    required: true
+    enumValues:
+    - 默认组合包
+    - 用户覆盖
+  - name: lastModifiedTime
+    label: 最后修改时间
+    type: DateTime
+data_dictionaries:
+- id: DICT-DOC-TYPE
+  name: 知识文档类型字典
+  types:
+  - typeCode: DOC_TYPE
+    typeName: 知识文档类型
+    items:
+    - code: PDF
+      label: PDF
+      enabled: true
+      sortOrder: 10
+    - code: WORD
+      label: Word
+      enabled: true
+      sortOrder: 20
+    - code: MARKDOWN
+      label: Markdown
+      enabled: true
+      sortOrder: 30
+    - code: TXT
+      label: 纯文本
+      enabled: true
+      sortOrder: 40
+    - code: HTML
+      label: HTML
+      enabled: true
+      sortOrder: 50
+    - code: URL
+      label: 网页链接
+      enabled: true
+      sortOrder: 60
+    - code: EXCEL
+      label: 表格
+      enabled: true
+      sortOrder: 70
+    - code: IMAGE
+      label: 图片
+      enabled: true
+      sortOrder: 80
+    - code: AUDIO
+      label: 音频
+      enabled: true
+      sortOrder: 90
+    - code: VIDEO
+      label: 视频
+      enabled: true
+      sortOrder: 100
+aggregate_associations:
+- id: ASSOC-KB-ONTOLOGY
+  sourceAggregate: AGG-KNOWLEDGE-BASE
+  targetAggregate: AGG-ONTOLOGY-MODEL
+  associationType: REFERENCE
+  sourceRole: 关联知识库
+  targetRole: 关联本体模型
+  cardinality: MANY_TO_ONE
+  referenceField: ontologyModelCode
+- id: ASSOC-VALIDATION-MODEL
+  sourceAggregate: AGG-ONTOLOGY-VALIDATION
+  targetAggregate: AGG-ONTOLOGY-MODEL
+  associationType: REFERENCE
+  sourceRole: 校验记录
+  targetRole: 被校验模型
+  cardinality: MANY_TO_ONE
+  referenceField: modelCode
+- id: ASSOC-RELEASE-MODEL
+  sourceAggregate: AGG-ONTOLOGY-RELEASE
+  targetAggregate: AGG-ONTOLOGY-MODEL
+  associationType: REFERENCE
+  sourceRole: 发布版本
+  targetRole: 所属模型
+  cardinality: MANY_TO_ONE
+  referenceField: modelCode
+- id: ASSOC-ENTRY-RELEASE
+  sourceAggregate: AGG-SEMANTIC-ENTRY
+  targetAggregate: AGG-ONTOLOGY-RELEASE
+  associationType: REFERENCE
+  sourceRole: 语义条目
+  targetRole: 所属发布版本
+  cardinality: MANY_TO_ONE
+  referenceField: releaseCode
+- id: ASSOC-ENTRY-MODEL
+  sourceAggregate: AGG-SEMANTIC-ENTRY
+  targetAggregate: AGG-ONTOLOGY-MODEL
+  associationType: REFERENCE
+  sourceRole: 语义条目
+  targetRole: 所属本体模型
+  cardinality: MANY_TO_ONE
+  referenceField: modelCode
+- id: ASSOC-OBJ-KB
+  sourceAggregate: AGG-ONTOLOGY-OBJECT-INSTANCE
+  targetAggregate: AGG-KNOWLEDGE-BASE
+  associationType: REFERENCE
+  sourceRole: 对象实例
+  targetRole: 所属知识库
+  cardinality: MANY_TO_ONE
+  referenceField: kbCode
+- id: ASSOC-OBJ-MODEL
+  sourceAggregate: AGG-ONTOLOGY-OBJECT-INSTANCE
+  targetAggregate: AGG-ONTOLOGY-MODEL
+  associationType: REFERENCE
+  sourceRole: 对象实例
+  targetRole: 关联本体模型
+  cardinality: MANY_TO_ONE
+  referenceField: modelCode
+- id: ASSOC-LINK-KB
+  sourceAggregate: AGG-ONTOLOGY-LINK-INSTANCE
+  targetAggregate: AGG-KNOWLEDGE-BASE
+  associationType: REFERENCE
+  sourceRole: 链接实例
+  targetRole: 所属知识库
+  cardinality: MANY_TO_ONE
+  referenceField: kbCode
+- id: ASSOC-LINK-SRC-OBJ
+  sourceAggregate: AGG-ONTOLOGY-LINK-INSTANCE
+  targetAggregate: AGG-ONTOLOGY-OBJECT-INSTANCE
+  associationType: REFERENCE
+  sourceRole: 链接实例
+  targetRole: 源对象实例
+  cardinality: MANY_TO_ONE
+  referenceField: srcObjectInstanceCode
+- id: ASSOC-LINK-TGT-OBJ
+  sourceAggregate: AGG-ONTOLOGY-LINK-INSTANCE
+  targetAggregate: AGG-ONTOLOGY-OBJECT-INSTANCE
+  associationType: REFERENCE
+  sourceRole: 链接实例
+  targetRole: 目标对象实例
+  cardinality: MANY_TO_ONE
+  referenceField: tgtObjectInstanceCode
+- id: ASSOC-SKILL-SOURCE
+  sourceAggregate: AGG-SKILL
+  targetAggregate: AGG-SKILL-SOURCE
+  associationType: REFERENCE
+  sourceRole: 技能
+  targetRole: 所属技能来源
+  cardinality: MANY_TO_ONE
+  referenceField: sourceCode
+- id: ASSOC-PLUGIN-BUNDLE
+  sourceAggregate: AGG-PLUGIN-PACKAGE
+  targetAggregate: AGG-PLUGIN-BUNDLE
+  associationType: REFERENCE
+  sourceRole: 插件包
+  targetRole: 所属组合包
+  cardinality: MANY_TO_ONE
+  referenceField: bundleName
+- id: ASSOC-ACTIVATION-PLUGIN
+  sourceAggregate: AGG-PLUGIN-ACTIVATION
+  targetAggregate: AGG-PLUGIN-PACKAGE
+  associationType: REFERENCE
+  sourceRole: 插件启用配置
+  targetRole: 所属插件项
+  cardinality: MANY_TO_ONE
+  referenceField: pluginName

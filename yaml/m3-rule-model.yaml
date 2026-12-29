@@ -1,0 +1,181 @@
+model_type: RULE
+version: '2.0'
+domain: 本体驱动 Harness
+rules:
+- id: R-01
+  name: 知识库作废引用校验
+  ruleType: VALIDATION
+  description: 存在应用能力绑定（类型=知识库、目标=该知识库，且【绑定有效 或 所属应用仍已发布且引用健康=需重新发布】）时阻止作废
+  inputParams:
+  - name: bindingType
+    type: String
+    sourceField: appCapabilityBinding.bindingType
+    required: true
+  - name: bindingTargetKey
+    type: String
+    sourceField: appCapabilityBinding.bindingTargetKey
+    required: true
+  - name: bindingStatus
+    type: String
+    sourceField: appCapabilityBinding.bindingStatus
+    required: true
+  - name: appStatus
+    type: String
+    sourceField: agentApp.appStatus
+    required: true
+  - name: refHealthStatus
+    type: String
+    sourceField: agentApp.refHealthStatus
+    required: true
+  outputType: Boolean
+  expression: exists b in appCapabilityBinding where b.bindingType == '知识库' and b.bindingTargetKey == knowledgeBase.kbCode and (b.bindingStatus == '有效' or (agentApp.appStatus == '已发布' and agentApp.refHealthStatus == '需重新发布'))
+  reusedBy:
+  - FUNC-10
+  version: '1.0'
+- id: R-02
+  name: 技能下架引用校验
+  ruleType: VALIDATION
+  description: 存在应用能力绑定（类型=技能、目标=该技能，且同上状态条件）时阻止下架
+  inputParams:
+  - name: bindingType
+    type: String
+    sourceField: appCapabilityBinding.bindingType
+    required: true
+  - name: bindingTargetKey
+    type: String
+    sourceField: appCapabilityBinding.bindingTargetKey
+    required: true
+  - name: bindingStatus
+    type: String
+    sourceField: appCapabilityBinding.bindingStatus
+    required: true
+  - name: appStatus
+    type: String
+    sourceField: agentApp.appStatus
+    required: true
+  - name: refHealthStatus
+    type: String
+    sourceField: agentApp.refHealthStatus
+    required: true
+  outputType: Boolean
+  expression: exists b in appCapabilityBinding where b.bindingType == '技能' and b.bindingTargetKey == skill.skillCode and (b.bindingStatus == '有效' or (agentApp.appStatus == '已发布' and agentApp.refHealthStatus == '需重新发布'))
+  reusedBy:
+  - FUNC-16
+  version: '1.0'
+- id: R-03
+  name: 应用能力有效性校验
+  ruleType: VALIDATION
+  description: 全部有效绑定目标状态有效（本体发布版本=可用、知识库=已启用、技能=已启用）
+  inputParams:
+  - name: bindingType
+    type: String
+    sourceField: appCapabilityBinding.bindingType
+    required: true
+  - name: bindingTargetKey
+    type: String
+    sourceField: appCapabilityBinding.bindingTargetKey
+    required: true
+  - name: targetStatus
+    type: String
+    sourceField: targetObject.status
+    required: true
+  outputType: Boolean
+  expression: 'all b in appCapabilityBinding where b.appCode == agentApp.appCode and b.bindingStatus == ''有效'' : (b.bindingType == ''本体版本'' and releaseTarget.releaseStatus == ''可用'') or (b.bindingType == ''知识库'' and kbTarget.kbStatus == ''已启用'') or (b.bindingType == ''技能'' and skillTarget.skillStatus == ''已启用'')'
+  reusedBy:
+  - FUNC-18
+  - FUNC-20
+  version: '1.0'
+- id: R-04
+  name: 应用绑定失效判定
+  ruleType: DERIVATION
+  description: 绑定状态=有效且绑定目标处于失效态时判定绑定应失效并标记应用需重新发布
+  inputParams:
+  - name: bindingStatus
+    type: String
+    sourceField: appCapabilityBinding.bindingStatus
+    required: true
+  - name: targetStatus
+    type: String
+    sourceField: targetObject.status
+    required: true
+  outputType: Boolean
+  expression: appCapabilityBinding.bindingStatus == '有效' and ((bindingType == '本体版本' and releaseStatus in ['已停用','已归档']) or (bindingType == '知识库' and kbStatus in ['已停用','已作废']) or (bindingType == '技能' and skillStatus in ['已停用','已下架']))
+  reusedBy:
+  - B-06
+  version: '1.0'
+- id: R-05
+  name: 知识库本体抽取条件校验
+  ruleType: VALIDATION
+  description: 知识库本体启用=启用 且 关联本体模型存在可用版本 且 文档状态=已索引
+  inputParams:
+  - name: ontologyEnabled
+    type: String
+    sourceField: knowledgeBase.ontologyEnabled
+    required: true
+  - name: releaseStatus
+    type: String
+    sourceField: ontologyRelease.releaseStatus
+    required: true
+  - name: docStatus
+    type: String
+    sourceField: knowledgeDocument.docStatus
+    required: true
+  outputType: Boolean
+  expression: knowledgeBase.ontologyEnabled == '启用' and exists r in ontologyRelease where r.modelCode == knowledgeBase.ontologyModelCode and r.releaseStatus == '可用' and knowledgeDocument.docStatus == '已索引'
+  reusedBy:
+  - B-07
+  version: '1.0'
+- id: R-06
+  name: 本体发布准入校验
+  ruleType: VALIDATION
+  description: 本体模型状态∈{草稿,已发布} 且 最近一次校验结论=通过
+  inputParams:
+  - name: currentStatus
+    type: String
+    sourceField: ontologyModel.currentStatus
+    required: true
+  - name: latestValidationResult
+    type: String
+    sourceField: ontologyModel.latestValidationResult
+    required: true
+  outputType: Boolean
+  expression: ontologyModel.currentStatus in ['草稿','已发布'] and ontologyModel.latestValidationResult == '通过'
+  reusedBy:
+  - FUNC-03
+  version: '1.0'
+- id: R-07
+  name: 文档解析结果判定
+  ruleType: VALIDATION
+  description: 文档状态=已索引（成功）或 解析失败
+  inputParams:
+  - name: docStatus
+    type: String
+    sourceField: knowledgeDocument.docStatus
+    required: true
+  outputType: String
+  expression: if knowledgeDocument.docStatus == '已索引' then '已索引' else if knowledgeDocument.docStatus == '解析失败' then '解析失败' else '解析中'
+  reusedBy:
+  - B-07
+  version: '1.0'
+- id: R-08
+  name: 应用运行资格校验
+  ruleType: VALIDATION
+  description: 应用状态=已发布 且 存在生效中应用版本 且 应用引用健康状态=正常
+  inputParams:
+  - name: appStatus
+    type: String
+    sourceField: agentApp.appStatus
+    required: true
+  - name: activeVersionExists
+    type: Boolean
+    sourceField: appVersion.versionStatus
+    required: true
+  - name: refHealthStatus
+    type: String
+    sourceField: agentApp.refHealthStatus
+    required: true
+  outputType: Boolean
+  expression: agentApp.appStatus == '已发布' and exists v in appVersion where v.appCode == agentApp.appCode and v.versionStatus == '生效中' and agentApp.refHealthStatus == '正常'
+  reusedBy:
+  - FUNC-32
+  version: '1.0'

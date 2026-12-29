@@ -1,0 +1,511 @@
+model_type: FLOW
+version: '1.0'
+domain: 本体驱动 Harness
+flows:
+- id: FLOW-PROC-01
+  name: 本体建模与发布协同流
+  flowType: COLLABORATION
+  description: 构建 Palantir 风格业务本体，校验通过后发布版本并登记语义注册表
+  businessObjectRefs:
+  - AGG-ONTOLOGY-MODEL
+  - AGG-ONTOLOGY-VALIDATION
+  - AGG-ONTOLOGY-RELEASE
+  - AGG-SEMANTIC-ENTRY
+  roleRefs:
+  - ROLE-01
+  - ROLE-AUTO-01
+  trigger:
+    triggerType: MANUAL
+  preconditions:
+  - 本体建模师发起
+  postconditions:
+  - 发布版本可用且语义注册表条目有效
+  startActivity: A01
+  endActivities:
+  - A09
+  activities:
+  - activityId: A01
+    name: 开始
+    activityType: START
+    nextActivities:
+    - A02
+  - activityId: A02
+    name: 新建/维护本体模型或导入本体定义
+    activityType: USER_TASK
+    roleRef: ROLE-01
+    behaviorRef: FUNC-01
+    nextActivities:
+    - A03
+  - activityId: A03
+    name: 校验本体模型一致性
+    activityType: USER_TASK
+    roleRef: ROLE-01
+    behaviorRef: FUNC-02
+    nextActivities:
+    - A04
+  - activityId: A04
+    name: 写入本体校验记录
+    activityType: SYSTEM_TASK
+    behaviorRef: B-03
+    nextActivities:
+    - A05
+  - activityId: A05
+    name: 本体发布准入校验
+    activityType: GATEWAY
+    branches:
+    - branchName: 通过
+      conditionExpression: R-06.result == '通过'
+      targetActivity: A06
+      isDefault: true
+    - branchName: 不通过
+      conditionExpression: R-06.result == '不通过'
+      targetActivity: A02
+      isDefault: false
+  - activityId: A06
+    name: 发布本体模型版本
+    activityType: USER_TASK
+    roleRef: ROLE-01
+    behaviorRef: FUNC-03
+    nextActivities:
+    - A07
+  - activityId: A07
+    name: 创建并生效本体发布版本
+    activityType: SYSTEM_TASK
+    behaviorRef: B-01
+    nextActivities:
+    - A08
+  - activityId: A08
+    name: 登记语义注册表条目
+    activityType: SYSTEM_TASK
+    behaviorRef: B-02
+    nextActivities:
+    - A09
+  - activityId: A09
+    name: 结束
+    activityType: END
+- id: FLOW-PROC-02
+  name: 知识库建设与索引协同流
+  flowType: COLLABORATION
+  description: 按 jonex 链路完成数据源接入、多模态解析、分块索引与可选本体抽取，使知识库可检索
+  businessObjectRefs:
+  - AGG-KNOWLEDGE-BASE
+  - AGG-ONTOLOGY-OBJECT-INSTANCE
+  - AGG-ONTOLOGY-LINK-INSTANCE
+  roleRefs:
+  - ROLE-02
+  - ROLE-AUTO-02
+  trigger:
+    triggerType: MANUAL
+  preconditions:
+  - 知识库管理员新建知识库
+  postconditions:
+  - 知识库已启用可检索（启用本体时对象/链接实例已生成）
+  startActivity: A01
+  endActivities:
+  - A15
+  activities:
+  - activityId: A01
+    name: 开始
+    activityType: START
+    nextActivities:
+    - A02
+  - activityId: A02
+    name: 新建/维护知识库
+    activityType: USER_TASK
+    roleRef: ROLE-02
+    behaviorRef: FUNC-06
+    nextActivities:
+    - A03
+  - activityId: A03
+    name: 配置知识数据源
+    activityType: USER_TASK
+    roleRef: ROLE-02
+    behaviorRef: FUNC-33
+    nextActivities:
+    - A04
+    - A05
+  - activityId: A04
+    name: 触发数据源同步
+    activityType: USER_TASK
+    roleRef: ROLE-02
+    behaviorRef: FUNC-34
+    nextActivities:
+    - A06
+  - activityId: A05
+    name: 上传/录入知识文档
+    activityType: USER_TASK
+    roleRef: ROLE-02
+    behaviorRef: FUNC-07
+    nextActivities:
+    - A07
+  - activityId: A06
+    name: 数据源文档入库
+    activityType: SYSTEM_TASK
+    behaviorRef: B-13
+    nextActivities:
+    - A07
+  - activityId: A07
+    name: 触发文档解析与索引
+    activityType: USER_TASK
+    roleRef: ROLE-02
+    behaviorRef: FUNC-08
+    nextActivities:
+    - A08
+  - activityId: A08
+    name: 解析文档并生成分块
+    activityType: SYSTEM_TASK
+    behaviorRef: B-07
+    nextActivities:
+    - A09
+  - activityId: A09
+    name: 文档解析结果判定
+    activityType: GATEWAY
+    branches:
+    - branchName: 解析失败
+      conditionExpression: R-07.result == '解析失败'
+      targetActivity: A07
+      isDefault: false
+    - branchName: 已索引
+      conditionExpression: R-07.result == '已索引'
+      targetActivity: A10
+      isDefault: true
+  - activityId: A10
+    name: 知识库本体抽取条件校验
+    activityType: GATEWAY
+    branches:
+    - branchName: 通过
+      conditionExpression: R-05.result == '通过'
+      targetActivity: A11
+      isDefault: true
+    - branchName: 不通过
+      conditionExpression: R-05.result == '不通过'
+      targetActivity: A14
+      isDefault: false
+  - activityId: A11
+    name: 本体抽取生成对象实例
+    activityType: SYSTEM_TASK
+    behaviorRef: B-09
+    nextActivities:
+    - A12
+  - activityId: A12
+    name: 建立本体链接实例
+    activityType: SYSTEM_TASK
+    behaviorRef: B-10
+    nextActivities:
+    - A14
+  - activityId: A14
+    name: 启用知识库
+    activityType: USER_TASK
+    roleRef: ROLE-02
+    behaviorRef: FUNC-09
+    nextActivities:
+    - A15
+  - activityId: A15
+    name: 结束
+    activityType: END
+- id: FLOW-PROC-03
+  name: 技能接入与启停协同流
+  flowType: COLLABORATION
+  description: 登记技能来源、导入技能、配置调用策略并启用；停用/下架控制应用引用影响
+  businessObjectRefs:
+  - AGG-SKILL-SOURCE
+  - AGG-SKILL
+  - AGG-AGENT-APP
+  roleRefs:
+  - ROLE-03
+  - ROLE-04
+  - ROLE-AUTO-03
+  trigger:
+    triggerType: MANUAL
+  preconditions:
+  - 技能管理员登记技能来源
+  postconditions:
+  - 技能已启用或下架/删除终止
+  startActivity: A01
+  endActivities:
+  - A13
+  activities:
+  - activityId: A01
+    name: 开始
+    activityType: START
+    nextActivities:
+    - A02
+  - activityId: A02
+    name: 登记/维护技能来源
+    activityType: USER_TASK
+    roleRef: ROLE-03
+    behaviorRef: FUNC-12
+    nextActivities:
+    - A03
+  - activityId: A03
+    name: 导入/安装技能
+    activityType: USER_TASK
+    roleRef: ROLE-03
+    behaviorRef: FUNC-13
+    nextActivities:
+    - A04
+  - activityId: A04
+    name: 配置技能调用策略
+    activityType: USER_TASK
+    roleRef: ROLE-03
+    behaviorRef: FUNC-14
+    nextActivities:
+    - A05
+  - activityId: A05
+    name: 启用/停用技能
+    activityType: USER_TASK
+    roleRef: ROLE-03
+    behaviorRef: FUNC-15
+    nextActivities:
+    - A06
+  - activityId: A06
+    name: 技能启用状态分支
+    activityType: GATEWAY
+    branches:
+    - branchName: 启用
+      conditionExpression: skill.skillStatus == '已启用'
+      targetActivity: A13
+      isDefault: true
+    - branchName: 停用
+      conditionExpression: skill.skillStatus == '已停用'
+      targetActivity: A07
+      isDefault: false
+  - activityId: A07
+    name: 失效应用能力绑定并标记需重新发布
+    activityType: SYSTEM_TASK
+    behaviorRef: B-06
+    nextActivities:
+    - A08
+  - activityId: A08
+    name: 技能下架引用校验
+    activityType: GATEWAY
+    branches:
+    - branchName: 不通过
+      conditionExpression: R-02.result == '不通过'
+      targetActivity: A09
+      isDefault: false
+    - branchName: 通过
+      conditionExpression: R-02.result == '通过'
+      targetActivity: A10
+      isDefault: true
+  - activityId: A09
+    name: 解除应用能力绑定
+    activityType: USER_TASK
+    roleRef: ROLE-04
+    behaviorRef: FUNC-18
+    nextActivities:
+    - A08
+  - activityId: A10
+    name: 下架技能
+    activityType: USER_TASK
+    roleRef: ROLE-03
+    behaviorRef: FUNC-16
+    nextActivities:
+    - A11
+  - activityId: A11
+    name: 删除已下架技能
+    activityType: USER_TASK
+    roleRef: ROLE-03
+    behaviorRef: FUNC-30
+    nextActivities:
+    - A13
+  - activityId: A13
+    name: 结束
+    activityType: END
+- id: FLOW-PROC-04
+  name: Agent 应用装配与发布协同流
+  flowType: COLLABORATION
+  description: 装配本体发布版本、知识库、技能与模型为 Agent 应用，测试并发布版本登记 Agent Preset
+  businessObjectRefs:
+  - AGG-AGENT-APP
+  - AGG-ONTOLOGY-RELEASE
+  - AGG-KNOWLEDGE-BASE
+  - AGG-SKILL
+  roleRefs:
+  - ROLE-04
+  - ROLE-AUTO-03
+  trigger:
+    triggerType: MANUAL
+  preconditions:
+  - Agent 应用管理员新建 Agent 应用
+  postconditions:
+  - 应用已发布、引用健康正常且生效版本存在
+  startActivity: A01
+  endActivities:
+  - A08
+  activities:
+  - activityId: A01
+    name: 开始
+    activityType: START
+    nextActivities:
+    - A02
+  - activityId: A02
+    name: 新建/维护 Agent 应用
+    activityType: USER_TASK
+    roleRef: ROLE-04
+    behaviorRef: FUNC-17
+    nextActivities:
+    - A03
+  - activityId: A03
+    name: 配置应用能力绑定
+    activityType: USER_TASK
+    roleRef: ROLE-04
+    behaviorRef: FUNC-18
+    nextActivities:
+    - A04
+  - activityId: A04
+    name: 应用能力有效性校验
+    activityType: GATEWAY
+    branches:
+    - branchName: 不通过
+      conditionExpression: R-03.result == '不通过'
+      targetActivity: A03
+      isDefault: false
+    - branchName: 通过
+      conditionExpression: R-03.result == '通过'
+      targetActivity: A05
+      isDefault: true
+  - activityId: A05
+    name: 测试运行 Agent 应用
+    activityType: USER_TASK
+    roleRef: ROLE-04
+    behaviorRef: FUNC-19
+    nextActivities:
+    - A06
+  - activityId: A06
+    name: 发布应用版本
+    activityType: USER_TASK
+    roleRef: ROLE-04
+    behaviorRef: FUNC-20
+    nextActivities:
+    - A07
+  - activityId: A07
+    name: 应用能力有效性校验
+    activityType: GATEWAY
+    branches:
+    - branchName: 不通过
+      conditionExpression: R-03.result == '不通过'
+      targetActivity: A03
+      isDefault: false
+    - branchName: 通过
+      conditionExpression: R-03.result == '通过'
+      targetActivity: A08
+      isDefault: true
+  - activityId: A08
+    name: 结束
+    activityType: END
+- id: FLOW-PROC-05
+  name: 插件化能力扩展协同流
+  flowType: COLLABORATION
+  description: 通过 DSH 组合包安装/启用/停用/卸载能力插件，体现一切皆插件
+  businessObjectRefs:
+  - AGG-PLUGIN-BUNDLE
+  - AGG-PLUGIN-PACKAGE
+  - AGG-PLUGIN-ACTIVATION
+  roleRefs:
+  - ROLE-05
+  - ROLE-AUTO-04
+  trigger:
+    triggerType: MANUAL
+  preconditions:
+  - 平台管理员浏览插件/组合包清单
+  postconditions:
+  - 插件项启用能力生效或卸载/禁用终止
+  startActivity: A01
+  endActivities:
+  - A07
+  activities:
+  - activityId: A01
+    name: 开始
+    activityType: START
+    nextActivities:
+    - A02
+  - activityId: A02
+    name: 浏览插件/组合包清单
+    activityType: USER_TASK
+    roleRef: ROLE-05
+    behaviorRef: FUNC-23
+    nextActivities:
+    - A03
+  - activityId: A03
+    name: 安装/卸载组合包
+    activityType: USER_TASK
+    roleRef: ROLE-05
+    behaviorRef: FUNC-24
+    nextActivities:
+    - A04
+  - activityId: A04
+    name: 启用/停用插件项
+    activityType: USER_TASK
+    roleRef: ROLE-05
+    behaviorRef: FUNC-25
+    nextActivities:
+    - A05
+  - activityId: A05
+    name: 装载/撤销插件能力
+    activityType: SYSTEM_TASK
+    behaviorRef: B-08
+    nextActivities:
+    - A06
+  - activityId: A06
+    name: 查看插件兼容性与配置
+    activityType: USER_TASK
+    roleRef: ROLE-05
+    behaviorRef: FUNC-26
+    nextActivities:
+    - A07
+  - activityId: A07
+    name: 结束
+    activityType: END
+- id: FLOW-PROC-06
+  name: Agent 应用运行协同流
+  flowType: COLLABORATION
+  description: 应用使用者选择已发布应用发起会话，加载生效版本能力并返回结果
+  businessObjectRefs:
+  - AGG-AGENT-APP
+  - AGG-ONTOLOGY-RELEASE
+  - AGG-KNOWLEDGE-BASE
+  - AGG-SKILL
+  roleRefs:
+  - ROLE-06
+  trigger:
+    triggerType: MANUAL
+  preconditions:
+  - 应用使用者选择已发布 Agent 应用
+  postconditions:
+  - 会话产出结果并结束或资格校验失败终止
+  startActivity: A01
+  endActivities:
+  - A04
+  - A05
+  activities:
+  - activityId: A01
+    name: 开始
+    activityType: START
+    nextActivities:
+    - A02
+  - activityId: A02
+    name: 使用 Agent 应用发起会话
+    activityType: USER_TASK
+    roleRef: ROLE-06
+    behaviorRef: FUNC-32
+    nextActivities:
+    - A03
+  - activityId: A03
+    name: 应用运行资格校验
+    activityType: GATEWAY
+    branches:
+    - branchName: 不通过
+      conditionExpression: R-08.result == '不通过'
+      targetActivity: A04
+      isDefault: false
+    - branchName: 通过
+      conditionExpression: R-08.result == '通过'
+      targetActivity: A05
+      isDefault: true
+  - activityId: A04
+    name: 结束：资格校验不通过终止
+    activityType: END
+  - activityId: A05
+    name: 结束：会话完成
+    activityType: END

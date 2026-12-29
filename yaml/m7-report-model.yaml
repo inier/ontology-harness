@@ -1,0 +1,1372 @@
+model_type: REPORT
+version: '1.0'
+domain: 本体驱动 Harness
+query_reports:
+- id: REP-01
+  name: 本体模型资产清单查询
+  alias: ontologyModelAssetList
+  objectType: LIST_QUERY
+  description: 掌握本体模型资产全貌：状态、最近校验结论、本体元素数与发布版本数，支撑建模治理与发布前排查
+  behaviorRef: Q-01
+  sourceObjects:
+  - objectRef: AGG-ONTOLOGY-MODEL
+    alias: model
+    primary: true
+  - objectRef: AGG-ONTOLOGY-MODEL
+    alias: elementAgg
+    primary: false
+    entityPath: OntologyElementDefinition
+    preAggregation:
+      groupBy:
+      - modelCode
+      columns:
+      - name: elementCount
+        sourceExpression: definitionCode
+        aggregateFunction: COUNT
+  - objectRef: AGG-ONTOLOGY-RELEASE
+    alias: releaseAgg
+    primary: false
+    preAggregation:
+      groupBy:
+      - modelCode
+      columns:
+      - name: releaseCount
+        sourceExpression: releaseCode
+        aggregateFunction: COUNT
+  joins:
+  - joinId: J01
+    joinType: LEFT
+    leftSource: model
+    rightSource: elementAgg
+    conditionExpression: elementAgg.modelCode == model.modelCode
+  - joinId: J02
+    joinType: LEFT
+    leftSource: model
+    rightSource: releaseAgg
+    conditionExpression: releaseAgg.modelCode == model.modelCode
+  parameters:
+  - name: modelKeyword
+    label: 模型关键词
+    dataType: String
+    required: false
+    allowedOperators:
+    - LIKE
+    sourceField: model.modelName
+  - name: businessDomain
+    label: 业务域
+    dataType: String
+    required: false
+    allowedOperators:
+    - EQ
+    sourceField: model.businessDomain
+  - name: currentStatus
+    label: 当前状态
+    dataType: Enum
+    required: false
+    allowedOperators:
+    - IN
+    sourceField: model.currentStatus
+  - name: latestValidationResult
+    label: 最近校验结论
+    dataType: Enum
+    required: false
+    allowedOperators:
+    - IN
+    sourceField: model.latestValidationResult
+  - name: createdFrom
+    label: 创建时间从
+    dataType: DateTime
+    required: false
+    allowedOperators:
+    - GE
+    sourceField: model.createdAt
+  - name: createdTo
+    label: 创建时间到
+    dataType: DateTime
+    required: false
+    allowedOperators:
+    - LE
+    sourceField: model.createdAt
+  conditions:
+  - conditionId: C01
+    leftExpression: model.modelName
+    operator: LIKE
+    parameterRef: modelKeyword
+    logicalConnector: AND
+    group: BASE
+    skipWhenParameterEmpty: true
+  - conditionId: C02
+    leftExpression: model.businessDomain
+    operator: EQ
+    parameterRef: businessDomain
+    logicalConnector: AND
+    group: BASE
+    skipWhenParameterEmpty: true
+  - conditionId: C03
+    leftExpression: model.currentStatus
+    operator: IN
+    parameterRef: currentStatus
+    logicalConnector: AND
+    group: BASE
+    skipWhenParameterEmpty: true
+  - conditionId: C04
+    leftExpression: model.latestValidationResult
+    operator: IN
+    parameterRef: latestValidationResult
+    logicalConnector: AND
+    group: BASE
+    skipWhenParameterEmpty: true
+  - conditionId: C05
+    leftExpression: model.createdAt
+    operator: GE
+    parameterRef: createdFrom
+    logicalConnector: AND
+    group: BASE
+    skipWhenParameterEmpty: true
+  - conditionId: C06
+    leftExpression: model.createdAt
+    operator: LE
+    parameterRef: createdTo
+    logicalConnector: AND
+    group: BASE
+    skipWhenParameterEmpty: true
+  resultColumns:
+  - name: modelCode
+    label: 模型编码
+    dataType: String
+    sourceExpression: model.modelCode
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: modelName
+    label: 模型名称
+    dataType: String
+    sourceExpression: model.modelName
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: businessDomain
+    label: 业务域
+    dataType: String
+    sourceExpression: model.businessDomain
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: currentStatus
+    label: 当前状态
+    dataType: String
+    sourceExpression: model.currentStatus
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: currentVersionNo
+    label: 当前版本号
+    dataType: String
+    sourceExpression: model.currentVersionNo
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: latestValidationResult
+    label: 最近校验结论
+    dataType: String
+    sourceExpression: model.latestValidationResult
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: elementCount
+    label: 元素数
+    dataType: Integer
+    sourceExpression: elementAgg.elementCount
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: releaseCount
+    label: 发布版本数
+    dataType: Integer
+    sourceExpression: releaseAgg.releaseCount
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: businessOwner
+    label: 业务负责人
+    dataType: String
+    sourceExpression: model.businessOwner
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: updatedAt
+    label: 最近更新时间
+    dataType: DateTime
+    sourceExpression: model.updatedAt
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  groupBy: []
+  having: []
+  orderBy:
+  - expression: model.updatedAt
+    direction: DESC
+  - expression: model.modelCode
+    direction: ASC
+  pagination: &id001
+    enabled: true
+    defaultPageSize: 20
+    maxPageSize: 100
+  reportOptions: null
+  referenceSql: null
+  version: '1.0'
+- id: REP-02
+  name: 知识库文档与索引状态查询
+  alias: kbDocumentIndexStatus
+  objectType: LIST_QUERY
+  description: 查看各知识库文档数量、解析/索引状态与失败原因（对齐 jonex 文档状态机）；支持按知识库汇总
+  behaviorRef: Q-02
+  sourceObjects:
+  - objectRef: AGG-KNOWLEDGE-BASE
+    alias: doc
+    primary: true
+    entityPath: KnowledgeDocument
+  - objectRef: AGG-KNOWLEDGE-BASE
+    alias: kb
+    primary: false
+  - objectRef: AGG-KNOWLEDGE-BASE
+    alias: ds
+    primary: false
+    entityPath: KnowledgeDataSource
+  joins:
+  - joinId: J01
+    joinType: LEFT
+    leftSource: doc
+    rightSource: kb
+    conditionExpression: doc.kbCode == kb.kbCode
+  - joinId: J02
+    joinType: LEFT
+    leftSource: doc
+    rightSource: ds
+    conditionExpression: doc.dataSourceCode == ds.dataSourceCode
+  parameters:
+  - name: kbCode
+    label: 知识库
+    dataType: String
+    required: false
+    allowedOperators:
+    - EQ
+    sourceField: doc.kbCode
+  - name: dataSourceCode
+    label: 来源数据源
+    dataType: String
+    required: false
+    allowedOperators:
+    - EQ
+    sourceField: doc.dataSourceCode
+  - name: docStatus
+    label: 文档状态
+    dataType: Enum
+    required: false
+    allowedOperators:
+    - IN
+    sourceField: doc.docStatus
+  - name: docType
+    label: 文档类型
+    dataType: String
+    required: false
+    allowedOperators:
+    - IN
+    sourceField: doc.docType
+  - name: indexFrom
+    label: 索引时间从
+    dataType: DateTime
+    required: false
+    allowedOperators:
+    - GE
+    sourceField: doc.lastIndexTime
+  - name: indexTo
+    label: 索引时间到
+    dataType: DateTime
+    required: false
+    allowedOperators:
+    - LE
+    sourceField: doc.lastIndexTime
+  conditions:
+  - conditionId: C01
+    leftExpression: doc.kbCode
+    operator: EQ
+    parameterRef: kbCode
+    logicalConnector: AND
+    group: BASE
+    skipWhenParameterEmpty: true
+  - conditionId: C02
+    leftExpression: doc.dataSourceCode
+    operator: EQ
+    parameterRef: dataSourceCode
+    logicalConnector: AND
+    group: BASE
+    skipWhenParameterEmpty: true
+  - conditionId: C03
+    leftExpression: doc.docStatus
+    operator: IN
+    parameterRef: docStatus
+    logicalConnector: AND
+    group: BASE
+    skipWhenParameterEmpty: true
+  - conditionId: C04
+    leftExpression: doc.docType
+    operator: IN
+    parameterRef: docType
+    logicalConnector: AND
+    group: BASE
+    skipWhenParameterEmpty: true
+  - conditionId: C05
+    leftExpression: doc.lastIndexTime
+    operator: GE
+    parameterRef: indexFrom
+    logicalConnector: AND
+    group: BASE
+    skipWhenParameterEmpty: true
+  - conditionId: C06
+    leftExpression: doc.lastIndexTime
+    operator: LE
+    parameterRef: indexTo
+    logicalConnector: AND
+    group: BASE
+    skipWhenParameterEmpty: true
+  resultColumns:
+  - name: kbName
+    label: 知识库名称
+    dataType: String
+    sourceExpression: kb.kbName
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: dataSourceName
+    label: 数据源名称
+    dataType: String
+    sourceExpression: ds.dataSourceName
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: docCode
+    label: 文档编码
+    dataType: String
+    sourceExpression: doc.docCode
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: docName
+    label: 文档名称
+    dataType: String
+    sourceExpression: doc.docName
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: docType
+    label: 文档类型
+    dataType: String
+    sourceExpression: doc.docType
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: docStatus
+    label: 文档状态
+    dataType: String
+    sourceExpression: doc.docStatus
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: parseTaskId
+    label: 解析任务标识
+    dataType: String
+    sourceExpression: doc.parseTaskId
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: indexDocId
+    label: 索引文档标识
+    dataType: String
+    sourceExpression: doc.indexDocId
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: fileSizeKb
+    label: 文件大小(KB)
+    dataType: Decimal
+    sourceExpression: doc.fileSizeKb
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: lastIndexTime
+    label: 最后索引时间
+    dataType: DateTime
+    sourceExpression: doc.lastIndexTime
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: parseFailureReason
+    label: 解析失败原因
+    dataType: String
+    sourceExpression: doc.parseFailureReason
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  groupBy: []
+  having: []
+  orderBy:
+  - expression: kb.kbName
+    direction: ASC
+  - expression: doc.lastIndexTime
+    direction: DESC
+  - expression: doc.docCode
+    direction: ASC
+  pagination: *id001
+  reportOptions: null
+  referenceSql: null
+  version: '1.0'
+- id: REP-03
+  name: 技能目录与绑定情况查询
+  alias: skillCatalogBinding
+  objectType: LIST_QUERY
+  description: 查看技能目录、调用策略、启停状态及被 Agent 应用绑定情况（有效/失效绑定按应用去重）
+  behaviorRef: Q-03
+  sourceObjects:
+  - objectRef: AGG-SKILL
+    alias: skill
+    primary: true
+  - objectRef: AGG-SKILL-SOURCE
+    alias: src
+    primary: false
+  - objectRef: AGG-AGENT-APP
+    alias: bindingAgg
+    primary: false
+    entityPath: AppCapabilityBinding
+    preAggregation:
+      groupBy:
+      - bindingTargetKey
+      columns:
+      - name: validAppCount
+        sourceExpression: CASE WHEN bindingStatus=='有效' THEN appCode END
+        aggregateFunction: COUNT_DISTINCT
+      - name: invalidAppCount
+        sourceExpression: CASE WHEN bindingStatus=='失效' THEN appCode END
+        aggregateFunction: COUNT_DISTINCT
+  joins:
+  - joinId: J01
+    joinType: LEFT
+    leftSource: skill
+    rightSource: src
+    conditionExpression: skill.sourceCode == src.sourceCode
+  - joinId: J02
+    joinType: LEFT
+    leftSource: skill
+    rightSource: bindingAgg
+    conditionExpression: bindingAgg.bindingTargetKey == skill.skillCode
+  parameters:
+  - name: sourceCode
+    label: 技能来源
+    dataType: String
+    required: false
+    allowedOperators:
+    - EQ
+    sourceField: skill.sourceCode
+  - name: skillStatus
+    label: 技能状态
+    dataType: Enum
+    required: false
+    allowedOperators:
+    - IN
+    sourceField: skill.skillStatus
+  - name: invocationPolicy
+    label: 调用策略
+    dataType: Enum
+    required: false
+    allowedOperators:
+    - IN
+    sourceField: skill.invocationPolicy
+  - name: keyword
+    label: 技能关键词
+    dataType: String
+    required: false
+    allowedOperators:
+    - LIKE
+    sourceField: skill.displayName
+  conditions:
+  - conditionId: C01
+    leftExpression: skill.sourceCode
+    operator: EQ
+    parameterRef: sourceCode
+    logicalConnector: AND
+    group: BASE
+    skipWhenParameterEmpty: true
+  - conditionId: C02
+    leftExpression: skill.skillStatus
+    operator: IN
+    parameterRef: skillStatus
+    logicalConnector: AND
+    group: BASE
+    skipWhenParameterEmpty: true
+  - conditionId: C03
+    leftExpression: skill.invocationPolicy
+    operator: IN
+    parameterRef: invocationPolicy
+    logicalConnector: AND
+    group: BASE
+    skipWhenParameterEmpty: true
+  - conditionId: C04
+    leftExpression: skill.displayName
+    operator: LIKE
+    parameterRef: keyword
+    logicalConnector: AND
+    group: BASE
+    skipWhenParameterEmpty: true
+  resultColumns:
+  - name: skillCode
+    label: 技能编码
+    dataType: String
+    sourceExpression: skill.skillCode
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: skillKey
+    label: 技能标识
+    dataType: String
+    sourceExpression: skill.skillKey
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: displayName
+    label: 显示名称
+    dataType: String
+    sourceExpression: skill.displayName
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: sourceName
+    label: 所属技能来源
+    dataType: String
+    sourceExpression: src.sourceName
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: currentVersionNo
+    label: 当前版本号
+    dataType: String
+    sourceExpression: skill.currentVersionNo
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: invocationPolicy
+    label: 调用策略
+    dataType: String
+    sourceExpression: skill.invocationPolicy
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: skillStatus
+    label: 技能状态
+    dataType: String
+    sourceExpression: skill.skillStatus
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: enabledAt
+    label: 启用时间
+    dataType: DateTime
+    sourceExpression: skill.enabledAt
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: validAppCount
+    label: 有效绑定应用数
+    dataType: Integer
+    sourceExpression: bindingAgg.validAppCount
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: invalidAppCount
+    label: 失效绑定应用数
+    dataType: Integer
+    sourceExpression: bindingAgg.invalidAppCount
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  groupBy: []
+  having: []
+  orderBy:
+  - expression: bindingAgg.validAppCount
+    direction: DESC
+  - expression: skill.skillCode
+    direction: ASC
+  pagination: *id001
+  reportOptions: null
+  referenceSql: null
+  version: '1.0'
+- id: REP-04
+  name: Agent 应用清单与版本状态查询
+  alias: agentAppVersionStatus
+  objectType: LIST_QUERY
+  description: 查看 Agent 应用发布状态、生效版本、引用健康与能力绑定统计，需重新发布优先排序
+  behaviorRef: Q-04
+  sourceObjects:
+  - objectRef: AGG-AGENT-APP
+    alias: app
+    primary: true
+  - objectRef: AGG-AGENT-APP
+    alias: versionAgg
+    primary: false
+    entityPath: AppVersion
+    preAggregation:
+      groupBy:
+      - appCode
+      columns:
+      - name: versionCount
+        sourceExpression: appVersionCode
+        aggregateFunction: COUNT
+      - name: activeVersionCount
+        sourceExpression: CASE WHEN versionStatus=='生效中' THEN appVersionCode END
+        aggregateFunction: COUNT
+      - name: activeVersionNo
+        sourceExpression: CASE WHEN versionStatus=='生效中' THEN versionNo END
+        aggregateFunction: MAX
+      - name: activeReleaseTime
+        sourceExpression: CASE WHEN versionStatus=='生效中' THEN releaseTime END
+        aggregateFunction: MAX
+  - objectRef: AGG-AGENT-APP
+    alias: bindingAgg
+    primary: false
+    entityPath: AppCapabilityBinding
+    preAggregation:
+      groupBy:
+      - appCode
+      columns:
+      - name: validBindingCount
+        sourceExpression: CASE WHEN bindingStatus=='有效' THEN 1 ELSE 0 END
+        aggregateFunction: SUM
+      - name: invalidBindingCount
+        sourceExpression: CASE WHEN bindingStatus=='失效' THEN 1 ELSE 0 END
+        aggregateFunction: SUM
+  joins:
+  - joinId: J01
+    joinType: LEFT
+    leftSource: app
+    rightSource: versionAgg
+    conditionExpression: versionAgg.appCode == app.appCode
+  - joinId: J02
+    joinType: LEFT
+    leftSource: app
+    rightSource: bindingAgg
+    conditionExpression: bindingAgg.appCode == app.appCode
+  parameters:
+  - name: appStatus
+    label: 应用状态
+    dataType: Enum
+    required: false
+    allowedOperators:
+    - IN
+    sourceField: app.appStatus
+  - name: refHealthStatus
+    label: 引用健康状态
+    dataType: Enum
+    required: false
+    allowedOperators:
+    - IN
+    sourceField: app.refHealthStatus
+  - name: defaultModel
+    label: 默认模型
+    dataType: String
+    required: false
+    allowedOperators:
+    - EQ
+    sourceField: app.defaultModel
+  - name: keyword
+    label: 应用关键词
+    dataType: String
+    required: false
+    allowedOperators:
+    - LIKE
+    sourceField: app.appName
+  conditions:
+  - conditionId: C01
+    leftExpression: app.appStatus
+    operator: IN
+    parameterRef: appStatus
+    logicalConnector: AND
+    group: BASE
+    skipWhenParameterEmpty: true
+  - conditionId: C02
+    leftExpression: app.refHealthStatus
+    operator: IN
+    parameterRef: refHealthStatus
+    logicalConnector: AND
+    group: BASE
+    skipWhenParameterEmpty: true
+  - conditionId: C03
+    leftExpression: app.defaultModel
+    operator: EQ
+    parameterRef: defaultModel
+    logicalConnector: AND
+    group: BASE
+    skipWhenParameterEmpty: true
+  - conditionId: C04
+    leftExpression: app.appName
+    operator: LIKE
+    parameterRef: keyword
+    logicalConnector: AND
+    group: BASE
+    skipWhenParameterEmpty: true
+  resultColumns:
+  - name: appCode
+    label: 应用编码
+    dataType: String
+    sourceExpression: app.appCode
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: appKey
+    label: 应用标识
+    dataType: String
+    sourceExpression: app.appKey
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: appName
+    label: 应用名称
+    dataType: String
+    sourceExpression: app.appName
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: defaultModel
+    label: 默认模型
+    dataType: String
+    sourceExpression: app.defaultModel
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: appStatus
+    label: 应用状态
+    dataType: String
+    sourceExpression: app.appStatus
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: refHealthStatus
+    label: 引用健康状态
+    dataType: String
+    sourceExpression: app.refHealthStatus
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: currentVersionNo
+    label: 当前版本号
+    dataType: String
+    sourceExpression: app.currentVersionNo
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: activeVersionNo
+    label: 生效版本号
+    dataType: String
+    sourceExpression: versionAgg.activeVersionNo
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: activeReleaseTime
+    label: 生效版本发布时间
+    dataType: DateTime
+    sourceExpression: versionAgg.activeReleaseTime
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: versionCount
+    label: 版本总数
+    dataType: Integer
+    sourceExpression: versionAgg.versionCount
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: activeVersionCount
+    label: 生效中版本数
+    dataType: Integer
+    sourceExpression: versionAgg.activeVersionCount
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: validBindingCount
+    label: 有效绑定数
+    dataType: Integer
+    sourceExpression: bindingAgg.validBindingCount
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: invalidBindingCount
+    label: 失效绑定数
+    dataType: Integer
+    sourceExpression: bindingAgg.invalidBindingCount
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  groupBy: []
+  having: []
+  orderBy:
+  - expression: CASE app.refHealthStatus WHEN '需重新发布' THEN 0 ELSE 1 END
+    direction: ASC
+  - expression: versionAgg.activeReleaseTime
+    direction: DESC
+  - expression: app.appCode
+    direction: ASC
+  pagination: *id001
+  reportOptions: null
+  referenceSql: null
+  version: '1.0'
+- id: REP-05
+  name: 插件与组合包启用状态查询
+  alias: pluginBundleEnableStatus
+  objectType: LIST_QUERY
+  description: 查看 DSH 组合包安装/启用状态及插件项兼容性与启用配置，发现不兼容或未启用插件
+  behaviorRef: Q-05
+  sourceObjects:
+  - objectRef: AGG-PLUGIN-PACKAGE
+    alias: plugin
+    primary: true
+  - objectRef: AGG-PLUGIN-BUNDLE
+    alias: bundle
+    primary: false
+  - objectRef: AGG-PLUGIN-PACKAGE
+    alias: bundleAgg
+    primary: false
+    preAggregation:
+      groupBy:
+      - bundleName
+      columns:
+      - name: pluginCount
+        sourceExpression: pluginName
+        aggregateFunction: COUNT
+      - name: compatibleCount
+        sourceExpression: CASE WHEN compatStatus=='兼容' THEN 1 ELSE 0 END
+        aggregateFunction: SUM
+      - name: incompatibleCount
+        sourceExpression: CASE WHEN compatStatus=='不兼容' THEN 1 ELSE 0 END
+        aggregateFunction: SUM
+  - objectRef: AGG-PLUGIN-ACTIVATION
+    alias: activation
+    primary: false
+  joins:
+  - joinId: J01
+    joinType: LEFT
+    leftSource: plugin
+    rightSource: bundle
+    conditionExpression: plugin.bundleName == bundle.bundleName
+  - joinId: J02
+    joinType: LEFT
+    leftSource: bundle
+    rightSource: bundleAgg
+    conditionExpression: bundleAgg.bundleName == bundle.bundleName
+  - joinId: J03
+    joinType: LEFT
+    leftSource: plugin
+    rightSource: activation
+    conditionExpression: activation.pluginName == plugin.pluginName
+  parameters:
+  - name: installStatus
+    label: 安装状态
+    dataType: Enum
+    required: false
+    allowedOperators:
+    - IN
+    sourceField: bundle.installStatus
+  - name: bundleEnableStatus
+    label: 组合包启用状态
+    dataType: Enum
+    required: false
+    allowedOperators:
+    - IN
+    sourceField: bundle.enableStatus
+  - name: compatStatus
+    label: 插件兼容状态
+    dataType: Enum
+    required: false
+    allowedOperators:
+    - IN
+    sourceField: plugin.compatStatus
+  - name: pluginEnabledStatus
+    label: 插件项启用状态
+    dataType: Enum
+    required: false
+    allowedOperators:
+    - IN
+    sourceField: activation.enabledStatus
+  - name: bundleKeyword
+    label: 组合包关键词
+    dataType: String
+    required: false
+    allowedOperators:
+    - LIKE
+    sourceField: bundle.bundleName
+  - name: pluginKeyword
+    label: 插件关键词
+    dataType: String
+    required: false
+    allowedOperators:
+    - LIKE
+    sourceField: plugin.pluginName
+  conditions:
+  - conditionId: C01
+    leftExpression: bundle.installStatus
+    operator: IN
+    parameterRef: installStatus
+    logicalConnector: AND
+    group: BASE
+    skipWhenParameterEmpty: true
+  - conditionId: C02
+    leftExpression: bundle.enableStatus
+    operator: IN
+    parameterRef: bundleEnableStatus
+    logicalConnector: AND
+    group: BASE
+    skipWhenParameterEmpty: true
+  - conditionId: C03
+    leftExpression: plugin.compatStatus
+    operator: IN
+    parameterRef: compatStatus
+    logicalConnector: AND
+    group: BASE
+    skipWhenParameterEmpty: true
+  - conditionId: C04
+    leftExpression: activation.enabledStatus
+    operator: IN
+    parameterRef: pluginEnabledStatus
+    logicalConnector: AND
+    group: BASE
+    skipWhenParameterEmpty: true
+  - conditionId: C05
+    leftExpression: bundle.bundleName
+    operator: LIKE
+    parameterRef: bundleKeyword
+    logicalConnector: AND
+    group: BASE
+    skipWhenParameterEmpty: true
+  - conditionId: C06
+    leftExpression: plugin.pluginName
+    operator: LIKE
+    parameterRef: pluginKeyword
+    logicalConnector: AND
+    group: BASE
+    skipWhenParameterEmpty: true
+  resultColumns:
+  - name: bundleName
+    label: 组合包名称
+    dataType: String
+    sourceExpression: bundle.bundleName
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: bundleVersion
+    label: 组合包版本
+    dataType: String
+    sourceExpression: bundle.bundleVersion
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: installStatus
+    label: 安装状态
+    dataType: String
+    sourceExpression: bundle.installStatus
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: enableStatus
+    label: 启用状态
+    dataType: String
+    sourceExpression: bundle.enableStatus
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: pluginCount
+    label: 插件总数
+    dataType: Integer
+    sourceExpression: bundleAgg.pluginCount
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: compatibleCount
+    label: 兼容插件数
+    dataType: Integer
+    sourceExpression: bundleAgg.compatibleCount
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: incompatibleCount
+    label: 不兼容插件数
+    dataType: Integer
+    sourceExpression: bundleAgg.incompatibleCount
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: pluginName
+    label: 插件名称
+    dataType: String
+    sourceExpression: plugin.pluginName
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: pluginVersion
+    label: 插件版本
+    dataType: String
+    sourceExpression: plugin.pluginVersion
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: pluginDescription
+    label: 插件说明
+    dataType: String
+    sourceExpression: plugin.pluginDescription
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: compatStatus
+    label: 兼容状态
+    dataType: String
+    sourceExpression: plugin.compatStatus
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: pluginEnabledStatus
+    label: 插件项启用状态
+    dataType: String
+    sourceExpression: activation.enabledStatus
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: configSource
+    label: 配置来源
+    dataType: String
+    sourceExpression: activation.configSource
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: lastModifiedTime
+    label: 最后修改时间
+    dataType: DateTime
+    sourceExpression: activation.lastModifiedTime
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  groupBy: []
+  having: []
+  orderBy:
+  - expression: bundle.bundleName
+    direction: ASC
+  - expression: plugin.pluginName
+    direction: ASC
+  pagination: *id001
+  reportOptions: null
+  referenceSql: null
+  version: '1.0'
+- id: REP-06
+  name: 本体对象实例与链接实例查询
+  alias: ontologyObjectLinkQuery
+  objectType: LIST_QUERY
+  description: 查看知识库本体抽取生成的 ABox 对象实例与链接实例，核验对象属性、链接摘要与来源文档/分块
+  behaviorRef: Q-06
+  sourceObjects:
+  - objectRef: AGG-ONTOLOGY-OBJECT-INSTANCE
+    alias: obj
+    primary: true
+  - objectRef: AGG-ONTOLOGY-LINK-INSTANCE
+    alias: linkAgg
+    primary: false
+    preAggregation:
+      groupBy:
+      - srcObjectInstanceCode
+      columns:
+      - name: validLinkCount
+        sourceExpression: linkInstanceCode
+        aggregateFunction: COUNT
+      - name: linkSummary
+        sourceExpression: linkTypeKey
+        aggregateFunction: MAX
+  - objectRef: AGG-KNOWLEDGE-BASE
+    alias: kb
+    primary: false
+  - objectRef: AGG-ONTOLOGY-MODEL
+    alias: model
+    primary: false
+  - objectRef: AGG-KNOWLEDGE-BASE
+    alias: doc
+    primary: false
+    entityPath: KnowledgeDocument
+  - objectRef: AGG-KNOWLEDGE-BASE
+    alias: chunk
+    primary: false
+    entityPath: DocumentChunk
+  joins:
+  - joinId: J01
+    joinType: LEFT
+    leftSource: obj
+    rightSource: kb
+    conditionExpression: obj.kbCode == kb.kbCode
+  - joinId: J02
+    joinType: LEFT
+    leftSource: obj
+    rightSource: model
+    conditionExpression: obj.modelCode == model.modelCode
+  - joinId: J03
+    joinType: LEFT
+    leftSource: obj
+    rightSource: linkAgg
+    conditionExpression: linkAgg.srcObjectInstanceCode == obj.objectInstanceCode
+  - joinId: J04
+    joinType: LEFT
+    leftSource: obj
+    rightSource: doc
+    conditionExpression: obj.sourceDocCode == doc.docCode
+  - joinId: J05
+    joinType: LEFT
+    leftSource: obj
+    rightSource: chunk
+    conditionExpression: obj.sourceChunkCode == chunk.chunkCode
+  parameters:
+  - name: kbCode
+    label: 知识库
+    dataType: String
+    required: false
+    allowedOperators:
+    - EQ
+    sourceField: obj.kbCode
+  - name: modelCode
+    label: 本体模型
+    dataType: String
+    required: false
+    allowedOperators:
+    - EQ
+    sourceField: obj.modelCode
+  - name: objectTypeKey
+    label: 对象类型标识
+    dataType: String
+    required: false
+    allowedOperators:
+    - EQ
+    sourceField: obj.objectTypeKey
+  - name: canonicalName
+    label: 规范名称
+    dataType: String
+    required: false
+    allowedOperators:
+    - LIKE
+    sourceField: obj.canonicalName
+  - name: objectStatus
+    label: 对象状态
+    dataType: Enum
+    required: false
+    allowedOperators:
+    - IN
+    sourceField: obj.objectStatus
+  - name: keyword
+    label: 关键词
+    dataType: String
+    required: false
+    allowedOperators:
+    - LIKE
+    sourceField: obj.attributeValues
+  conditions:
+  - conditionId: C01
+    leftExpression: obj.kbCode
+    operator: EQ
+    parameterRef: kbCode
+    logicalConnector: AND
+    group: BASE
+    skipWhenParameterEmpty: true
+  - conditionId: C02
+    leftExpression: obj.modelCode
+    operator: EQ
+    parameterRef: modelCode
+    logicalConnector: AND
+    group: BASE
+    skipWhenParameterEmpty: true
+  - conditionId: C03
+    leftExpression: obj.objectTypeKey
+    operator: EQ
+    parameterRef: objectTypeKey
+    logicalConnector: AND
+    group: BASE
+    skipWhenParameterEmpty: true
+  - conditionId: C04
+    leftExpression: obj.canonicalName
+    operator: LIKE
+    parameterRef: canonicalName
+    logicalConnector: AND
+    group: BASE
+    skipWhenParameterEmpty: true
+  - conditionId: C05
+    leftExpression: obj.objectStatus
+    operator: IN
+    parameterRef: objectStatus
+    logicalConnector: AND
+    group: BASE
+    skipWhenParameterEmpty: true
+  - conditionId: C06
+    leftExpression: obj.attributeValues
+    operator: LIKE
+    parameterRef: keyword
+    logicalConnector: AND
+    group: BASE
+    skipWhenParameterEmpty: true
+  resultColumns:
+  - name: kbName
+    label: 知识库名称
+    dataType: String
+    sourceExpression: kb.kbName
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: modelName
+    label: 本体模型名称
+    dataType: String
+    sourceExpression: model.modelName
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: objectTypeKey
+    label: 对象类型标识
+    dataType: String
+    sourceExpression: obj.objectTypeKey
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: objectInstanceCode
+    label: 对象实例编码
+    dataType: String
+    sourceExpression: obj.objectInstanceCode
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: canonicalName
+    label: 规范名称
+    dataType: String
+    sourceExpression: obj.canonicalName
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: objectStatus
+    label: 对象状态
+    dataType: String
+    sourceExpression: obj.objectStatus
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: attributeValues
+    label: 属性值摘要
+    dataType: String
+    sourceExpression: obj.attributeValues
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: sourceDocName
+    label: 来源文档名称
+    dataType: String
+    sourceExpression: doc.docName
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: sourceChunkSeq
+    label: 来源分块序号
+    dataType: Integer
+    sourceExpression: chunk.chunkSeq
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: validLinkCount
+    label: 有效链接数
+    dataType: Integer
+    sourceExpression: linkAgg.validLinkCount
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  - name: linkSummary
+    label: 链接摘要
+    dataType: String
+    sourceExpression: linkAgg.linkSummary
+    aggregateFunction: NONE
+    nullable: true
+    visible: true
+    sortable: true
+  groupBy: []
+  having: []
+  orderBy:
+  - expression: kb.kbName
+    direction: ASC
+  - expression: obj.objectTypeKey
+    direction: ASC
+  - expression: obj.canonicalName
+    direction: ASC
+  pagination: *id001
+  reportOptions: null
+  referenceSql: null
+  version: '1.0'

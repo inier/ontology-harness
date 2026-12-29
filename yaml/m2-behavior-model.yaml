@@ -1,0 +1,781 @@
+model_type: BEHAVIOR
+version: '1.0'
+domain: 本体驱动 Harness
+behaviors:
+- id: FUNC-01
+  name: 新建/维护本体模型
+  ownerEntity: AGG-ONTOLOGY-MODEL
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions:
+  - 新建无前置；维护时模型状态为草稿或已发布
+  postconditions:
+  - field: ontologyModel.currentStatus
+    setValue: 新建为草稿；修改保持不变
+  appliedRules: []
+  requiredPermissions:
+  - PERM-FUNC-01
+  syncTriggers: []
+- id: FUNC-02
+  name: 校验本体模型一致性
+  ownerEntity: AGG-ONTOLOGY-MODEL
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions:
+  - 本体模型状态为草稿或已发布
+  postconditions:
+  - field: ontologyModel.latestValidationResult
+    setValue: 通过/不通过
+  appliedRules: []
+  requiredPermissions:
+  - PERM-FUNC-02
+  syncTriggers:
+  - behaviorRef: B-03
+- id: FUNC-03
+  name: 发布本体模型版本
+  ownerEntity: AGG-ONTOLOGY-MODEL
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions:
+  - R-06 本体发布准入校验通过
+  postconditions:
+  - field: ontologyModel.currentStatus
+    setValue: 已发布
+  - field: ontologyModel.currentVersionNo
+    setValue: 发布版本号
+  appliedRules:
+  - R-06
+  requiredPermissions:
+  - PERM-FUNC-03
+  syncTriggers:
+  - behaviorRef: B-01
+- id: FUNC-04
+  name: 归档本体模型
+  ownerEntity: AGG-ONTOLOGY-MODEL
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions:
+  - 本体模型状态为草稿或已发布
+  postconditions:
+  - field: ontologyModel.currentStatus
+    setValue: 已归档
+  appliedRules: []
+  requiredPermissions:
+  - PERM-FUNC-04
+  syncTriggers:
+  - behaviorRef: B-04
+- id: FUNC-05
+  name: 导入/导出本体定义 YAML
+  ownerEntity: AGG-ONTOLOGY-MODEL
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions:
+  - 导入：模型状态=草稿；导出：模型状态≠已归档
+  postconditions:
+  - field: ontologyModel.latestValidationResult
+    setValue: 导入后为未校验
+  appliedRules: []
+  requiredPermissions:
+  - PERM-FUNC-05
+  syncTriggers: []
+- id: FUNC-27
+  name: 下线/归档本体发布版本
+  ownerEntity: AGG-ONTOLOGY-RELEASE
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions:
+  - 下线：版本状态=可用；归档：版本状态∈{可用,已停用}
+  postconditions:
+  - field: ontologyRelease.releaseStatus
+    setValue: 已停用/已归档
+  appliedRules: []
+  requiredPermissions:
+  - PERM-FUNC-27
+  syncTriggers:
+  - behaviorRef: B-05
+  - behaviorRef: B-06
+- id: FUNC-28
+  name: 删除草稿本体模型
+  ownerEntity: AGG-ONTOLOGY-MODEL
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions:
+  - 模型状态=草稿且从未发布
+  postconditions:
+  - field: ontologyModel
+    setValue: 逻辑删除模型及元素定义、校验记录
+  appliedRules: []
+  requiredPermissions:
+  - PERM-FUNC-28
+  syncTriggers: []
+- id: FUNC-06
+  name: 新建/维护知识库
+  ownerEntity: AGG-KNOWLEDGE-BASE
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions:
+  - 新建无前置；维护时知识库状态≠已作废
+  postconditions:
+  - field: knowledgeBase.kbStatus
+    setValue: 新建为草稿
+  - field: knowledgeBase.ontologyEnabled
+    setValue: 新建默认停用
+  appliedRules: []
+  requiredPermissions:
+  - PERM-FUNC-06
+  syncTriggers: []
+- id: FUNC-07
+  name: 上传/录入知识文档
+  ownerEntity: AGG-KNOWLEDGE-BASE
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions:
+  - 所属知识库状态∈{草稿,已启用,已停用}
+  postconditions:
+  - field: knowledgeDocument.docStatus
+    setValue: 新增为待解析
+  - field: knowledgeBase.documentCount
+    setValue: '+1'
+  appliedRules: []
+  requiredPermissions:
+  - PERM-FUNC-07
+  syncTriggers: []
+- id: FUNC-08
+  name: 触发文档解析与索引
+  ownerEntity: AGG-KNOWLEDGE-BASE
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions:
+  - 文档状态∈{待解析,解析失败}；所属知识库状态≠已作废
+  postconditions:
+  - field: knowledgeDocument.docStatus
+    setValue: 解析中
+  - field: knowledgeDocument.parseTaskId
+    setValue: 回填解析任务标识
+  appliedRules: []
+  requiredPermissions:
+  - PERM-FUNC-08
+  syncTriggers:
+  - behaviorRef: B-07
+- id: FUNC-09
+  name: 启用/停用知识库
+  ownerEntity: AGG-KNOWLEDGE-BASE
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions:
+  - 启用：知识库状态∈{草稿,已停用}；停用：知识库状态=已启用
+  postconditions:
+  - field: knowledgeBase.kbStatus
+    setValue: 已启用/已停用
+  appliedRules: []
+  requiredPermissions:
+  - PERM-FUNC-09
+  syncTriggers:
+  - behaviorRef: B-06
+    description: 仅停用时触发
+- id: FUNC-10
+  name: 作废知识库
+  ownerEntity: AGG-KNOWLEDGE-BASE
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions:
+  - 知识库状态∈{草稿,已停用}；R-01 通过
+  postconditions:
+  - field: knowledgeBase.kbStatus
+    setValue: 已作废
+  appliedRules:
+  - R-01
+  requiredPermissions:
+  - PERM-FUNC-10
+  syncTriggers:
+  - behaviorRef: B-11
+- id: FUNC-29
+  name: 作废知识文档
+  ownerEntity: AGG-KNOWLEDGE-BASE
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions:
+  - 文档状态∈{待解析,已索引,解析失败}；所属知识库状态≠已作废
+  postconditions:
+  - field: knowledgeDocument.docStatus
+    setValue: 作废中
+  appliedRules: []
+  requiredPermissions:
+  - PERM-FUNC-29
+  syncTriggers:
+  - behaviorRef: B-12
+- id: FUNC-11
+  name: 知识检索测试
+  ownerEntity: AGG-KNOWLEDGE-BASE
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions:
+  - 知识库状态=已启用
+  postconditions: []
+  appliedRules: []
+  requiredPermissions:
+  - PERM-FUNC-11
+  syncTriggers: []
+- id: FUNC-33
+  name: 登记/维护知识数据源
+  ownerEntity: AGG-KNOWLEDGE-BASE
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions:
+  - 所属知识库状态≠已作废
+  postconditions:
+  - field: knowledgeDataSource
+    setValue: 新增/更新
+  appliedRules: []
+  requiredPermissions:
+  - PERM-FUNC-33
+  syncTriggers: []
+- id: FUNC-34
+  name: 触发数据源同步
+  ownerEntity: AGG-KNOWLEDGE-BASE
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions:
+  - 数据源启用状态=启用；接入类型∈{API 拉取,对象存储}
+  postconditions:
+  - field: knowledgeDataSource.lastSyncTime
+    setValue: 更新为本次同步时间
+  appliedRules: []
+  requiredPermissions:
+  - PERM-FUNC-34
+  syncTriggers:
+  - behaviorRef: B-13
+- id: FUNC-12
+  name: 登记/维护技能来源
+  ownerEntity: AGG-SKILL-SOURCE
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions:
+  - 新建无前置；维护时来源存在
+  postconditions:
+  - field: skillSource.sourceStatus
+    setValue: 新增默认启用
+  appliedRules: []
+  requiredPermissions:
+  - PERM-FUNC-12
+  syncTriggers: []
+- id: FUNC-13
+  name: 导入/安装技能
+  ownerEntity: AGG-SKILL
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions:
+  - 技能来源状态=启用；新建标识不存在；追加版本时技能非已下架
+  postconditions:
+  - field: skill.currentVersionNo
+    setValue: 当前版本号
+  - field: skill.skillStatus
+    setValue: 新建为已登记
+  appliedRules: []
+  requiredPermissions:
+  - PERM-FUNC-13
+  syncTriggers: []
+- id: FUNC-14
+  name: 配置技能调用策略
+  ownerEntity: AGG-SKILL
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions:
+  - 技能状态≠已下架
+  postconditions:
+  - field: skill.invocationPolicy
+    setValue: 调用策略
+  appliedRules: []
+  requiredPermissions:
+  - PERM-FUNC-14
+  syncTriggers: []
+- id: FUNC-15
+  name: 启用/停用技能
+  ownerEntity: AGG-SKILL
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions:
+  - 启用：技能状态∈{已登记,已停用}；停用：技能状态=已启用
+  postconditions:
+  - field: skill.skillStatus
+    setValue: 已启用/已停用
+  appliedRules: []
+  requiredPermissions:
+  - PERM-FUNC-15
+  syncTriggers:
+  - behaviorRef: B-06
+    description: 仅停用时触发
+- id: FUNC-16
+  name: 下架技能
+  ownerEntity: AGG-SKILL
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions:
+  - 技能状态∈{已登记,已启用,已停用}；R-02 通过
+  postconditions:
+  - field: skill.skillStatus
+    setValue: 已下架
+  appliedRules:
+  - R-02
+  requiredPermissions:
+  - PERM-FUNC-16
+  syncTriggers: []
+- id: FUNC-30
+  name: 删除已下架技能
+  ownerEntity: AGG-SKILL
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions:
+  - 技能状态=已下架
+  postconditions:
+  - field: skill
+    setValue: 逻辑删除技能及版本
+  appliedRules: []
+  requiredPermissions:
+  - PERM-FUNC-30
+  syncTriggers: []
+- id: FUNC-17
+  name: 新建/维护 Agent 应用
+  ownerEntity: AGG-AGENT-APP
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions:
+  - 新建无前置；维护时应用状态≠已归档
+  postconditions:
+  - field: agentApp.appStatus
+    setValue: 新建为草稿
+  - field: agentApp.refHealthStatus
+    setValue: 新建默认正常
+  appliedRules: []
+  requiredPermissions:
+  - PERM-FUNC-17
+  syncTriggers: []
+- id: FUNC-18
+  name: 配置应用能力绑定
+  ownerEntity: AGG-AGENT-APP
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions:
+  - 应用状态≠已归档；R-03 通过
+  postconditions:
+  - field: appCapabilityBinding
+    setValue: 新增/更新/解除
+  appliedRules:
+  - R-03
+  requiredPermissions:
+  - PERM-FUNC-18
+  syncTriggers: []
+- id: FUNC-19
+  name: 测试运行 Agent 应用
+  ownerEntity: AGG-AGENT-APP
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions:
+  - 应用存在且未归档
+  postconditions: []
+  appliedRules: []
+  requiredPermissions:
+  - PERM-FUNC-19
+  syncTriggers: []
+- id: FUNC-20
+  name: 发布应用版本
+  ownerEntity: AGG-AGENT-APP
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions:
+  - 应用状态∈{草稿,已发布,已停用}；R-03 通过
+  postconditions:
+  - field: appVersion.versionStatus
+    setValue: 新版本生效中；原生效中版本→已停用
+  - field: agentApp.appStatus
+    setValue: 已发布
+  - field: agentApp.refHealthStatus
+    setValue: 正常
+  appliedRules:
+  - R-03
+  requiredPermissions:
+  - PERM-FUNC-20
+  syncTriggers: []
+- id: FUNC-21
+  name: 停用 Agent 应用
+  ownerEntity: AGG-AGENT-APP
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions:
+  - 应用状态=已发布
+  postconditions:
+  - field: agentApp.appStatus
+    setValue: 已停用
+  - field: appVersion.versionStatus
+    setValue: 生效中版本→已停用
+  appliedRules: []
+  requiredPermissions:
+  - PERM-FUNC-21
+  syncTriggers: []
+- id: FUNC-22
+  name: 归档 Agent 应用
+  ownerEntity: AGG-AGENT-APP
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions:
+  - 应用状态∈{草稿,已停用}
+  postconditions:
+  - field: agentApp.appStatus
+    setValue: 已归档
+  - field: appVersion.versionStatus
+    setValue: 已归档
+  appliedRules: []
+  requiredPermissions:
+  - PERM-FUNC-22
+  syncTriggers: []
+- id: FUNC-31
+  name: 删除草稿 Agent 应用
+  ownerEntity: AGG-AGENT-APP
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions:
+  - 应用状态=草稿
+  postconditions:
+  - field: agentApp
+    setValue: 逻辑删除应用、版本、绑定
+  appliedRules: []
+  requiredPermissions:
+  - PERM-FUNC-31
+  syncTriggers: []
+- id: FUNC-32
+  name: 使用 Agent 应用发起会话
+  ownerEntity: AGG-AGENT-APP
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions:
+  - R-08 通过
+  postconditions: []
+  appliedRules:
+  - R-08
+  requiredPermissions:
+  - PERM-FUNC-32
+  syncTriggers: []
+- id: FUNC-23
+  name: 浏览插件/组合包清单
+  ownerEntity: AGG-PLUGIN-BUNDLE
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions: []
+  postconditions: []
+  appliedRules: []
+  requiredPermissions:
+  - PERM-FUNC-23
+  syncTriggers: []
+- id: FUNC-24
+  name: 安装/卸载组合包
+  ownerEntity: AGG-PLUGIN-BUNDLE
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions:
+  - 安装：未安装/安装失败；卸载：已安装
+  postconditions:
+  - field: pluginBundle.installStatus
+    setValue: 已安装/未安装
+  - field: pluginPackage
+    setValue: 投影刷新
+  appliedRules: []
+  requiredPermissions:
+  - PERM-FUNC-24
+  syncTriggers: []
+- id: FUNC-25
+  name: 启用/停用插件项
+  ownerEntity: AGG-PLUGIN-ACTIVATION
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions:
+  - 插件包已安装且兼容状态=兼容
+  postconditions:
+  - field: pluginActivation.enabledStatus
+    setValue: 启用/禁用
+  - field: pluginActivation.configSource
+    setValue: 用户覆盖
+  appliedRules: []
+  requiredPermissions:
+  - PERM-FUNC-25
+  syncTriggers:
+  - behaviorRef: B-08
+- id: FUNC-26
+  name: 查看插件兼容性与配置
+  ownerEntity: AGG-PLUGIN-PACKAGE
+  behaviorType: COMMAND
+  triggerType: USER_ACTION
+  preconditions: []
+  postconditions: []
+  appliedRules: []
+  requiredPermissions:
+  - PERM-FUNC-26
+  syncTriggers: []
+- id: Q-01
+  name: 查询本体模型资产清单
+  ownerEntity: AGG-ONTOLOGY-MODEL
+  behaviorType: QUERY
+  triggerType: USER_ACTION
+  preconditions: []
+  postconditions: []
+  appliedRules: []
+  requiredPermissions:
+  - PERM-Q-01
+  syncTriggers: []
+  queryReportRef: REP-01
+- id: Q-02
+  name: 查询知识库文档与索引状态
+  ownerEntity: AGG-KNOWLEDGE-BASE
+  behaviorType: QUERY
+  triggerType: USER_ACTION
+  preconditions: []
+  postconditions: []
+  appliedRules: []
+  requiredPermissions:
+  - PERM-Q-02
+  syncTriggers: []
+  queryReportRef: REP-02
+- id: Q-03
+  name: 查询技能目录与绑定情况
+  ownerEntity: AGG-SKILL
+  behaviorType: QUERY
+  triggerType: USER_ACTION
+  preconditions: []
+  postconditions: []
+  appliedRules: []
+  requiredPermissions:
+  - PERM-Q-03
+  syncTriggers: []
+  queryReportRef: REP-03
+- id: Q-04
+  name: 查询 Agent 应用清单与版本状态
+  ownerEntity: AGG-AGENT-APP
+  behaviorType: QUERY
+  triggerType: USER_ACTION
+  preconditions: []
+  postconditions: []
+  appliedRules: []
+  requiredPermissions:
+  - PERM-Q-04
+  syncTriggers: []
+  queryReportRef: REP-04
+- id: Q-05
+  name: 查询插件与组合包启用状态
+  ownerEntity: AGG-PLUGIN-BUNDLE
+  behaviorType: QUERY
+  triggerType: USER_ACTION
+  preconditions: []
+  postconditions: []
+  appliedRules: []
+  requiredPermissions:
+  - PERM-Q-05
+  syncTriggers: []
+  queryReportRef: REP-05
+- id: Q-06
+  name: 查询本体对象实例与链接实例
+  ownerEntity: AGG-ONTOLOGY-OBJECT-INSTANCE
+  behaviorType: QUERY
+  triggerType: USER_ACTION
+  preconditions: []
+  postconditions: []
+  appliedRules: []
+  requiredPermissions:
+  - PERM-Q-06
+  syncTriggers: []
+  queryReportRef: REP-06
+- id: B-01
+  name: 创建并生效本体发布版本
+  ownerEntity: AGG-ONTOLOGY-RELEASE
+  behaviorType: COMMAND
+  triggerType: SYSTEM
+  preconditions:
+  - FUNC-03 触发
+  - R-06 通过
+  postconditions:
+  - field: ontologyRelease.releaseStatus
+    setValue: 新增可用
+  appliedRules:
+  - R-06
+  requiredPermissions: []
+  syncTriggers:
+  - behaviorRef: B-02
+- id: B-02
+  name: 登记语义注册表条目
+  ownerEntity: AGG-SEMANTIC-ENTRY
+  behaviorType: COMMAND
+  triggerType: SYSTEM
+  preconditions:
+  - 本体发布版本状态=可用
+  postconditions:
+  - field: semanticRegistryEntry.entryStatus
+    setValue: 新增有效
+  appliedRules: []
+  requiredPermissions: []
+  syncTriggers: []
+- id: B-03
+  name: 写入本体校验记录
+  ownerEntity: AGG-ONTOLOGY-VALIDATION
+  behaviorType: COMMAND
+  triggerType: SYSTEM
+  preconditions:
+  - FUNC-02 触发
+  postconditions:
+  - field: ontologyValidationRecord
+    setValue: 新增校验记录
+  appliedRules: []
+  requiredPermissions: []
+  syncTriggers: []
+- id: B-04
+  name: 归档本体模型发布版本
+  ownerEntity: AGG-ONTOLOGY-RELEASE
+  behaviorType: COMMAND
+  triggerType: SYSTEM
+  preconditions:
+  - 所属本体模型状态=已归档
+  postconditions:
+  - field: ontologyRelease.releaseStatus
+    setValue: 已归档
+  appliedRules: []
+  requiredPermissions: []
+  syncTriggers:
+  - behaviorRef: B-05
+  - behaviorRef: B-06
+- id: B-05
+  name: 失效语义注册表条目
+  ownerEntity: AGG-SEMANTIC-ENTRY
+  behaviorType: COMMAND
+  triggerType: SYSTEM
+  preconditions:
+  - 所属发布版本状态∈{已停用,已归档}
+  postconditions:
+  - field: semanticRegistryEntry.entryStatus
+    setValue: 失效
+  appliedRules: []
+  requiredPermissions: []
+  syncTriggers: []
+- id: B-06
+  name: 失效应用能力绑定并标记应用需重新发布
+  ownerEntity: AGG-AGENT-APP
+  behaviorType: COMMAND
+  triggerType: SYSTEM
+  preconditions:
+  - 存在有效应用能力绑定指向刚失效目标
+  - R-04 判定通过
+  postconditions:
+  - field: appCapabilityBinding.bindingStatus
+    setValue: 失效
+  - field: agentApp.refHealthStatus
+    setValue: 需重新发布
+  appliedRules:
+  - R-04
+  requiredPermissions: []
+  syncTriggers: []
+- id: B-07
+  name: 解析文档并生成分块
+  ownerEntity: AGG-KNOWLEDGE-BASE
+  behaviorType: COMMAND
+  triggerType: SYSTEM
+  preconditions:
+  - 知识文档状态=解析中
+  - 解析任务标识存在
+  postconditions:
+  - field: knowledgeDocument.docStatus
+    setValue: 已索引/解析失败
+  - field: documentChunk
+    setValue: 成功时新增分块
+  - field: knowledgeDocument.indexDocId
+    setValue: 回填索引标识
+  appliedRules: []
+  requiredPermissions: []
+  syncTriggers:
+  - behaviorRef: B-09
+    ruleRef: R-05
+    description: 解析成功后且满足 R-05 时执行
+- id: B-08
+  name: 装载/撤销插件能力
+  ownerEntity: AGG-PLUGIN-ACTIVATION
+  behaviorType: COMMAND
+  triggerType: SYSTEM
+  preconditions:
+  - FUNC-25 触发
+  postconditions:
+  - field: pluginActivation.enabledStatus
+    setValue: 插件能力生效/撤销
+  appliedRules: []
+  requiredPermissions: []
+  syncTriggers: []
+- id: B-09
+  name: 本体抽取并生成本体对象实例（ABox）
+  ownerEntity: AGG-ONTOLOGY-OBJECT-INSTANCE
+  behaviorType: COMMAND
+  triggerType: SYSTEM
+  preconditions:
+  - 知识库本体启用状态=启用
+  - 关联本体模型存在可用发布版本
+  - 文档状态=已索引
+  postconditions:
+  - field: ontologyObjectInstance.objectStatus
+    setValue: 新增/合并为有效
+  appliedRules: []
+  requiredPermissions: []
+  syncTriggers:
+  - behaviorRef: B-10
+- id: B-10
+  name: 建立本体链接实例（ABox）
+  ownerEntity: AGG-ONTOLOGY-LINK-INSTANCE
+  behaviorType: COMMAND
+  triggerType: SYSTEM
+  preconditions:
+  - 本体对象实例已生成
+  - 存在启用的本体链接类型定义
+  postconditions:
+  - field: ontologyLinkInstance.linkStatus
+    setValue: 新增/更新为有效
+  appliedRules: []
+  requiredPermissions: []
+  syncTriggers: []
+- id: B-11
+  name: 失效本体对象实例与链接实例
+  ownerEntity: AGG-ONTOLOGY-OBJECT-INSTANCE
+  behaviorType: COMMAND
+  triggerType: SYSTEM
+  preconditions:
+  - 来源知识库已作废或来源文档已作废
+  postconditions:
+  - field: ontologyLinkInstance.linkStatus
+    setValue: 失效
+  - field: ontologyObjectInstance.objectStatus
+    setValue: 无其他有效来源时失效
+  appliedRules: []
+  requiredPermissions: []
+  syncTriggers: []
+- id: B-12
+  name: 完成文档作废（清理索引/图谱并置已作废）
+  ownerEntity: AGG-KNOWLEDGE-BASE
+  behaviorType: COMMAND
+  triggerType: SYSTEM
+  preconditions:
+  - 知识文档状态=作废中
+  postconditions:
+  - field: knowledgeDocument.docStatus
+    setValue: 已作废或清理失败转解析失败
+  appliedRules: []
+  requiredPermissions: []
+  syncTriggers:
+  - behaviorRef: B-11
+- id: B-13
+  name: 数据源文档入库
+  ownerEntity: AGG-KNOWLEDGE-BASE
+  behaviorType: COMMAND
+  triggerType: SYSTEM
+  preconditions:
+  - 数据源启用状态=启用
+  - 接入类型∈{API 拉取,对象存储}
+  - 所属知识库未作废
+  postconditions:
+  - field: knowledgeDocument
+    setValue: 新增待解析文档
+  - field: knowledgeBase.documentCount
+    setValue: '+1'
+  appliedRules: []
+  requiredPermissions: []
+  syncTriggers: []

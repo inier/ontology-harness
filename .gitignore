@@ -1,0 +1,13 @@
+# dependencies & build outputs
+node_modules/
+dist/
+*.tsbuildinfo
+
+# logs & local runtime data
+*.log
+.env
+.env.*
+*.db
+*.sqlite
+*.sqlite3
+data/

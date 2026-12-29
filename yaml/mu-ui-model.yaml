@@ -1,0 +1,1706 @@
+model_type: UI
+version: '1.0'
+domain: 本体驱动 Harness
+application:
+  name: 本体驱动 Harness 管理台
+  menus:
+  - menuId: menu-ontology
+    name: 本体建模
+    children:
+    - menuId: menu-onto-model
+      name: 本体模型维护
+      screenRef: frmOntologyModelList
+    - menuId: menu-onto-element
+      name: 本体元素定义
+      screenRef: frmOntologyElementEdit
+    - menuId: menu-onto-release
+      name: 本体发布版本
+      screenRef: frmOntologyReleaseList
+    - menuId: menu-onto-query
+      name: 本体资产查询
+      screenRef: frmOntologyQuery
+  - menuId: menu-kb
+    name: 知识库
+    children:
+    - menuId: menu-kb-base
+      name: 知识库维护
+      screenRef: frmKbList
+    - menuId: menu-kb-datasource
+      name: 知识数据源
+      screenRef: frmKbDataSourceList
+    - menuId: menu-kb-document
+      name: 知识文档
+      screenRef: frmKbDocumentList
+    - menuId: menu-kb-doc-query
+      name: 知识库查询
+      screenRef: frmKbDocQuery
+    - menuId: menu-kb-search
+      name: 知识检索测试
+      screenRef: frmKbSearchTest
+    - menuId: menu-kb-graph-query
+      name: 本体图谱查询
+      screenRef: frmOntologyGraphQuery
+  - menuId: menu-skill
+    name: 技能管理
+    children:
+    - menuId: menu-skill-source
+      name: 技能来源
+      screenRef: frmSkillSourceList
+    - menuId: menu-skill-catalog
+      name: 技能目录
+      screenRef: frmSkillList
+    - menuId: menu-skill-query
+      name: 技能绑定查询
+      screenRef: frmSkillQuery
+  - menuId: menu-agent
+    name: Agent 应用
+    children:
+    - menuId: menu-agent-app
+      name: Agent 应用维护
+      screenRef: frmAgentAppList
+    - menuId: menu-agent-config
+      name: 应用配置与发布
+      screenRef: frmAgentAppConfig
+    - menuId: menu-agent-query
+      name: Agent 应用查询
+      screenRef: frmAgentAppQuery
+    - menuId: menu-agent-run
+      name: 应用运行
+      screenRef: frmAgentRun
+  - menuId: menu-plugin
+    name: 插件扩展
+    children:
+    - menuId: menu-plugin-manage
+      name: 组合包与插件
+      screenRef: frmPluginManager
+    - menuId: menu-plugin-query
+      name: 插件状态查询
+      screenRef: frmPluginQuery
+screens:
+- screenId: frmOntologyModelList
+  name: 本体模型维护
+  screenType: LIST_MAINTENANCE
+  layout: |-
+    ┌──────────────────────────────────────────────────────────────────────────┐
+    │ 本体模型维护                                                    [btnExit] │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ [btnAdd 新增] [btnImport 导入] [btnExport 导出]                           │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ @grdList                                                                  │
+    │ 模型编码 | 模型名称 | 业务域 | 当前状态 | 当前版本号 | 最近校验结论 | 操作 │
+    │ ...... | [编辑][删除][校验][发布][归档]                                    │
+    │ [分页: 共N条 | 上一页 | 下一页]                                           │
+    └──────────────────────────────────────────────────────────────────────────┘
+    （点击新增/编辑弹出对话框，页面不直接展示以下表单）
+    ┌──────────────────────────────────────────────────────────────┐
+    │ 新增/编辑本体模型                                 [btnCancel] │
+    ├──────────────────────────────────────────────────────────────┤
+    │ 模型编码: [txtModelCode](只读)   模型名称: [txtModelName]     │
+    │ 业务域:   [txtBusinessDomain]    业务负责人: [txtOwner]       │
+    │ 模型说明: [txtaModelDesc]                                     │
+    ├──────────────────────────────────────────────────────────────┤
+    │                                                [btnSaveModel] │
+    └──────────────────────────────────────────────────────────────┘
+  elements:
+  - id: btnAdd
+    type: BUTTON
+    label: 新增
+  - id: btnImport
+    type: BUTTON
+    label: 导入
+  - id: btnExport
+    type: BUTTON
+    label: 导出
+  - id: grdList
+    type: GRID
+    label: 本体模型列表
+    io: O
+  - id: txtModelCode
+    type: TEXTBOX
+    label: 模型编码
+    io: O
+    required: false
+  - id: txtModelName
+    type: TEXTBOX
+    label: 模型名称
+    io: I_O
+    required: true
+  - id: txtBusinessDomain
+    type: TEXTBOX
+    label: 业务域
+    io: I_O
+    required: true
+  - id: txtOwner
+    type: TEXTBOX
+    label: 业务负责人
+    io: I_O
+    required: false
+  - id: txtaModelDesc
+    type: TEXTAREA
+    label: 模型说明
+    io: I_O
+    required: false
+  - id: btnSaveModel
+    type: BUTTON
+    label: 保存
+  - id: btnCancel
+    type: BUTTON
+    label: 取消
+  - id: btnExit
+    type: BUTTON
+    label: 界面操作
+  actions:
+  - actionId: actOntoModelAdd
+    name: 新增
+    actionType: BUTTON
+    behaviorRef: FUNC-01
+    permissionRef:
+    - PERM-FUNC-01
+  - actionId: actOntoModelEdit
+    name: 编辑
+    actionType: BUTTON
+    behaviorRef: FUNC-01
+    permissionRef:
+    - PERM-FUNC-01
+  - actionId: actOntoModelSave
+    name: 保存
+    actionType: BUTTON
+    behaviorRef: FUNC-01
+    permissionRef:
+    - PERM-FUNC-01
+  - actionId: actOntoModelDelete
+    name: 删除
+    actionType: BUTTON
+    behaviorRef: FUNC-28
+    permissionRef:
+    - PERM-FUNC-28
+  - actionId: actOntoModelValidate
+    name: 校验
+    actionType: BUTTON
+    behaviorRef: FUNC-02
+    permissionRef:
+    - PERM-FUNC-02
+  - actionId: actOntoModelPublish
+    name: 发布
+    actionType: BUTTON
+    behaviorRef: FUNC-03
+    permissionRef:
+    - PERM-FUNC-03
+  - actionId: actOntoModelArchive
+    name: 归档
+    actionType: BUTTON
+    behaviorRef: FUNC-04
+    permissionRef:
+    - PERM-FUNC-04
+  - actionId: actOntoModelImport
+    name: 导入
+    actionType: BUTTON
+    behaviorRef: FUNC-05
+    permissionRef:
+    - PERM-FUNC-05
+  - actionId: actOntoModelExport
+    name: 导出
+    actionType: BUTTON
+    behaviorRef: FUNC-05
+    permissionRef:
+    - PERM-FUNC-05
+- screenId: frmOntologyElementEdit
+  name: 本体元素定义
+  screenType: MASTER_DETAIL_FORM
+  layout: |-
+    ┌──────────────────────────────────────────────────────────────────────────┐
+    │ 本体元素定义（主从表）                                          [btnExit] │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ 模型名称: [txtModelName]  业务域: [txtBusinessDomain]  业务负责人: [txtOwner] │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ 本体元素定义（从表，表格内动态维护）                                      │
+    │ @grdElements                                                              │
+    │ 元素类型 | 元素标识 | 元素名称 | 上级定义 | 关联定义 | 定义内容 | 启停 | [删除] │
+    │ [btnAddRow 增加行]                                                        │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ [btnSaveElements 保存] [btnValidate 校验] [btnPublish 发布] [btnArchive 归档] │
+    │ [btnImport 导入] [btnExport 导出]                                          │
+    └──────────────────────────────────────────────────────────────────────────┘
+  elements:
+  - id: txtModelName
+    type: TEXTBOX
+    label: 模型名称
+    io: O
+  - id: txtBusinessDomain
+    type: TEXTBOX
+    label: 业务域
+    io: O
+  - id: txtOwner
+    type: TEXTBOX
+    label: 业务负责人
+    io: O
+  - id: grdElements
+    type: GRID
+    label: 本体元素定义（从表）
+    io: I_O
+  - id: btnAddRow
+    type: BUTTON
+    label: 增加行
+  - id: btnSaveElements
+    type: BUTTON
+    label: 保存
+  - id: btnValidate
+    type: BUTTON
+    label: 校验
+  - id: btnPublish
+    type: BUTTON
+    label: 发布
+  - id: btnArchive
+    type: BUTTON
+    label: 归档
+  - id: btnImport
+    type: BUTTON
+    label: 导入
+  - id: btnExport
+    type: BUTTON
+    label: 导出
+  - id: btnExit
+    type: BUTTON
+    label: 界面操作
+  actions:
+  - actionId: actElementSave
+    name: 保存
+    actionType: BUTTON
+    behaviorRef: FUNC-01
+    permissionRef:
+    - PERM-FUNC-01
+  - actionId: actElementValidate
+    name: 校验
+    actionType: BUTTON
+    behaviorRef: FUNC-02
+    permissionRef:
+    - PERM-FUNC-02
+  - actionId: actElementPublish
+    name: 发布
+    actionType: BUTTON
+    behaviorRef: FUNC-03
+    permissionRef:
+    - PERM-FUNC-03
+  - actionId: actElementArchive
+    name: 归档
+    actionType: BUTTON
+    behaviorRef: FUNC-04
+    permissionRef:
+    - PERM-FUNC-04
+  - actionId: actElementImport
+    name: 导入
+    actionType: BUTTON
+    behaviorRef: FUNC-05
+    permissionRef:
+    - PERM-FUNC-05
+  - actionId: actElementExport
+    name: 导出
+    actionType: BUTTON
+    behaviorRef: FUNC-05
+    permissionRef:
+    - PERM-FUNC-05
+- screenId: frmOntologyReleaseList
+  name: 本体发布版本
+  screenType: LIST_MAINTENANCE
+  layout: |-
+    ┌──────────────────────────────────────────────────────────────────────────┐
+    │ 本体发布版本                                                    [btnExit] │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ [btnPublishNew 发布新版本]                                                │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ @grdList                                                                  │
+    │ 发布版本号 | 所属本体模型 | 发布时间 | 版本状态 | 发布说明 | 操作          │
+    │ ...... | [下线] [归档]                                                    │
+    │ [分页: 共N条 | 上一页 | 下一页]                                           │
+    └──────────────────────────────────────────────────────────────────────────┘
+    （点击发布新版本弹出对话框）
+    ┌──────────────────────────────────────────────────────────────┐
+    │ 发布本体模型版本                                  [btnCancel] │
+    ├──────────────────────────────────────────────────────────────┤
+    │ 本体模型: [pslModel…]        发布版本号: [txtVersionNo]       │
+    │ 发布说明: [txtaReleaseNote]                                   │
+    ├──────────────────────────────────────────────────────────────┤
+    │                                            [btnConfirmPublish] │
+    └──────────────────────────────────────────────────────────────┘
+  elements:
+  - id: btnPublishNew
+    type: BUTTON
+    label: 发布新版本
+  - id: grdList
+    type: GRID
+    label: 发布版本列表
+    io: O
+  - id: pslModel
+    type: POPUP_SELECT
+    label: 本体模型
+    io: I
+    required: true
+  - id: txtVersionNo
+    type: TEXTBOX
+    label: 发布版本号
+    io: I
+    required: true
+  - id: txtaReleaseNote
+    type: TEXTAREA
+    label: 发布说明
+    io: I
+    required: false
+  - id: btnConfirmPublish
+    type: BUTTON
+    label: 确认发布
+  - id: btnCancel
+    type: BUTTON
+    label: 取消
+  - id: btnExit
+    type: BUTTON
+    label: 界面操作
+  actions:
+  - actionId: actReleaseNew
+    name: 发布新版本
+    actionType: SUBMIT
+    behaviorRef: FUNC-03
+    permissionRef:
+    - PERM-FUNC-03
+  - actionId: actReleaseConfirm
+    name: 确认发布
+    actionType: SUBMIT
+    behaviorRef: FUNC-03
+    permissionRef:
+    - PERM-FUNC-03
+  - actionId: actReleaseOffline
+    name: 下线
+    actionType: BUTTON
+    behaviorRef: FUNC-27
+    permissionRef:
+    - PERM-FUNC-27
+  - actionId: actReleaseArchive
+    name: 归档
+    actionType: BUTTON
+    behaviorRef: FUNC-27
+    permissionRef:
+    - PERM-FUNC-27
+- screenId: frmOntologyQuery
+  name: 本体资产查询
+  screenType: QUERY_LIST
+  layout: |-
+    ┌──────────────────────────────────────────────────────────────────────────┐
+    │ 本体资产查询                                                    [btnExit] │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ 模型关键词:[txtModelKeyword]  业务域:[txtBusinessDomain]  当前状态:(cboModelStatus) │
+    │ 最近校验结论:(cboValidationResult)  创建时间从:{dtpCreatedFrom}  到:{dtpCreatedTo} │
+    │ [btnQuery 查询] [btnReset 重置] [btnExport 导出]                          │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ @grdResult                                                                │
+    │ 模型编码 | 模型名称 | 业务域 | 当前状态 | 当前版本号 | 最近校验结论 | 元素数 │
+    │ | 发布版本数 | 业务负责人 | 最近更新时间                                  │
+    │ [分页: 共N条 | 第1/20页 | 上一页 | 下一页]                                │
+    └──────────────────────────────────────────────────────────────────────────┘
+  elements:
+  - id: txtModelKeyword
+    type: TEXTBOX
+    label: 模型关键词
+    io: I
+    required: false
+  - id: txtBusinessDomain
+    type: TEXTBOX
+    label: 业务域
+    io: I
+    required: false
+  - id: cboModelStatus
+    type: COMBO
+    label: 当前状态
+    io: I
+    required: false
+  - id: cboValidationResult
+    type: COMBO
+    label: 最近校验结论
+    io: I
+    required: false
+  - id: dtpCreatedFrom
+    type: DATEPICKER
+    label: 创建时间从
+    io: I
+    required: false
+  - id: dtpCreatedTo
+    type: DATEPICKER
+    label: 创建时间到
+    io: I
+    required: false
+  - id: btnQuery
+    type: BUTTON
+    label: 查询
+  - id: btnReset
+    type: BUTTON
+    label: 重置
+  - id: btnExport
+    type: BUTTON
+    label: 导出
+  - id: grdResult
+    type: GRID
+    label: 查询结果
+    io: O
+  - id: btnExit
+    type: BUTTON
+    label: 界面操作
+  actions:
+  - actionId: actOntoQuery
+    name: 查询
+    actionType: BUTTON
+    behaviorRef: Q-01
+    permissionRef:
+    - PERM-Q-01
+  - actionId: actOntoQueryExport
+    name: 导出
+    actionType: BUTTON
+    behaviorRef: Q-01
+    permissionRef:
+    - PERM-Q-01
+- screenId: frmKbList
+  name: 知识库维护
+  screenType: LIST_MAINTENANCE
+  layout: |-
+    ┌──────────────────────────────────────────────────────────────────────────┐
+    │ 知识库维护                                                      [btnExit] │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ [btnAdd 新增]                                                             │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ @grdList                                                                  │
+    │ 知识库编码 | 名称 | 关联本体模型 | 本体启用 | 文档数 | 已索引数 | 状态 | 操作 │
+    │ ...... | [编辑] [启用/停用] [作废]                                        │
+    │ [分页: 共N条 | 上一页 | 下一页]                                           │
+    └──────────────────────────────────────────────────────────────────────────┘
+    （弹窗）┌──────────────────────────────────────────────────────────────┐
+    │ 新增/编辑知识库                                   [btnCancel] │
+    ├──────────────────────────────────────────────────────────────┤
+    │ 知识库编码:[txtKbCode](只读)   知识库名称:[txtKbName]         │
+    │ 关联本体模型:[pslOntologyModel…]  本体启用状态:(cboOntologyEnabled) │
+    │ 知识库说明:[txtaKbDesc]                                      │
+    ├──────────────────────────────────────────────────────────────┤
+    │                                                   [btnSaveKb] │
+    └──────────────────────────────────────────────────────────────┘
+  elements:
+  - id: btnAdd
+    type: BUTTON
+    label: 新增
+  - id: grdList
+    type: GRID
+    label: 知识库列表
+    io: O
+  - id: txtKbCode
+    type: TEXTBOX
+    label: 知识库编码
+    io: O
+    required: false
+  - id: txtKbName
+    type: TEXTBOX
+    label: 知识库名称
+    io: I_O
+    required: true
+  - id: txtaKbDesc
+    type: TEXTAREA
+    label: 知识库说明
+    io: I_O
+    required: false
+  - id: pslOntologyModel
+    type: POPUP_SELECT
+    label: 关联本体模型
+    io: I_O
+    required: false
+  - id: cboOntologyEnabled
+    type: COMBO
+    label: 本体启用状态
+    io: I_O
+    required: true
+  - id: btnSaveKb
+    type: BUTTON
+    label: 保存
+  - id: btnCancel
+    type: BUTTON
+    label: 取消
+  - id: btnExit
+    type: BUTTON
+    label: 界面操作
+  actions:
+  - actionId: actKbAdd
+    name: 新增
+    actionType: BUTTON
+    behaviorRef: FUNC-06
+    permissionRef:
+    - PERM-FUNC-06
+  - actionId: actKbEdit
+    name: 编辑
+    actionType: BUTTON
+    behaviorRef: FUNC-06
+    permissionRef:
+    - PERM-FUNC-06
+  - actionId: actKbSave
+    name: 保存
+    actionType: BUTTON
+    behaviorRef: FUNC-06
+    permissionRef:
+    - PERM-FUNC-06
+  - actionId: actKbToggle
+    name: 启用/停用
+    actionType: BUTTON
+    behaviorRef: FUNC-09
+    permissionRef:
+    - PERM-FUNC-09
+  - actionId: actKbVoid
+    name: 作废
+    actionType: BUTTON
+    behaviorRef: FUNC-10
+    permissionRef:
+    - PERM-FUNC-10
+- screenId: frmKbDataSourceList
+  name: 知识数据源
+  screenType: LIST_MAINTENANCE
+  layout: |-
+    ┌──────────────────────────────────────────────────────────────────────────┐
+    │ 知识数据源                                                      [btnExit] │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ [btnAdd 新增]                                                             │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ @grdList                                                                  │
+    │ 所属知识库 | 数据源名称 | 接入类型 | 启用状态 | 最后同步时间 | 操作        │
+    │ ...... | [编辑] [同步] [启用/停用]                                        │
+    │ [分页: 共N条 | 上一页 | 下一页]                                           │
+    └──────────────────────────────────────────────────────────────────────────┘
+    （弹窗）┌──────────────────────────────────────────────────────────────┐
+    │ 新增/编辑知识数据源                               [btnCancel] │
+    ├──────────────────────────────────────────────────────────────┤
+    │ 所属知识库:[pslKb…]            数据源名称:[txtDataSourceName] │
+    │ 接入类型:(cboAccessType)        启用状态:(cboEnabled)          │
+    │ 接入配置:[txtaAccessConfig]                                   │
+    ├──────────────────────────────────────────────────────────────┤
+    │                                                [btnSaveDataSource] │
+    └──────────────────────────────────────────────────────────────┘
+  elements:
+  - id: btnAdd
+    type: BUTTON
+    label: 新增
+  - id: grdList
+    type: GRID
+    label: 知识数据源列表
+    io: O
+  - id: pslKb
+    type: POPUP_SELECT
+    label: 所属知识库
+    io: I_O
+    required: true
+  - id: txtDataSourceName
+    type: TEXTBOX
+    label: 数据源名称
+    io: I_O
+    required: true
+  - id: cboAccessType
+    type: COMBO
+    label: 接入类型
+    io: I_O
+    required: true
+  - id: txtaAccessConfig
+    type: TEXTAREA
+    label: 接入配置
+    io: I_O
+    required: true
+  - id: cboEnabled
+    type: COMBO
+    label: 启用状态
+    io: I_O
+    required: true
+  - id: btnSaveDataSource
+    type: BUTTON
+    label: 保存
+  - id: btnCancel
+    type: BUTTON
+    label: 取消
+  - id: btnExit
+    type: BUTTON
+    label: 界面操作
+  actions:
+  - actionId: actDsAdd
+    name: 新增
+    actionType: BUTTON
+    behaviorRef: FUNC-33
+    permissionRef:
+    - PERM-FUNC-33
+  - actionId: actDsEdit
+    name: 编辑
+    actionType: BUTTON
+    behaviorRef: FUNC-33
+    permissionRef:
+    - PERM-FUNC-33
+  - actionId: actDsSave
+    name: 保存
+    actionType: BUTTON
+    behaviorRef: FUNC-33
+    permissionRef:
+    - PERM-FUNC-33
+  - actionId: actDsToggle
+    name: 启用/停用
+    actionType: BUTTON
+    behaviorRef: FUNC-33
+    permissionRef:
+    - PERM-FUNC-33
+  - actionId: actDsSync
+    name: 同步
+    actionType: BUTTON
+    behaviorRef: FUNC-34
+    permissionRef:
+    - PERM-FUNC-34
+- screenId: frmKbDocumentList
+  name: 知识文档
+  screenType: LIST_MAINTENANCE
+  layout: |-
+    ┌──────────────────────────────────────────────────────────────────────────┐
+    │ 知识文档                                                        [btnExit] │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ [btnUpload 上传/录入]                                                     │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ @grdList                                                                  │
+    │ 所属知识库 | 文档名称 | 文档类型 | 文档状态 | 解析任务标识 | 最后索引时间 | 操作 │
+    │ ...... | [解析] [作废]                                                    │
+    │ [分页: 共N条 | 上一页 | 下一页]                                           │
+    └──────────────────────────────────────────────────────────────────────────┘
+    （弹窗）┌──────────────────────────────────────────────────────────────┐
+    │ 上传/录入知识文档                                 [btnCancel] │
+    ├──────────────────────────────────────────────────────────────┤
+    │ 所属知识库:[pslKb…]            来源数据源:[pslDataSource…]    │
+    │ 文档名称:[txtDocName]          文档类型:(cboDocType)          │
+    │ 文件来源:[txtFileSource]                                      │
+    ├──────────────────────────────────────────────────────────────┤
+    │                                                    [btnSaveDoc] │
+    └──────────────────────────────────────────────────────────────┘
+  elements:
+  - id: btnUpload
+    type: BUTTON
+    label: 上传/录入
+  - id: grdList
+    type: GRID
+    label: 知识文档列表
+    io: O
+  - id: pslKb
+    type: POPUP_SELECT
+    label: 所属知识库
+    io: I
+    required: true
+  - id: pslDataSource
+    type: POPUP_SELECT
+    label: 来源数据源
+    io: I
+    required: false
+  - id: txtDocName
+    type: TEXTBOX
+    label: 文档名称
+    io: I
+    required: true
+  - id: cboDocType
+    type: COMBO
+    label: 文档类型
+    io: I
+    required: true
+  - id: txtFileSource
+    type: TEXTBOX
+    label: 文件来源
+    io: I
+    required: true
+  - id: btnSaveDoc
+    type: BUTTON
+    label: 保存
+  - id: btnCancel
+    type: BUTTON
+    label: 取消
+  - id: btnExit
+    type: BUTTON
+    label: 界面操作
+  actions:
+  - actionId: actDocUpload
+    name: 上传/录入
+    actionType: BUTTON
+    behaviorRef: FUNC-07
+    permissionRef:
+    - PERM-FUNC-07
+  - actionId: actDocSave
+    name: 保存
+    actionType: BUTTON
+    behaviorRef: FUNC-07
+    permissionRef:
+    - PERM-FUNC-07
+  - actionId: actDocParse
+    name: 解析/重新解析
+    actionType: BUTTON
+    behaviorRef: FUNC-08
+    permissionRef:
+    - PERM-FUNC-08
+  - actionId: actDocVoid
+    name: 作废
+    actionType: BUTTON
+    behaviorRef: FUNC-29
+    permissionRef:
+    - PERM-FUNC-29
+- screenId: frmKbDocQuery
+  name: 知识库查询
+  screenType: QUERY_LIST
+  layout: |-
+    ┌──────────────────────────────────────────────────────────────────────────┐
+    │ 知识库查询                                                      [btnExit] │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ 知识库:[pslKb…]          来源数据源:[pslDataSource…]  文档状态:(cboDocStatus) │
+    │ 文档类型:(cboDocType)    索引时间从:{dtpIndexFrom}    到:{dtpIndexTo}      │
+    │ [btnQuery 查询] [btnExport 导出]                                          │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ @grdResult                                                                │
+    │ 知识库名称 | 数据源名称 | 文档编码 | 文档名称 | 文档类型 | 文档状态 | 解析任务标识 │
+    │ | 索引文档标识 | 文件大小KB | 最后索引时间 | 解析失败原因                 │
+    │ [分页: 共N条 | 第1/20页 | 上一页 | 下一页]                                │
+    └──────────────────────────────────────────────────────────────────────────┘
+  elements:
+  - id: pslKb
+    type: POPUP_SELECT
+    label: 知识库
+    io: I
+    required: false
+  - id: pslDataSource
+    type: POPUP_SELECT
+    label: 来源数据源
+    io: I
+    required: false
+  - id: cboDocStatus
+    type: COMBO
+    label: 文档状态
+    io: I
+    required: false
+  - id: cboDocType
+    type: COMBO
+    label: 文档类型
+    io: I
+    required: false
+  - id: dtpIndexFrom
+    type: DATEPICKER
+    label: 索引时间从
+    io: I
+    required: false
+  - id: dtpIndexTo
+    type: DATEPICKER
+    label: 索引时间到
+    io: I
+    required: false
+  - id: btnQuery
+    type: BUTTON
+    label: 查询
+  - id: btnExport
+    type: BUTTON
+    label: 导出
+  - id: grdResult
+    type: GRID
+    label: 查询结果
+    io: O
+  - id: btnExit
+    type: BUTTON
+    label: 界面操作
+  actions:
+  - actionId: actDocQuery
+    name: 查询
+    actionType: BUTTON
+    behaviorRef: Q-02
+    permissionRef:
+    - PERM-Q-02
+  - actionId: actDocQueryExport
+    name: 导出
+    actionType: BUTTON
+    behaviorRef: Q-02
+    permissionRef:
+    - PERM-Q-02
+- screenId: frmKbSearchTest
+  name: 知识检索测试
+  screenType: QUERY_LIST
+  layout: |-
+    ┌──────────────────────────────────────────────────────────────────────────┐
+    │ 知识检索测试                                                    [btnExit] │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ 知识库:[pslKb…]  检索关键词:[txtKeyword]  文档类型:(cboDocType)           │
+    │ [btnSearch 检索]                                                          │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ @grdResult                                                                │
+    │ 分块序号 | 来源文档 | 命中分块摘要                                         │
+    │ [分页: 共N条 | 第1/20页 | 上一页 | 下一页]                                │
+    └──────────────────────────────────────────────────────────────────────────┘
+  elements:
+  - id: pslKb
+    type: POPUP_SELECT
+    label: 知识库
+    io: I
+    required: true
+  - id: txtKeyword
+    type: TEXTBOX
+    label: 检索关键词/问题
+    io: I
+    required: true
+  - id: cboDocType
+    type: COMBO
+    label: 文档类型
+    io: I
+    required: false
+  - id: btnSearch
+    type: BUTTON
+    label: 检索
+  - id: grdResult
+    type: GRID
+    label: 检索结果
+    io: O
+  - id: btnExit
+    type: BUTTON
+    label: 界面操作
+  actions:
+  - actionId: actKbSearch
+    name: 检索
+    actionType: BUTTON
+    behaviorRef: FUNC-11
+    permissionRef:
+    - PERM-FUNC-11
+- screenId: frmOntologyGraphQuery
+  name: 本体图谱查询
+  screenType: QUERY_LIST
+  layout: |-
+    ┌──────────────────────────────────────────────────────────────────────────┐
+    │ 本体图谱查询                                                    [btnExit] │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ 知识库:[pslKb…]  对象类型标识:[txtObjectTypeKey]  规范名称:[txtCanonicalName] │
+    │ 链接类型标识:[txtLinkTypeKey]  对象状态:(cboObjectStatus)  链接状态:(cboLinkStatus) │
+    │ [btnQuery 查询] [btnExport 导出]                                          │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ @grdResult                                                                │
+    │ 知识库 | 本体模型 | 对象类型标识 | 对象实例编码 | 规范名称 | 对象状态 | 属性值摘要 │
+    │ | 来源文档 | 来源分块 | 有效链接数 | 链接摘要                              │
+    │ [分页: 共N条 | 第1/20页 | 上一页 | 下一页]                                │
+    └──────────────────────────────────────────────────────────────────────────┘
+  elements:
+  - id: pslKb
+    type: POPUP_SELECT
+    label: 知识库
+    io: I
+    required: false
+  - id: txtObjectTypeKey
+    type: TEXTBOX
+    label: 对象类型标识
+    io: I
+    required: false
+  - id: txtCanonicalName
+    type: TEXTBOX
+    label: 规范名称
+    io: I
+    required: false
+  - id: txtLinkTypeKey
+    type: TEXTBOX
+    label: 链接类型标识
+    io: I
+    required: false
+  - id: cboObjectStatus
+    type: COMBO
+    label: 对象状态
+    io: I
+    required: false
+  - id: cboLinkStatus
+    type: COMBO
+    label: 链接状态
+    io: I
+    required: false
+  - id: btnQuery
+    type: BUTTON
+    label: 查询
+  - id: btnExport
+    type: BUTTON
+    label: 导出
+  - id: grdResult
+    type: GRID
+    label: 对象实例与链接结果
+    io: O
+  - id: btnExit
+    type: BUTTON
+    label: 界面操作
+  actions:
+  - actionId: actGraphQuery
+    name: 查询
+    actionType: BUTTON
+    behaviorRef: Q-06
+    permissionRef:
+    - PERM-Q-06
+  - actionId: actGraphQueryExport
+    name: 导出
+    actionType: BUTTON
+    behaviorRef: Q-06
+    permissionRef:
+    - PERM-Q-06
+- screenId: frmSkillSourceList
+  name: 技能来源
+  screenType: LIST_MAINTENANCE
+  layout: |-
+    ┌──────────────────────────────────────────────────────────────────────────┐
+    │ 技能来源                                                        [btnExit] │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ [btnAdd 新增]                                                             │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ @grdList                                                                  │
+    │ 来源编码 | 来源名称 | 来源类型 | 来源路径 | 来源状态 | 操作                │
+    │ ...... | [编辑] [启用/停用]                                               │
+    │ [分页: 共N条 | 上一页 | 下一页]                                           │
+    └──────────────────────────────────────────────────────────────────────────┘
+    （弹窗）┌──────────────────────────────────────────────────────────────┐
+    │ 新增/编辑技能来源                                 [btnCancel] │
+    ├──────────────────────────────────────────────────────────────┤
+    │ 来源名称:[txtSourceName]        来源类型:(cboSourceType)      │
+    │ 来源路径:[txtSourcePath]        来源状态:(cboSourceStatus)    │
+    │ 备注:[txtaRemark]                                            │
+    ├──────────────────────────────────────────────────────────────┤
+    │                                                 [btnSaveSource] │
+    └──────────────────────────────────────────────────────────────┘
+  elements:
+  - id: btnAdd
+    type: BUTTON
+    label: 新增
+  - id: grdList
+    type: GRID
+    label: 技能来源列表
+    io: O
+  - id: txtSourceName
+    type: TEXTBOX
+    label: 来源名称
+    io: I_O
+    required: true
+  - id: cboSourceType
+    type: COMBO
+    label: 来源类型
+    io: I_O
+    required: true
+  - id: txtSourcePath
+    type: TEXTBOX
+    label: 来源路径
+    io: I_O
+    required: true
+  - id: cboSourceStatus
+    type: COMBO
+    label: 来源状态
+    io: I_O
+    required: true
+  - id: txtaRemark
+    type: TEXTAREA
+    label: 备注
+    io: I_O
+    required: false
+  - id: btnSaveSource
+    type: BUTTON
+    label: 保存
+  - id: btnCancel
+    type: BUTTON
+    label: 取消
+  - id: btnExit
+    type: BUTTON
+    label: 界面操作
+  actions:
+  - actionId: actSourceAdd
+    name: 新增
+    actionType: BUTTON
+    behaviorRef: FUNC-12
+    permissionRef:
+    - PERM-FUNC-12
+  - actionId: actSourceEdit
+    name: 编辑
+    actionType: BUTTON
+    behaviorRef: FUNC-12
+    permissionRef:
+    - PERM-FUNC-12
+  - actionId: actSourceSave
+    name: 保存
+    actionType: BUTTON
+    behaviorRef: FUNC-12
+    permissionRef:
+    - PERM-FUNC-12
+  - actionId: actSourceToggle
+    name: 启用/停用
+    actionType: BUTTON
+    behaviorRef: FUNC-12
+    permissionRef:
+    - PERM-FUNC-12
+- screenId: frmSkillList
+  name: 技能目录
+  screenType: LIST_MAINTENANCE
+  layout: |-
+    ┌──────────────────────────────────────────────────────────────────────────┐
+    │ 技能目录                                                        [btnExit] │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ [btnImport 导入技能]                                                      │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ @grdList                                                                  │
+    │ 技能标识 | 显示名称 | 来源 | 当前版本号 | 调用策略 | 技能状态 | 操作      │
+    │ ...... | [调用策略] [启用/停用] [下架] [删除]                             │
+    │ [分页: 共N条 | 上一页 | 下一页]                                           │
+    └──────────────────────────────────────────────────────────────────────────┘
+    （导入弹窗）┌──────────────────────────────────────────────────────────┐
+    │ 导入技能                                          [btnCancel] │
+    ├──────────────────────────────────────────────────────────────┤
+    │ 技能来源:[pslSource…]          版本号:[txtVersionNo]          │
+    │ 技能标识:[txtSkillKey]         显示名称:[txtSkillName]        │
+    │ 技能描述:[txtaSkillDesc]                                      │
+    │ 指令内容:[txtaInstruction]                                    │
+    ├──────────────────────────────────────────────────────────────┤
+    │                                             [btnImportConfirm] │
+    └──────────────────────────────────────────────────────────────┘
+    （策略弹窗）┌────────────────────────────────────────────────┐
+    │ 调用策略                                          [btnCancel] │
+    ├──────────────────────────────────────────────────────────────┤
+    │ 调用策略:(cboInvocationPolicy)                               │
+    ├──────────────────────────────────────────────────────────────┤
+    │                                               [btnSavePolicy] │
+    └──────────────────────────────────────────────────────────────┘
+  elements:
+  - id: btnImport
+    type: BUTTON
+    label: 导入技能
+  - id: grdList
+    type: GRID
+    label: 技能列表
+    io: O
+  - id: pslSource
+    type: POPUP_SELECT
+    label: 技能来源
+    io: I
+    required: true
+  - id: txtSkillKey
+    type: TEXTBOX
+    label: 技能标识
+    io: I
+    required: true
+  - id: txtSkillName
+    type: TEXTBOX
+    label: 显示名称
+    io: I
+    required: true
+  - id: txtVersionNo
+    type: TEXTBOX
+    label: 版本号
+    io: I
+    required: true
+  - id: txtaSkillDesc
+    type: TEXTAREA
+    label: 技能描述
+    io: I
+    required: true
+  - id: txtaInstruction
+    type: TEXTAREA
+    label: 指令内容
+    io: I
+    required: true
+  - id: btnImportConfirm
+    type: BUTTON
+    label: 确认导入
+  - id: cboInvocationPolicy
+    type: COMBO
+    label: 调用策略
+    io: I
+    required: true
+  - id: btnSavePolicy
+    type: BUTTON
+    label: 保存策略
+  - id: btnCancel
+    type: BUTTON
+    label: 取消
+  - id: btnExit
+    type: BUTTON
+    label: 界面操作
+  actions:
+  - actionId: actSkillImport
+    name: 导入技能
+    actionType: BUTTON
+    behaviorRef: FUNC-13
+    permissionRef:
+    - PERM-FUNC-13
+  - actionId: actSkillImportConfirm
+    name: 确认导入
+    actionType: BUTTON
+    behaviorRef: FUNC-13
+    permissionRef:
+    - PERM-FUNC-13
+  - actionId: actSkillPolicy
+    name: 调用策略
+    actionType: BUTTON
+    behaviorRef: FUNC-14
+    permissionRef:
+    - PERM-FUNC-14
+  - actionId: actSkillPolicySave
+    name: 保存策略
+    actionType: BUTTON
+    behaviorRef: FUNC-14
+    permissionRef:
+    - PERM-FUNC-14
+  - actionId: actSkillToggle
+    name: 启用/停用
+    actionType: BUTTON
+    behaviorRef: FUNC-15
+    permissionRef:
+    - PERM-FUNC-15
+  - actionId: actSkillRemove
+    name: 下架
+    actionType: BUTTON
+    behaviorRef: FUNC-16
+    permissionRef:
+    - PERM-FUNC-16
+  - actionId: actSkillDelete
+    name: 删除
+    actionType: BUTTON
+    behaviorRef: FUNC-30
+    permissionRef:
+    - PERM-FUNC-30
+- screenId: frmSkillQuery
+  name: 技能绑定查询
+  screenType: QUERY_LIST
+  layout: |-
+    ┌──────────────────────────────────────────────────────────────────────────┐
+    │ 技能绑定查询                                                    [btnExit] │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ 技能来源:[pslSource…]  技能状态:(cboSkillStatus)  调用策略:(cboInvocationPolicy) │
+    │ 是否被有效绑定:(cboHasValidBinding)  绑定应用:[pslBoundApp…]  技能关键词:[txtKeyword] │
+    │ [btnQuery 查询] [btnExport 导出]                                          │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ @grdResult                                                                │
+    │ 技能编码 | 技能标识 | 显示名称 | 所属来源 | 当前版本号 | 调用策略 | 技能状态 │
+    │ | 启用时间 | 有效绑定应用数 | 失效绑定应用数 | 绑定应用                   │
+    │ [分页: 共N条 | 第1/20页 | 上一页 | 下一页]                                │
+    └──────────────────────────────────────────────────────────────────────────┘
+  elements:
+  - id: pslSource
+    type: POPUP_SELECT
+    label: 技能来源
+    io: I
+    required: false
+  - id: cboSkillStatus
+    type: COMBO
+    label: 技能状态
+    io: I
+    required: false
+  - id: cboInvocationPolicy
+    type: COMBO
+    label: 调用策略
+    io: I
+    required: false
+  - id: cboHasValidBinding
+    type: COMBO
+    label: 是否被有效绑定
+    io: I
+    required: false
+  - id: pslBoundApp
+    type: POPUP_SELECT
+    label: 绑定应用
+    io: I
+    required: false
+  - id: txtKeyword
+    type: TEXTBOX
+    label: 技能关键词
+    io: I
+    required: false
+  - id: btnQuery
+    type: BUTTON
+    label: 查询
+  - id: btnExport
+    type: BUTTON
+    label: 导出
+  - id: grdResult
+    type: GRID
+    label: 查询结果
+    io: O
+  - id: btnExit
+    type: BUTTON
+    label: 界面操作
+  actions:
+  - actionId: actSkillQuery
+    name: 查询
+    actionType: BUTTON
+    behaviorRef: Q-03
+    permissionRef:
+    - PERM-Q-03
+  - actionId: actSkillQueryExport
+    name: 导出
+    actionType: BUTTON
+    behaviorRef: Q-03
+    permissionRef:
+    - PERM-Q-03
+- screenId: frmAgentAppList
+  name: Agent 应用维护
+  screenType: LIST_MAINTENANCE
+  layout: |-
+    ┌──────────────────────────────────────────────────────────────────────────┐
+    │ Agent 应用维护                                                  [btnExit] │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ [btnAdd 新增]                                                             │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ @grdList                                                                  │
+    │ 应用标识 | 应用名称 | 默认模型 | 应用状态 | 引用健康状态 | 当前版本号 | 操作 │
+    │ ...... | [编辑] [停用] [归档] [删除]                                      │
+    │ [分页: 共N条 | 上一页 | 下一页]                                           │
+    └──────────────────────────────────────────────────────────────────────────┘
+    （弹窗）┌──────────────────────────────────────────────────────────────┐
+    │ 新增/编辑 Agent 应用                              [btnCancel] │
+    ├──────────────────────────────────────────────────────────────┤
+    │ 应用标识:[txtAppKey]            应用名称:[txtAppName]         │
+    │ 默认模型:[txtDefaultModel]                                    │
+    │ 应用说明:[txtaAppDesc]                                        │
+    ├──────────────────────────────────────────────────────────────┤
+    │                                                    [btnSaveApp] │
+    └──────────────────────────────────────────────────────────────┘
+  elements:
+  - id: btnAdd
+    type: BUTTON
+    label: 新增
+  - id: grdList
+    type: GRID
+    label: Agent 应用列表
+    io: O
+  - id: txtAppKey
+    type: TEXTBOX
+    label: 应用标识
+    io: I_O
+    required: true
+  - id: txtAppName
+    type: TEXTBOX
+    label: 应用名称
+    io: I_O
+    required: true
+  - id: txtDefaultModel
+    type: TEXTBOX
+    label: 默认模型
+    io: I_O
+    required: true
+  - id: txtaAppDesc
+    type: TEXTAREA
+    label: 应用说明
+    io: I_O
+    required: false
+  - id: btnSaveApp
+    type: BUTTON
+    label: 保存
+  - id: btnCancel
+    type: BUTTON
+    label: 取消
+  - id: btnExit
+    type: BUTTON
+    label: 界面操作
+  actions:
+  - actionId: actAppAdd
+    name: 新增
+    actionType: BUTTON
+    behaviorRef: FUNC-17
+    permissionRef:
+    - PERM-FUNC-17
+  - actionId: actAppEdit
+    name: 编辑
+    actionType: BUTTON
+    behaviorRef: FUNC-17
+    permissionRef:
+    - PERM-FUNC-17
+  - actionId: actAppSave
+    name: 保存
+    actionType: BUTTON
+    behaviorRef: FUNC-17
+    permissionRef:
+    - PERM-FUNC-17
+  - actionId: actAppDisable
+    name: 停用
+    actionType: BUTTON
+    behaviorRef: FUNC-21
+    permissionRef:
+    - PERM-FUNC-21
+  - actionId: actAppArchive
+    name: 归档
+    actionType: BUTTON
+    behaviorRef: FUNC-22
+    permissionRef:
+    - PERM-FUNC-22
+  - actionId: actAppDelete
+    name: 删除
+    actionType: BUTTON
+    behaviorRef: FUNC-31
+    permissionRef:
+    - PERM-FUNC-31
+- screenId: frmAgentAppConfig
+  name: 应用配置与发布
+  screenType: MASTER_DETAIL_FORM
+  layout: |-
+    ┌──────────────────────────────────────────────────────────────────────────┐
+    │ 应用配置与发布（主从表）                                        [btnExit] │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ 应用标识:[txtAppKey]  应用名称:[txtAppName]  默认模型:[txtDefaultModel]   │
+    │ 应用状态:[txtAppStatus]  引用健康:[txtRefHealth]  当前版本号:[txtCurrentVersion] │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ 应用能力绑定（从表，表格内动态维护）                                      │
+    │ @grdBinding                                                               │
+    │ 绑定类型 | 绑定目标 | 绑定状态 | 绑定说明 | [删除]                       │
+    │ [btnAddRow 增加绑定行]                                                    │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ [btnSaveApp 保存应用] [btnSaveBinding 保存绑定] [btnTestRun 测试运行]     │
+    │ [btnPublish 发布]                                                         │
+    └──────────────────────────────────────────────────────────────────────────┘
+  elements:
+  - id: txtAppKey
+    type: TEXTBOX
+    label: 应用标识
+    io: O
+  - id: txtAppName
+    type: TEXTBOX
+    label: 应用名称
+    io: I_O
+    required: true
+  - id: txtDefaultModel
+    type: TEXTBOX
+    label: 默认模型
+    io: I_O
+    required: true
+  - id: txtAppStatus
+    type: TEXTBOX
+    label: 应用状态
+    io: O
+  - id: txtRefHealth
+    type: TEXTBOX
+    label: 引用健康状态
+    io: O
+  - id: txtCurrentVersion
+    type: TEXTBOX
+    label: 当前版本号
+    io: O
+  - id: grdBinding
+    type: GRID
+    label: 应用能力绑定（从表）
+    io: I_O
+  - id: btnAddRow
+    type: BUTTON
+    label: 增加绑定行
+  - id: btnSaveBinding
+    type: BUTTON
+    label: 保存绑定
+  - id: btnSaveApp
+    type: BUTTON
+    label: 保存应用
+  - id: btnTestRun
+    type: BUTTON
+    label: 测试运行
+  - id: btnPublish
+    type: BUTTON
+    label: 发布
+  - id: btnExit
+    type: BUTTON
+    label: 界面操作
+  actions:
+  - actionId: actAppCfgSaveApp
+    name: 保存应用
+    actionType: BUTTON
+    behaviorRef: FUNC-17
+    permissionRef:
+    - PERM-FUNC-17
+  - actionId: actAppCfgSaveBinding
+    name: 保存绑定
+    actionType: BUTTON
+    behaviorRef: FUNC-18
+    permissionRef:
+    - PERM-FUNC-18
+  - actionId: actAppCfgTestRun
+    name: 测试运行
+    actionType: BUTTON
+    behaviorRef: FUNC-19
+    permissionRef:
+    - PERM-FUNC-19
+  - actionId: actAppCfgPublish
+    name: 发布
+    actionType: SUBMIT
+    behaviorRef: FUNC-20
+    permissionRef:
+    - PERM-FUNC-20
+- screenId: frmAgentAppQuery
+  name: Agent 应用查询
+  screenType: QUERY_LIST
+  layout: |-
+    ┌──────────────────────────────────────────────────────────────────────────┐
+    │ Agent 应用查询                                                  [btnExit] │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ 应用状态:(cboAppStatus)  引用健康状态:(cboRefHealth)  默认模型:[txtDefaultModel] │
+    │ 版本状态:(cboVersionStatus)  发布时间从:{dtpReleaseFrom}  到:{dtpReleaseTo} │
+    │ [btnQuery 查询] [btnExport 导出]                                          │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ @grdResult                                                                │
+    │ 应用编码 | 应用标识 | 应用名称 | 默认模型 | 应用状态 | 引用健康状态 | 当前版本号 │
+    │ | 生效版本号 | 生效版本发布时间 | 版本总数 | 生效中版本数 | 有效绑定数 | 失效绑定数 │
+    │ [分页: 共N条 | 第1/20页 | 上一页 | 下一页]                                │
+    └──────────────────────────────────────────────────────────────────────────┘
+  elements:
+  - id: cboAppStatus
+    type: COMBO
+    label: 应用状态
+    io: I
+    required: false
+  - id: cboRefHealth
+    type: COMBO
+    label: 引用健康状态
+    io: I
+    required: false
+  - id: txtDefaultModel
+    type: TEXTBOX
+    label: 默认模型
+    io: I
+    required: false
+  - id: cboVersionStatus
+    type: COMBO
+    label: 版本状态
+    io: I
+    required: false
+  - id: dtpReleaseFrom
+    type: DATEPICKER
+    label: 生效版本发布时间从
+    io: I
+    required: false
+  - id: dtpReleaseTo
+    type: DATEPICKER
+    label: 生效版本发布时间到
+    io: I
+    required: false
+  - id: btnQuery
+    type: BUTTON
+    label: 查询
+  - id: btnExport
+    type: BUTTON
+    label: 导出
+  - id: grdResult
+    type: GRID
+    label: 查询结果
+    io: O
+  - id: btnExit
+    type: BUTTON
+    label: 界面操作
+  actions:
+  - actionId: actAppQuery
+    name: 查询
+    actionType: BUTTON
+    behaviorRef: Q-04
+    permissionRef:
+    - PERM-Q-04
+  - actionId: actAppQueryExport
+    name: 导出
+    actionType: BUTTON
+    behaviorRef: Q-04
+    permissionRef:
+    - PERM-Q-04
+- screenId: frmAgentRun
+  name: 应用运行
+  screenType: SINGLE_FORM
+  layout: |-
+    ┌──────────────────────────────────────────────────────────────────────────┐
+    │ 应用运行                                                        [btnExit] │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ 选择应用:[pslApp…]              当前生效版本:[txtActiveVersion]           │
+    │ 默认模型:[txtDefaultModel]      引用健康状态:[txtRefHealth]               │
+    │ 会话输入:[txtaSessionInput]                                               │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ [btnStartSession 发起会话] [btnCancel 取消]                               │
+    └──────────────────────────────────────────────────────────────────────────┘
+  elements:
+  - id: pslApp
+    type: POPUP_SELECT
+    label: 选择应用
+    io: I
+    required: true
+  - id: txtActiveVersion
+    type: TEXTBOX
+    label: 当前生效版本
+    io: O
+  - id: txtDefaultModel
+    type: TEXTBOX
+    label: 默认模型
+    io: O
+  - id: txtRefHealth
+    type: TEXTBOX
+    label: 引用健康状态
+    io: O
+  - id: txtaSessionInput
+    type: TEXTAREA
+    label: 会话输入
+    io: I
+    required: true
+  - id: btnStartSession
+    type: BUTTON
+    label: 发起会话
+  - id: btnCancel
+    type: BUTTON
+    label: 取消
+  - id: btnExit
+    type: BUTTON
+    label: 界面操作
+  actions:
+  - actionId: actAgentRunStart
+    name: 发起会话
+    actionType: SUBMIT
+    behaviorRef: FUNC-32
+    permissionRef:
+    - PERM-FUNC-32
+- screenId: frmPluginManager
+  name: 组合包与插件
+  screenType: LIST_MAINTENANCE
+  layout: |-
+    ┌──────────────────────────────────────────────────────────────────────────┐
+    │ 组合包与插件                                                    [btnExit] │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ [btnRefresh 浏览/刷新清单] [btnInstall 安装组合包]                        │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ @grdList                                                                  │
+    │ 组合包名称 | 版本 | 安装状态 | 启用状态 | 插件名称 | 插件版本 | 兼容状态 │
+    │ | 插件项启用状态 | 操作[卸载][启用/停用][兼容与配置]                      │
+    │ [分页: 共N条 | 上一页 | 下一页]                                           │
+    └──────────────────────────────────────────────────────────────────────────┘
+    （点击"安装组合包"弹出对话框）
+    ┌──────────────────────────────────────────────────────────────┐
+    │ 安装组合包                                        [btnCancel] │
+    ├──────────────────────────────────────────────────────────────┤
+    │ 组合包名称:[txtBundleName]    组合包版本:[txtBundleVersion]  │
+    ├──────────────────────────────────────────────────────────────┤
+    │                                              [btnConfirmInstall] │
+    └──────────────────────────────────────────────────────────────┘
+    （点击"兼容与配置"弹出只读详情对话框）
+    ┌──────────────────────────────────────────────────────────────┐
+    │ 插件兼容性与配置                                  [btnCancel] │
+    ├──────────────────────────────────────────────────────────────┤
+    │ 插件名称 / 版本 / 所属组合包 / 兼容状态 / 启用配置摘要        │
+    └──────────────────────────────────────────────────────────────┘
+  elements:
+  - id: btnRefresh
+    type: BUTTON
+    label: 浏览/刷新清单
+  - id: btnInstall
+    type: BUTTON
+    label: 安装组合包
+  - id: grdList
+    type: GRID
+    label: 组合包与插件列表
+    io: O
+  - id: txtBundleName
+    type: TEXTBOX
+    label: 组合包名称
+    io: I
+    required: true
+  - id: txtBundleVersion
+    type: TEXTBOX
+    label: 组合包版本
+    io: I
+    required: false
+  - id: btnConfirmInstall
+    type: BUTTON
+    label: 确认安装
+  - id: btnCancel
+    type: BUTTON
+    label: 取消/关闭
+  - id: btnExit
+    type: BUTTON
+    label: 界面操作
+  actions:
+  - actionId: actPluginRefresh
+    name: 浏览/刷新清单
+    actionType: BUTTON
+    behaviorRef: FUNC-23
+    permissionRef:
+    - PERM-FUNC-23
+  - actionId: actPluginInstall
+    name: 安装组合包
+    actionType: BUTTON
+    behaviorRef: FUNC-24
+    permissionRef:
+    - PERM-FUNC-24
+  - actionId: actPluginInstallConfirm
+    name: 确认安装
+    actionType: SUBMIT
+    behaviorRef: FUNC-24
+    permissionRef:
+    - PERM-FUNC-24
+  - actionId: actPluginUninstall
+    name: 卸载组合包
+    actionType: BUTTON
+    behaviorRef: FUNC-24
+    permissionRef:
+    - PERM-FUNC-24
+  - actionId: actPluginToggle
+    name: 启用/停用插件项
+    actionType: BUTTON
+    behaviorRef: FUNC-25
+    permissionRef:
+    - PERM-FUNC-25
+  - actionId: actPluginViewCompat
+    name: 查看兼容性与配置
+    actionType: BUTTON
+    behaviorRef: FUNC-26
+    permissionRef:
+    - PERM-FUNC-26
+- screenId: frmPluginQuery
+  name: 插件状态查询
+  screenType: QUERY_LIST
+  layout: |-
+    ┌──────────────────────────────────────────────────────────────────────────┐
+    │ 插件状态查询                                                    [btnExit] │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ 安装状态:(cboInstallStatus)  组合包启用状态:(cboBundleEnableStatus)  插件兼容状态:(cboCompatStatus) │
+    │ 插件项启用状态:(cboPluginEnabledStatus)  组合包关键词:[txtBundleKeyword]  插件关键词:[txtPluginKeyword] │
+    │ [btnQuery 查询] [btnExport 导出]                                          │
+    ├──────────────────────────────────────────────────────────────────────────┤
+    │ @grdResult                                                                │
+    │ 组合包名称 | 组合包版本 | 安装状态 | 启用状态 | 插件总数 | 兼容插件数 | 不兼容插件数 │
+    │ | 插件名称 | 插件版本 | 插件说明 | 兼容状态 | 启用状态 | 配置来源 | 最后修改时间 │
+    │ [分页: 共N条 | 第1/20页 | 上一页 | 下一页]                                │
+    └──────────────────────────────────────────────────────────────────────────┘
+  elements:
+  - id: cboInstallStatus
+    type: COMBO
+    label: 安装状态
+    io: I
+    required: false
+  - id: cboBundleEnableStatus
+    type: COMBO
+    label: 组合包启用状态
+    io: I
+    required: false
+  - id: cboCompatStatus
+    type: COMBO
+    label: 插件兼容状态
+    io: I
+    required: false
+  - id: cboPluginEnabledStatus
+    type: COMBO
+    label: 插件项启用状态
+    io: I
+    required: false
+  - id: txtBundleKeyword
+    type: TEXTBOX
+    label: 组合包关键词
+    io: I
+    required: false
+  - id: txtPluginKeyword
+    type: TEXTBOX
+    label: 插件关键词
+    io: I
+    required: false
+  - id: btnQuery
+    type: BUTTON
+    label: 查询
+  - id: btnExport
+    type: BUTTON
+    label: 导出
+  - id: grdResult
+    type: GRID
+    label: 查询结果
+    io: O
+  - id: btnExit
+    type: BUTTON
+    label: 界面操作
+  actions:
+  - actionId: actPluginQuery
+    name: 查询
+    actionType: BUTTON
+    behaviorRef: Q-05
+    permissionRef:
+    - PERM-Q-05
+  - actionId: actPluginQueryExport
+    name: 导出
+    actionType: BUTTON
+    behaviorRef: Q-05
+    permissionRef:
+    - PERM-Q-05
