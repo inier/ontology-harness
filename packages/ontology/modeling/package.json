@@ -1,0 +1,50 @@
+{
+  "name": "@ontology-harness/ontology-modeling",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "本体建模域 Host 服务插件包：Palantir 本体建模、校验、发布、语义登记、下线/归档与资产查询（D1 最小纵切）",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "README.md"],
+  "dsh": {
+    "plugin": {
+      "id": "ontology-modeling",
+      "runtime": "host",
+      "entry": "./dist/plugin.js",
+      "provides": ["ontology"],
+      "tools": [
+        "ontology_model_save",
+        "ontology_element_save",
+        "ontology_model_validate",
+        "ontology_model_publish",
+        "ontology_release_transition",
+        "ontology_model_archive",
+        "ontology_asset_query"
+      ]
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh": "*"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b",
+    "test": "vitest run",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "@ontology-harness/contracts": "workspace:*"
+  }
+}
