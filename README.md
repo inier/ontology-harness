@@ -41,7 +41,7 @@ pnpm demo:ui          # 编译后运行 UI 端到端演示（21 行动点，产�
 `demo:ui` 可指定产物目录，便于把证据落到工单产物区：
 
 ```bash
-pnpm --filter @ontology-harness/ontology-harness-bundle demo:ui -- <输出目录>
+pnpm --filter @ontology-harness/ontology-harness-bundle demo:ui <输出目录>
 ```
 
 ## 本切片范围

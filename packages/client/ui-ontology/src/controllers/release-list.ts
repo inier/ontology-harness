@@ -6,7 +6,6 @@ import type {
 } from '@ontology-harness/contracts';
 import { ONTOLOGY_RELEASE_LIST_SCREEN } from '../screens/ontology-release-list.js';
 import {
-  actionOf,
   optionalText,
   requireSelection,
   requireText,
@@ -86,8 +85,7 @@ export function createReleaseListController(gateway: OntologyClientGateway) {
       state = { ...state, dialog: undefined };
     },
     invoke(actionId: string, form: Readonly<Record<string, unknown>> = {}): UiActionResult {
-      const action = actionOf(screen.actions, actionId);
-      return runAction(gateway, action, () => {
+      return runAction(gateway, screen.actions, actionId, () => {
         switch (actionId) {
           case 'actReleaseNew': {
             const candidates = gateway.listModels({ page: 1, pageSize: screen.pagination?.maxPageSize ?? 100 }).rows;

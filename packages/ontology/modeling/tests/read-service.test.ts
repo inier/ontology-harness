@@ -108,7 +108,7 @@ describe('UI 支撑读接口 getModelDetail（MU S02 主表 + grdElements）', (
     const link = detail.elementDefinitions.find((item) => item.elementType === '链接类型');
     expect(link?.relatedDefKey).toBe('Supplier->Material');
     expect(link?.enabledStatus).toBe('启用');
-    expect(link?.definitionCode).toMatch(/^DEF-/);
+    expect(link?.definitionCode).toMatch(/^DEF_/);
   });
 
   it('replace 覆盖后逻辑删除的旧元素不出现在从表', () => {

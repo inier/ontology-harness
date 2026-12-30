@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import {
   ERROR_CODES,
   REP01_EXPORT_FORMATS,
-  type ActorContext,
   type ArchiveModelView,
   type AssetExportView,
   type AssetQueryView,
@@ -17,6 +16,7 @@ import {
   OntologyApi,
   createMemoryStore,
   createOntologyClientGateway,
+  type ActorContext,
 } from '@ontology-harness/ontology-modeling';
 import {
   createOntologyUiController,

@@ -221,6 +221,18 @@ function summaryHtml(spec: ClientScreenSpec, state: ScreenRenderState): string {
   return `<section class="summary" data-summary-scope="${summary.scope}">${tiles}</section>`;
 }
 
+function dialogSubmitElementIds(spec: ClientScreenSpec): ReadonlySet<string> {
+  const submitActionIds = new Set(spec.dialogs.map((dialog) => dialog.submitActionId));
+  return new Set(
+    spec.elements
+      .filter((element) => {
+        const actionId = actionIdOfElement(spec.screenId, element.id);
+        return actionId !== undefined && submitActionIds.has(actionId);
+      })
+      .map((element) => element.id),
+  );
+}
+
 function dialogHtml(spec: ClientScreenSpec, state: ScreenRenderState): string {
   return spec.dialogs
     .map((dialog) => {
@@ -231,10 +243,16 @@ function dialogHtml(spec: ClientScreenSpec, state: ScreenRenderState): string {
         .join('');
       const submit = spec.actions.find((item) => item.actionId === dialog.submitActionId);
       const submitEnabled = submit ? permitted(state, submit.permissionRef) : true;
+      const submitElement = spec.elements.find(
+        (element) => actionIdOfElement(spec.screenId, element.id) === dialog.submitActionId,
+      );
+      const submitHtml = submitElement
+        ? buttonHtml(spec, submitElement, state)
+        : `<button type="button" data-action-id="${escapeHtml(dialog.submitActionId)}"${submitEnabled ? '' : ' disabled aria-disabled="true"'}>${escapeHtml(submit?.name ?? '确定')}</button>`;
       const cancel = dialog.cancelElementId
         ? `<button type="button" data-local="true" data-element-id="${escapeHtml(dialog.cancelElementId)}">${escapeHtml(spec.elements.find((item) => item.id === dialog.cancelElementId)?.label ?? '取消')}</button>`
         : '';
-      return `<section class="dialog" data-dialog-id="${escapeHtml(dialog.dialogId)}" data-controls-per-row="${dialog.controlsPerRow}" data-opened-by="${escapeHtml(dialog.openedByActionId)}"${state.dialogOpen ? '' : ' hidden'}><h3>${escapeHtml(dialog.title)}</h3><div class="fields" style="--controls-per-row:${dialog.controlsPerRow}">${fields}</div><footer><button type="button" data-action-id="${escapeHtml(dialog.submitActionId)}"${submitEnabled ? '' : ' disabled aria-disabled="true"'}>${escapeHtml(submit?.name ?? '确定')}</button>${cancel}</footer></section>`;
+      return `<section class="dialog" data-dialog-id="${escapeHtml(dialog.dialogId)}" data-controls-per-row="${dialog.controlsPerRow}" data-opened-by="${escapeHtml(dialog.openedByActionId)}"${state.dialogOpen ? '' : ' hidden'}><h3>${escapeHtml(dialog.title)}</h3><div class="fields" style="--controls-per-row:${dialog.controlsPerRow}">${fields}</div><footer>${submitHtml}${cancel}</footer></section>`;
     })
     .join('');
 }
@@ -257,11 +275,13 @@ function toolbarButtons(spec: ClientScreenSpec): readonly ClientElementContribut
     spec.dialogs.flatMap((dialog) => [...dialog.elementIds, dialog.cancelElementId ?? '']),
   );
   const gridLocalIds = new Set(gridLocalButtons(spec).map((element) => element.id));
+  const submitIds = dialogSubmitElementIds(spec);
   return spec.elements.filter(
     (element) =>
       element.type === 'BUTTON' &&
       !dialogElementIds.has(element.id) &&
       !gridLocalIds.has(element.id) &&
+      !submitIds.has(element.id) &&
       element.id !== 'btnExit',
   );
 }
@@ -283,7 +303,7 @@ function regionHtml(
     }
     case 'conditions': {
       const inputs = spec.elements
-        .filter((element) => element.io === 'I' && element.type !== 'BUTTON' && element.type !== 'GRID')
+        .filter((element) => element.type !== 'BUTTON' && element.type !== 'GRID')
         .map((element) => labelledFieldHtml(element, state))
         .join('');
       const buttons = toolbarButtons(spec)

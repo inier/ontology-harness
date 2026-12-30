@@ -153,7 +153,7 @@ export class OntologyApi {
   }
 
   /** Q-01 / REP-01 只读查询 */
-  queryAssetList(actor: ActorContext, input: AssetQueryInput): AssetQueryResult {
+  queryAssetList(actor: ActorContext, input: AssetQueryInput = {}): AssetQueryResult {
     assertPermission(actor, 'Q-01');
     return new OntologyQueryService(this.store).queryAssetList(input);
   }

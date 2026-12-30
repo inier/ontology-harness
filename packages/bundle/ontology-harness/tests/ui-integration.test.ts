@@ -4,7 +4,6 @@ import {
   REP01_COLUMN_LABELS,
   REP01_RESULT_COLUMNS,
   permissionsOfRoles,
-  type ActorContext,
   type AssetExportView,
   type AssetQueryView,
   type OntologyModelView,
@@ -14,6 +13,7 @@ import {
   OntologyApi,
   createMemoryStore,
   createOntologyClientGateway,
+  type ActorContext,
   type MemoryOntologyStore,
 } from '@ontology-harness/ontology-modeling';
 import {
@@ -378,7 +378,11 @@ describe('渲染产物取自真实 Host 状态', () => {
     expect(html).toContain('供应链本体');
     expect(html).toContain('v1.0');
     expect(html).toContain(modelCode);
-    expect(html).toContain(store.releases.list()[0]?.releaseCode ?? '');
+    // S03 列按 yaml 逐字建模，不含 releaseCode，故核对真实版本记录的可见列
+    const release = store.releases.list()[0];
+    expect(release?.releaseVersionNo).toBe('v1.0');
+    expect(html).toContain(String(release?.releaseTime));
+    expect(html).toContain(String(release?.releaseStatus));
     expect(html).toContain('data-metric-id="totalModels"');
     expect(html).toContain('data-supplement-ref="OPEN-01"');
     expect(html).toContain('data-supplement-ref="OPEN-04"');

@@ -16,7 +16,6 @@ import {
 } from '@ontology-harness/contracts';
 import { ONTOLOGY_QUERY_SCREEN } from '../screens/ontology-query.js';
 import {
-  actionOf,
   optionalText,
   runAction,
   uiPrecondition,
@@ -137,8 +136,7 @@ export function createQueryController(gateway: OntologyClientGateway) {
       applyView(gateway.queryAssetList(command(1, pageSize)));
     },
     invoke(actionId: string, form: Readonly<Record<string, unknown>> = {}): UiActionResult {
-      const action = actionOf(screen.actions, actionId);
-      return runAction(gateway, action, () => {
+      return runAction(gateway, screen.actions, actionId, () => {
         switch (actionId) {
           case 'actOntoQuery': {
             const view = gateway.queryAssetList(command());

@@ -39,7 +39,7 @@ DSH 运行时未引入，装载验证基于本地最小契约桩，**未在真�
 pnpm --filter @ontology-harness/ontology-harness-bundle test
 pnpm --filter @ontology-harness/ontology-harness-bundle build
 pnpm --filter @ontology-harness/ontology-harness-bundle demo:ui            # 需先 build，产物落到临时目录
-pnpm --filter @ontology-harness/ontology-harness-bundle demo:ui -- <目录>  # 指定产物目录（用于留存证据）
+pnpm --filter @ontology-harness/ontology-harness-bundle demo:ui <目录>  # 指定产物目录（用于留存证据）
 ```
 
 根目录 `pnpm demo:ui` 会先 `pnpm -r build` 再运行本包演示。

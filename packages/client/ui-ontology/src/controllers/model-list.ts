@@ -6,7 +6,6 @@ import type {
 } from '@ontology-harness/contracts';
 import { ONTOLOGY_MODEL_LIST_SCREEN } from '../screens/ontology-model-list.js';
 import {
-  actionOf,
   optionalText,
   requireSelection,
   requireText,
@@ -82,8 +81,7 @@ export function createModelListController(gateway: OntologyClientGateway) {
       state = { ...state, dialog: undefined };
     },
     invoke(actionId: string, form: Readonly<Record<string, unknown>> = {}): UiActionResult {
-      const action = actionOf(screen.actions, actionId);
-      return runAction(gateway, action, () => {
+      return runAction(gateway, screen.actions, actionId, () => {
         switch (actionId) {
           case 'actOntoModelAdd': {
             openDialog('add', {});

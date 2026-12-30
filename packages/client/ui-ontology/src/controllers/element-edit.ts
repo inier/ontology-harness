@@ -12,7 +12,6 @@ import {
 } from '@ontology-harness/contracts';
 import { ONTOLOGY_ELEMENT_EDIT_SCREEN } from '../screens/ontology-element-edit.js';
 import {
-  actionOf,
   optionalText,
   requireSelection,
   requireText,
@@ -135,8 +134,7 @@ export function createElementEditController(gateway: OntologyClientGateway) {
       };
     },
     invoke(actionId: string, form: Readonly<Record<string, unknown>> = {}): UiActionResult {
-      const action = actionOf(screen.actions, actionId);
-      return runAction(gateway, action, () => {
+      return runAction(gateway, screen.actions, actionId, () => {
         const modelCode = requireModel();
         switch (actionId) {
           case 'actElementSave': {

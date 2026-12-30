@@ -87,22 +87,7 @@ export function failureOf(actionId: string, error: unknown): UiActionResult {
   };
 }
 
-/** 行动点统一执行器：先权限门禁，再执行，失败转为可展示结果而不抛到界面外 */
-export function runAction<T>(
-  gateway: OntologyClientGateway,
-  action: ClientActionContribution,
-  work: () => { message: string; data?: T },
-): UiActionResult<T> {
-  try {
-    assertActionPermission(gateway, action);
-    const { message, data } = work();
-    return { actionId: action.actionId, ok: true, message, data };
-  } catch (error) {
-    return failureOf(action.actionId, error);
-  }
-}
-
-export function actionOf(
+function actionOf(
   actions: readonly ClientActionContribution[],
   actionId: string,
 ): ClientActionContribution {
@@ -111,4 +96,21 @@ export function actionOf(
     throw new DomainError(ERROR_CODES.NOT_FOUND, '操作点不存在于当前界面', { actionId });
   }
   return found;
+}
+
+/** 行动点统一执行器：先定位操作点与权限门禁，再执行，失败转为可展示结果而不抛到界面外 */
+export function runAction(
+  gateway: OntologyClientGateway,
+  actions: readonly ClientActionContribution[],
+  actionId: string,
+  work: () => { message: string; data?: unknown },
+): UiActionResult {
+  try {
+    const action = actionOf(actions, actionId);
+    assertActionPermission(gateway, action);
+    const { message, data } = work();
+    return { actionId, ok: true, message, data };
+  } catch (error) {
+    return failureOf(actionId, error);
+  }
 }
