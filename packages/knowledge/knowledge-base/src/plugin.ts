@@ -29,6 +29,14 @@ import type { ChunkOptions } from './services/chunk-service.js';
 export const KNOWLEDGE_PLUGIN_NAME = 'knowledge-base';
 export const KNOWLEDGE_SERVICE_KEY = 'knowledgeBase';
 
+/**
+ * 宿主服务依赖声明。上游 cordis 按模块导出的 inject 注入服务
+ * （官方示例：dsh `packages/skill/tool-skill/src/index.ts` 的 `inject`），
+ * 不声明则 ctx.tools 不会被注入，工具注册会静默失效。
+ */
+export const KNOWLEDGE_PLUGIN_INJECT: readonly string[] = ['tools'];
+export const inject = KNOWLEDGE_PLUGIN_INJECT;
+
 /** 默认操作主体：DSH 宿主未传配置时以知识库管理员 + 文档索引器角色执行（yaml/m5） */
 export const DEFAULT_KNOWLEDGE_PLUGIN_ACTOR: ActorContext = {
   actorId: 'dsh-host',
@@ -77,6 +85,7 @@ function eventSinkOf(ctx: CordisContextLike, configured?: KnowledgeDomainEventSi
 export function createKnowledgePlugin(config: KnowledgePluginConfig = {}): HostPluginLike {
   return {
     name: KNOWLEDGE_PLUGIN_NAME,
+    inject: KNOWLEDGE_PLUGIN_INJECT,
     apply(ctx: CordisContextLike, runtimeConfig?: unknown): void {
       const options: KnowledgePluginConfig = {
         ...config,
@@ -104,8 +113,16 @@ export function createKnowledgePlugin(config: KnowledgePluginConfig = {}): HostP
       });
       ctx.provide(KNOWLEDGE_SERVICE_KEY, api);
       const actor = options.actor ?? DEFAULT_KNOWLEDGE_PLUGIN_ACTOR;
-      for (const tool of createKnowledgeTools(api, actor)) {
-        ctx.tools?.register(tool);
+      const registry = ctx.tools;
+      if (registry) {
+        const registered: string[] = [];
+        for (const tool of createKnowledgeTools(api, actor)) {
+          registry.register(tool);
+          registered.push(tool.name);
+        }
+        // 工具注册回执经宿主 logger 落 stdout，是装载冒烟核对 kb_* 工具的唯一取证来源
+        const logger = ctx.logger ?? console;
+        logger.info(`${KNOWLEDGE_PLUGIN_NAME}: registered tools: ${registered.join(', ')}`);
       }
     },
   };

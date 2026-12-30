@@ -1,7 +1,8 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   InMemoryKnowledgeEventSink,
   KNOWLEDGE_BASE_DISABLED,
@@ -10,24 +11,33 @@ import {
 } from '@ontology-harness/contracts';
 import { KnowledgeApi } from '../src/api/knowledge-api.js';
 import { createMemoryKnowledgeStore } from '../src/repository/repository.js';
+import * as nodeBarrel from '../src/index.js';
 import knowledgePlugin, {
   DEFAULT_KNOWLEDGE_PLUGIN_ACTOR,
+  KNOWLEDGE_PLUGIN_INJECT,
   KNOWLEDGE_PLUGIN_NAME,
   KNOWLEDGE_SERVICE_KEY,
   createKnowledgePlugin,
 } from '../src/plugin.js';
+
+const PACKAGE_DIR = fileURLToPath(new URL('..', import.meta.url));
+const packageJson = JSON.parse(readFileSync(join(PACKAGE_DIR, 'package.json'), 'utf8')) as {
+  dsh: { plugin: { tools: string[] } };
+};
 
 interface FakeCtx {
   ctx: CordisContextLike;
   provided: Map<string, unknown>;
   tools: ToolDefinitionLike[];
   emitted: { eventName: string; payload: unknown }[];
+  logs: string[];
 }
 
-function fakeCtx(options: { emit?: boolean; tools?: boolean } = {}): FakeCtx {
+function fakeCtx(options: { emit?: boolean; tools?: boolean; logger?: boolean } = {}): FakeCtx {
   const provided = new Map<string, unknown>();
   const tools: ToolDefinitionLike[] = [];
   const emitted: { eventName: string; payload: unknown }[] = [];
+  const logs: string[] = [];
   const ctx: CordisContextLike = {
     provide: (name, service) => {
       provided.set(name, service);
@@ -40,12 +50,19 @@ function fakeCtx(options: { emit?: boolean; tools?: boolean } = {}): FakeCtx {
       },
     };
   }
+  if (options.logger !== false) {
+    (ctx as { logger?: { info(message: string): void } }).logger = {
+      info: (message) => {
+        logs.push(message);
+      },
+    };
+  }
   if (options.emit !== false) {
     (ctx as { emit?: (eventName: string, payload: unknown) => void }).emit = (eventName, payload) => {
       emitted.push({ eventName, payload });
     };
   }
-  return { ctx, provided, tools, emitted };
+  return { ctx, provided, tools, emitted, logs };
 }
 
 function apiOf(fake: FakeCtx): KnowledgeApi {
@@ -179,5 +196,51 @@ describe('Host 插件入口', () => {
     const fake = fakeCtx();
     knowledgePlugin.apply(fake.ctx, { store: createMemoryKnowledgeStore() });
     expect(apiOf(fake)).toBeInstanceOf(KnowledgeApi);
+  });
+});
+
+describe('cordis 挂载入口（Node barrel）', () => {
+  it('包根必须导出 default 插件对象，否则 registry.plugin 判 invalid plugin 且 entry 无 fiber', () => {
+    expect(nodeBarrel.default).toBe(knowledgePlugin);
+    expect(nodeBarrel.default.name).toBe(KNOWLEDGE_PLUGIN_NAME);
+    expect(nodeBarrel.default.inject).toEqual(['tools']);
+    expect(typeof nodeBarrel.default.apply).toBe('function');
+  });
+
+  it('包根与插件模块导出 inject=[tools]，宿主才会注入 ctx.tools', () => {
+    expect(nodeBarrel.inject).toEqual(['tools']);
+    expect(KNOWLEDGE_PLUGIN_INJECT).toEqual(['tools']);
+    expect(createKnowledgePlugin().inject).toEqual(['tools']);
+  });
+
+  it('apply 输出注册回执，含 package.json 声明的全部 10 个 kb_* 工具名', () => {
+    const fake = fakeCtx();
+    createKnowledgePlugin({ store: createMemoryKnowledgeStore() }).apply(fake.ctx);
+    expect(fake.logs).toHaveLength(1);
+    const receipt = fake.logs[0] as string;
+    expect(receipt).toContain(`${KNOWLEDGE_PLUGIN_NAME}: registered tools: `);
+    expect(packageJson.dsh.plugin.tools).toHaveLength(10);
+    for (const name of packageJson.dsh.plugin.tools) {
+      expect(receipt).toContain(name);
+    }
+    expect(fake.tools.map((tool) => tool.name).sort()).toEqual([...packageJson.dsh.plugin.tools].sort());
+  });
+
+  it('宿主无 logger 时回执落 console；无 tools 时不注册也不回执且不抛错', () => {
+    const spy = vi.spyOn(console, 'info').mockImplementation(() => {});
+    try {
+      const fake = fakeCtx({ logger: false });
+      createKnowledgePlugin({ store: createMemoryKnowledgeStore() }).apply(fake.ctx);
+      expect(fake.logs).toHaveLength(0);
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(String(spy.mock.calls[0]?.[0])).toContain('kb_search');
+    } finally {
+      spy.mockRestore();
+    }
+
+    const bare = fakeCtx({ emit: false, tools: false });
+    expect(() => createKnowledgePlugin({ store: createMemoryKnowledgeStore() }).apply(bare.ctx)).not.toThrow();
+    expect(bare.tools).toHaveLength(0);
+    expect(bare.logs).toHaveLength(0);
   });
 });
