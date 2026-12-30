@@ -6,4 +6,6 @@ export * from './repository/index.js';
 export * from './services/index.js';
 export * from './api/index.js';
 export * from './plugin.js';
+// cordis 行按包名解析到本入口，unwrapExports 取 default 作为插件对象
+export { default } from './plugin.js';
 export * from './smoke.js';

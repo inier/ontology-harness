@@ -1,13 +1,33 @@
 /**
  * DSH / Cordis 最小本地类型契约（工单架构约束 1 的兜底方案）。
  *
- * 本切片不引入 DSH 运行时依赖，也不修改 DSH 核心（C-01）。插件入口只依赖下列
- * 结构化接口，真实 DSH 接入时由宿主适配到既有 seam：
+ * 不引入 DSH 运行时硬依赖，也不修改 DSH 核心（C-01）。形状按上游真实 seam 对齐：
  *   - ctx 服务贡献 → Cordis `ctx.provide(name, service)`
- *   - 工具注册     → DSH 工具注册表 `ctx.tools.register(tool)`
+ *   - 工具注册     → `ctx.tools.register(definition)`，上游要求 definition 带
+ *                    `output { schema, render }` 与异步 `execute`
+ *                    （dsh-tools `ToolRuntime.register` / `defineTool`）
  *   - 领域事件     → Cordis 事件总线 `ctx.emit(event, payload)`
- * 因此本包未在真实 DSH 运行时中装载验证，README 与交付证据均如实标注。
+ *   - 运行日志     → Cordis `ctx.logger.info(...)`
+ * `handler` 是本项目 Node 侧同步调用口径，保留供既有测试与 smoke 使用；
+ * `execute` 是宿主实际调用入口，二者共用同一业务实现。
  */
+
+/** 上游 ContentBlock 的 text 分支（dsh-llm `TextBlock`） */
+export interface ToolTextBlock {
+  readonly type: 'text';
+  readonly text: string;
+}
+
+/** 上游 `ToolOutputDefinition`：schema 必须落在 dsh-tools 支持的 JSON Schema 子集内 */
+export interface ToolOutputDefinitionLike {
+  readonly schema: Readonly<Record<string, unknown>>;
+  render(args: unknown, value: unknown): ToolTextBlock[];
+}
+
+/** 上游 `ToolRunContext` 中本插件实际用到的部分 */
+export interface ToolRunContextLike {
+  readonly signal?: AbortSignal;
+}
 
 export interface ToolDefinitionLike {
   readonly name: string;
@@ -16,15 +36,23 @@ export interface ToolDefinitionLike {
   readonly behaviorRef: string;
   readonly parameters: Readonly<Record<string, unknown>>;
   readonly handler: (input: Record<string, unknown>) => unknown;
+  readonly output: ToolOutputDefinitionLike;
+  execute(args: unknown, exec?: ToolRunContextLike): Promise<unknown>;
 }
 
 export interface ToolRegistryLike {
   register(tool: ToolDefinitionLike): void;
 }
 
+/** Cordis 日志服务中本插件用到的部分 */
+export interface LoggerLike {
+  info(message: string): void;
+}
+
 export interface CordisContextLike {
   provide(name: string, service: unknown): void;
   readonly tools?: ToolRegistryLike;
+  readonly logger?: LoggerLike;
   emit?(eventName: string, payload: unknown): void;
 }
 
@@ -34,10 +62,20 @@ export interface HostPluginLike {
   apply(ctx: CordisContextLike, config?: unknown): void;
 }
 
-/** Client 界面插件包声明（package.json 的 dsh.client 字段口径） */
+/**
+ * Client 界面插件包声明（package.json 的 dsh.client 字段口径）。
+ *
+ * 上游 `parseDshClient` 只读 `platform`（必填，缺失即 throw），其余字段是本项目
+ * 自有清单元数据，供菜单/屏幕规格核对与测试使用，不参与宿主装载。
+ * 宿主真正解析的浏览器入口是 `exports["./client"].default`（`clientExportOf`）。
+ */
 export interface ClientPluginManifest {
   readonly id: string;
+  /** 上游必填字段：本项目 Client 只面向 web 平台 */
+  readonly platform: 'web';
   readonly entry: string;
+  /** 浏览器 closure-factory 产物路径，等于 exports["./client"].default */
+  readonly browserEntry: string;
   readonly menus: readonly ClientMenuContribution[];
   readonly screens: readonly ClientScreenContribution[];
 }
@@ -71,7 +109,13 @@ export interface ClientActionContribution {
   readonly permissionRef: readonly string[];
 }
 
-/** DSH 组合包声明（package.json 的 dsh.bundle 字段口径） */
+/**
+ * DSH 组合包声明（package.json 的 dsh.bundle 字段口径）。
+ *
+ * 上游 `parseDshBundle` **只读 `patch`**；`id` 与 `plugins` 是本项目自有元数据，
+ * 供清单核对与文档使用，**不是装载依据**。真实挂载来自 `cordis.patch.yml` 的
+ * insert 行，profile 的 `dsh.profile.bundles` 只登记组合包名。
+ */
 export interface BundleManifest {
   readonly id: string;
   readonly plugins: readonly BundlePluginRef[];

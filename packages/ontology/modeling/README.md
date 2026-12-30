@@ -123,7 +123,14 @@ yaml 建模的 C01~C06、10 列结果列、排序与分页口径保持不变；�
 - `saveElements` 对相同 `(elementType, elementKey)` 的行按合并处理，故 INV-01 不会由界面重复行触发；
   保存期拒绝路径由 INV-16/INV-17 覆盖，INV-01 由 `rules.test.ts` 覆盖。
 - REP-01 的 yaml 口径 C01~C06 不变，需求 §5.2.1 的四项差异已按增补口径实现（OPEN-01~04，见根 README）。
-- DSH 运行时未引入（仅 optional peerDependency 声明），插件只依赖本地最小契约，**未在真实 DSH 运行时中装载验证**。
+- DSH 运行时不引入硬依赖（仅 optional peerDependency 声明），插件只依赖本地最小契约。
+  形状已按上游真实 seam 对齐：模块导出 `inject = ['tools']`（cordis 据此注入服务），
+  `ctx.tools` 缺失时**显式抛错**而非静默跳过；工具带 `output { schema, render }` 与异步 `execute`
+  （上游 `ToolRuntime.register` 的硬性要求），`handler` 保留为 Node 侧同步口径；
+  注册完成后经 `ctx.logger.info` 输出全部工具名，供启动日志核验。
+  包根入口 `dist/index.js` 的 `default` 即插件对象，cordis 按包名解析可直接装载。
+  `dsh.plugin` 是本项目自有台账字段，**上游不存在该字段**，不参与装载。
+  真实装载由根 `platform/` 基座核验，**结论以 smoke 证据为准，未通过前不宣称已验证**。
 
 ## 命令
 

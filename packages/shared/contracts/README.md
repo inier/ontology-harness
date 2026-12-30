@@ -37,7 +37,11 @@ B-06 属 Agent 应用域（D4）：本包只定义端口契约与默认的事件
 发出 `ONTOLOGY_RELEASE_INVALIDATED` 并返回零计数），不做 Agent 应用持久化。
 `PERM-Q-06` 按 M5 登记，但 Q-06 不在本切片实现范围。
 
-DSH 运行时未引入，`dsh-contracts.ts` 是兜底的结构化契约，**未在真实 DSH 运行时中装载验证**。
+DSH 运行时不引入硬依赖，`dsh-contracts.ts` 是兜底的结构化契约，形状按上游真实 seam 对齐：
+`ToolDefinitionLike` 含 `output { schema, render }` 与异步 `execute`（`ToolRuntime.register` 要求），
+`CordisContextLike` 含可选 `logger`，`ClientPluginManifest` 含上游必填 `platform` 与 `browserEntry`，
+`BundleManifest` 登记「上游只读 `patch`，`id`/`plugins` 是自有台账」。
+真实装载结论以根 `platform/` 的 smoke 证据为准，未通过前不宣称已验证。
 
 ```bash
 pnpm --filter @ontology-harness/contracts test
