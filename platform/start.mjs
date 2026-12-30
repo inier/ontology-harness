@@ -67,7 +67,7 @@ export async function main({
   }
 
   mkdir(platformEnv.logsDir, { recursive: true });
-  const spec = buildDshCommand(platformEnv, webStartArgs(platformEnv.profileName, platformEnv.port), { exists });
+  const spec = buildDshCommand(platformEnv, webStartArgs(platformEnv.profileName, platformEnv.port, [platformEnv.observabilityPatch]), { exists });
   const stdoutFd = open(platformEnv.stdoutLog, 'w');
   const stderrFd = open(platformEnv.stderrLog, 'w');
   let child;

@@ -15,6 +15,7 @@
 | 默认端口 | `3080`（沿用上游 web 模板） |
 | profile | `ontology-harness`（模板 `web`，含 `@deepseek-ai/dsh-web-app`） |
 | 组合包 | `@ontology-harness/ontology-harness-bundle` |
+| 可观测性 exporter | `@deepseek-ai/cordis-plugin-logger-console@1.0.5-alpha.2`（与上游 vendored cordis `4.0.5-alpha.2` 的 peer 区间一致） |
 
 兼容性已核验：上游用 `semver.satisfies(..., { includePrerelease: true })` 判定，
 本项目插件包的 optional peer `"*"` 与无 `engines` 的组合包都满足该预发布版本，版本不构成 skip 风险。
@@ -22,9 +23,9 @@
 ## 四个命令
 
 ```bash
-pnpm platform:install   # 安装运行时 + 创建 profile + link 装入 4 个包 + 落盘组合树
+pnpm platform:install   # 安装运行时 + 创建 profile + link 装入 4 个包 + 装 exporter + 落盘组合树
 pnpm platform:start     # 后台启动，打印可访问 URL（含 token）
-pnpm platform:stop      # SIGTERM 停止并校验端口释放
+pnpm platform:stop      # SIGTERM 停止并有界等待端口释放
 pnpm platform:smoke     # 真实 HTTP + 日志断言，输出 PASS/FAIL 与脱敏报告
 ```
 
@@ -62,7 +63,21 @@ Windows Git Bash 与 PowerShell 行为一致。
 3. 组合包名进入 `dsh.profile.bundles`；真实挂载来自组合包的 `cordis.patch.yml` 两条 insert 行
    （`ontology-modeling` / `ui-ontology`）。上游 `dsh.bundle` **只读 `patch`**，`id`/`plugins` 是本项目台账；
    `dsh.plugin` 字段在上游根本不存在。
-4. `dsh --profile ontology-harness --dump-config` 落盘 `.dsh-home/logs/dump-config.yml`。
+4. 追加安装 `@deepseek-ai/cordis-plugin-logger-console@1.0.5-alpha.2`。它不带 `dsh.bundle`，
+   上游按普通依赖装入（会打印 `installed as a plain dependency, not a profile layer`，属预期）。
+5. `dsh --profile ontology-harness --dump-config --patch platform/cordis.observability.yml`
+   落盘 `.dsh-home/logs/dump-config.yml`。
+
+### 可观测性覆盖层
+
+`web` 模板**不含 cordis logger exporter**，而 `vendor/cordis/src/logger.ts:155` 按 exporter 阈值过滤，
+没有 exporter 时 `ctx.logger.info` 会被静默丢弃——Host 插件的 `ontology_*` 注册回执因此不可验证。
+`platform/cordis.observability.yml` 用官方 `--patch` 机制补上 console exporter（`levels.default=1` 即 INFO，
+抑制 debug）。该覆盖层**只属于平台基座**，不进业务组合包，也不改 DSH 核心。
+
+`--patch` 是 launcher 旗标：上游 `apps/cli/src/args.ts` 的解析在**第一个未知 token 处停止**，
+其后全部转发给被启动的 app。因此 `webStartArgs` 必须把 `--patch` 排在 `--no-open`/`--port` **之前**，
+否则 app 会报 `error: unknown option '--patch'`。
 
 **前置**：`link:` 指向包的 `dist/`（Host）与 `lib/client.js`（Client），所以安装前先 `pnpm -r build`。
 
@@ -75,18 +90,19 @@ Windows Git Bash 与 PowerShell 行为一致。
 - **token 是本地会话凭据**：按工单要求打印到控制台供访问，但**不写入状态文件、不写入证据**
   （`lib/redact.mjs` 统一脱敏，smoke 报告落盘前抹掉 token）。
 - 上游**无 stop 子命令、无 pid 文件、无 HTTP 健康端点**，停止由本层管理：
-  读 pid → SIGTERM（上游视为正常停止）→ 等待退出 → 校验端口释放；陈旧 pid 与重复停止均幂等处理。
+  读 pid → SIGTERM（上游视为正常停止）→ 等待退出 → **有界等待端口释放**（默认 10s / 250ms 轮询）；
+  陈旧 pid 与重复停止均幂等处理。进程退出后监听套接字可能短暂仍被占用，立即探测会把正常停止误判成失败。
 
 `platform:smoke` 的断言（不依赖浏览器）：
 
 | 断言 | 依据 |
 | --- | --- |
-| `http-index` | `GET /?token=...` 返回 200 且是 HTML |
+| `http-index` | `GET /?token=...` → 303 + `set-cookie` → 带 cookie 重取 `./` 得 200 HTML |
 | `client-composed` | 页面内嵌 `globalThis["__DSH_BOOT__"]` 启动图含 `@ontology-harness/ui-ontology` |
 | `client-bundle` | 启动图给出的 combo 地址可取回，且含 `__ModuleLoader__` / 包名 / `loader.load(` |
 | `no-skipped-bundles` | stderr 无 `dsh: skipping profile bundle "..."` |
-| `no-plugin-errors` | 日志无同时含 plugin 与 error/failed 的行 |
-| `host-tools` | 日志含全部 7 个 `ontology_*` 工具名（插件 apply 内 `ctx.logger` 输出） |
+| `no-plugin-errors` | 日志无 `failed to import` / `N entry did not activate` / `invalid plugin` / `disabled expression failed`，也无同时含 plugin 与 error/failed 的行 |
+| `host-tools` | 日志含全部 7 个 `ontology_*` 工具名（插件 apply 内 `ctx.logger.info` 输出，经覆盖层的 console exporter 落 stdout） |
 | `cordis-rows` | 组合树含 `ontology-modeling` 与 `ui-ontology` 两行 |
 
 ## 故障排查
@@ -102,7 +118,10 @@ Windows Git Bash 与 PowerShell 行为一致。
 | `skipping profile bundle` | 看 reason：多为版本/peer 不满足或包未装进 profile |
 | `client-composed` FAIL | 检查 Client 包 `dsh.client.platform=web` 是否缺失（上游必填） |
 | `client-bundle` FAIL | 检查 `exports["./client"].default` 与 `lib/client.js` 是否已构建 |
-| `host-tools` FAIL | 检查 Host 是否声明 `inject=['tools']`；缺 `ctx.tools` 现在会显式抛错而非静默跳过 |
+| `http-index` 401 | 上游是 cookie 鉴权：`?token=` 只铸 cookie 并 303，`fetch` 默认跟随重定向会丢掉 `Set-Cookie`，必须 `redirect:'manual'` 两步握手 |
+| `failed to import` / `entry did not activate` | 包根 barrel 缺 `export { default }`：`export *` 不转 default，`unwrapExports` 拿到命名空间对象后 `registry.plugin` 抛 `invalid plugin`，entry 无 fiber |
+| `unknown option '--patch'` | `--patch` 被排到了 app 参数之后，见上文 launcher 旗标顺序 |
+| `host-tools` FAIL | 先确认覆盖层已叠加（组合树含 `logger-console` 行）；再检查 Host 是否声明 `inject=['tools']`，缺 `ctx.tools` 会显式抛错而非静默跳过 |
 | `cordis-rows` FAIL | 检查 `cordis.patch.yml` 两条 insert 行与 profile 的 `dsh.profile.bundles` |
 
 ## 数据与忽略项
@@ -117,6 +136,7 @@ pnpm test:platform          # 等价于 vitest run platform/tests
 ```
 
 测试用注入式假 spawn / 假 fetch / 临时目录，不打真实网络、不启动真实 DSH：
-覆盖就绪行解析（正常/噪声/超时/半行）、端口占用决策、`link:` 绝对路径生成（含空格与 Windows 路径）、
-状态读写与陈旧 pid、token 脱敏、smoke 每条断言的通过与失败分支、启动图缺条目等。
+覆盖就绪行解析（正常/噪声/超时/半行）、端口占用与释放等待决策、`link:` 绝对路径生成（含空格与 Windows 路径）、
+`--patch` 旗标顺序、状态读写与陈旧 pid、token 脱敏、cookie 握手（铸出/未铸出/产物携带 cookie）、
+smoke 每条断言的通过与失败分支、上游真实 `failed to import` stderr 的回归、启动图缺条目等。
 真实 install/start/stop/smoke 属自测步执行并落证据。

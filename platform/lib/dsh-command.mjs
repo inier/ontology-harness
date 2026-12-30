@@ -23,12 +23,21 @@ export function pluginAddArgs(profileName, spec) {
   return ['plugin', '--profile', profileName, 'add', spec];
 }
 
-export function dumpConfigArgs(profileName) {
-  return ['--profile', profileName, '--dump-config'];
+/** --patch 可重复，叠加在 profile 自身补丁层之后 */
+export function patchArgs(patches = []) {
+  return patches.flatMap((file) => ['--patch', file]);
 }
 
-export function webStartArgs(profileName, port) {
-  return ['--profile', profileName, '--no-open', '--port', String(port)];
+export function dumpConfigArgs(profileName, patches = []) {
+  return ['--profile', profileName, '--dump-config', ...patchArgs(patches)];
+}
+
+/**
+ * launcher 旗标止于第一个未知 token，其后全部转发给被启动的 app，
+ * 故 --patch 必须排在 --no-open/--port 之前，否则 app 会报 unknown option。
+ */
+export function webStartArgs(profileName, port, patches = []) {
+  return ['--profile', profileName, ...patchArgs(patches), '--no-open', '--port', String(port)];
 }
 
 /** npm 模式：在隔离目录内安装锁定版本，先写自己的 package.json 避免污染仓库根 */

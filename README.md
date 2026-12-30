@@ -43,7 +43,7 @@ pnpm smoke            # 编译后运行 Host 端到端 smoke（19 步真实断�
 pnpm demo:ui          # 编译后运行 UI 端到端演示（21 行动点，产出 HTML/日志/JSON 报告/CSV+XLSX）
 pnpm platform:install # 安装锁定版 DSH 运行时并组装 ontology-harness profile
 pnpm platform:start   # 后台启动 Web 平台，打印可访问地址（含 token）
-pnpm platform:stop    # 停止平台并校验端口释放
+pnpm platform:stop    # 停止平台并有界等待端口释放
 pnpm platform:smoke   # 对运行中的平台做 7 项装载断言，产出脱敏报告
 ```
 
@@ -62,7 +62,7 @@ pnpm --filter @ontology-harness/ontology-harness-bundle demo:ui <输出目录>
 
 ```bash
 pnpm install && pnpm build     # 先产出 dist 与 Client 浏览器产物 lib/client.js
-pnpm platform:install          # 装 DSH 运行时 + 建 profile + link 四个包 + 落盘组合树
+pnpm platform:install          # 装 DSH 运行时 + 建 profile + link 四个包 + 装 logger exporter + 落盘组合树
 pnpm platform:start            # 打印 dsh web: http://127.0.0.1:3080/?token=...
 pnpm platform:smoke            # 7 项装载断言，全部 PASS 才算平台可用
 pnpm platform:stop
@@ -74,6 +74,9 @@ pnpm platform:stop
   默认 npm 隔离安装到 `platform/.runtime/`。
 - 端口用 `DSH_PORT` 指定（默认 3080）；端口被占用时 `platform:start` 直接失败，**不静默换端口**。
 - token 只打印到控制台，不写入运行状态文件；冒烟报告落盘前统一脱敏。
+- `web` 模板不带 cordis logger exporter，`ctx.logger.info` 会被静默丢弃；平台用官方 `--patch` 叠加
+  `platform/cordis.observability.yml`（上游 console exporter）补齐日志出口，Host 工具注册回执才可断言。
+  该覆盖层只属平台基座，不进业务组合包。
 - 完整环境变量、装载机制、7 项断言口径与故障排查表见 [`platform/README.md`](platform/README.md)。
 
 ## 本切片范围
@@ -131,7 +134,7 @@ D2 知识库、D3 技能、D4 Agent 应用内部实现、D5 插件管理扩展�
 | DSH 挂载补丁 | 工单架构约束 1 / C-01 | `contracts/src/dsh-contracts.ts` | `bundle/cordis.patch.yml`、`src/bundle.ts` | `bundle.test.ts` |
 | 工具上游形状适配 | 上游 `ToolRuntime.register` | `contracts/src/dsh-contracts.ts` | `modeling/src/api/tool-adapter.ts` | `tool-adapter.test.ts`、`plugin.test.ts` |
 | Client 浏览器产物与加载器契约 | 上游 `parseDshClient` / `__ModuleLoader__` | `client/package.json` `dsh.client` | `client/scripts/build-client.mjs` | `client-browser-bundle.test.ts` |
-| 平台安装/启动/停止/冒烟 | 工单 Slice P 目标 1~4 | `platform/runtime-version.json` | `platform/*.mjs`、`platform/lib/*.mjs` | `platform/tests/*.test.ts`（7 个文件） |
+| 平台安装/启动/停止/冒烟 | 工单 Slice P 目标 1~4 | `platform/runtime-version.json`、`platform/cordis.observability.yml` | `platform/*.mjs`、`platform/lib/*.mjs` | `platform/tests/*.test.ts`（8 个文件） |
 
 屏幕元素与操作点数量：S01 12 元素 / 9 行动点，S02 12 / 6，S03 8 / 4，S04 11 yaml 元素 + 3 增补元素 / 2，
 合计 **21 个行动点**，`ui-demo` 逐个执行并断言全覆盖。
@@ -179,8 +182,10 @@ D2 知识库、D3 技能、D4 Agent 应用内部实现、D5 插件管理扩展�
 插件只依赖 `packages/shared/contracts/src/dsh-contracts.ts` 中的最小结构化契约，契约形状已按上游源码逐条对齐
 （`ToolRuntime.register` 的 `output`/`execute`、JSON Schema 支持子集、`TextBlock`、`inject` 解析、
 `unwrapExports`、`parseDshClient` 的 `platform` 与浏览器入口、启动图 `__DSH_BOOT__` 与 combo 产物地址）。
-**真实 install/start/stop/smoke 的结论以 `platform:smoke` 落盘的证据为准，未通过前不宣称已验证**；
-真实全量装载验收仍属 Slice 8。UI 端到端演示验证的是「Client 控制器 → 进程内真实 Host 服务 → 仓储」的完整业务链路，
+**真实 install/start/stop/smoke 已在本切片自测步执行**：`platform:smoke` 7 项断言全部 PASS，
+启动 stderr 为空（无 `skippedBundles`、无 `failed to import` / `entry did not activate`），
+Host 7 个 `ontology_*` 工具注册回执与 Client combo 产物均取回成功；证据见交付目录 `evidence/`。
+真实浏览器渲染与全量业务装载验收仍属 Slice 8。UI 端到端演示验证的是「Client 控制器 → 进程内真实 Host 服务 → 仓储」的完整业务链路，
 不等同于真实 DSH 前端渲染验收。
 
 ## Slice 1 差异闭环（OPEN-01~04）
@@ -203,7 +208,8 @@ Slice 1 遗留的四项需求 §5.2.1 与 yaml REP-01 差异，本切片按「ya
    跨类型同标识可保存、可校验通过，但会在 B-02 登记时失败并回滚整次发布（已有用例覆盖）。
 3. `saveElements` 对相同 `(elementType, elementKey)` 的行按合并处理，故 INV-01 无法通过界面重复行触发；
    保存期拒绝路径由 INV-16/INV-17 覆盖，INV-01 由规则层单测覆盖。
-4. 真实 DSH 装载结论待 `platform:smoke` 证据（见上）；自建的 esbuild 工厂外壳能否被真实 Loader 接受是首要待测风险。
+4. 真实 DSH 装载已由 `platform:smoke` 验证（7/7 PASS，自建 esbuild 工厂外壳被真实 Loader 接受）；
+   但断言止于 HTTP 取回产物与启动图，**未在真实浏览器中执行渲染**。
    离线 HTML 渲染器为纯 TS 字符串渲染，不含浏览器事件绑定与真实前端框架。
 5. `PERM-Q-06` 按 yaml/m5 登记，但 Q-06 本体图谱查询不在本切片实现范围。
 6. 组合包实际包名为 `@ontology-harness/ontology-harness-bundle`，与验收文字里的

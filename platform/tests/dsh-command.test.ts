@@ -6,6 +6,7 @@ import {
   dumpConfigArgs,
   linkSpec,
   linkSpecs,
+  patchArgs,
   npmInstallArgs,
   pluginAddArgs,
   profileInitArgs,
@@ -78,6 +79,21 @@ describe('dsh 参数组装', () => {
       '8080',
     ]);
   });
+
+  it('--patch 可重复，且 web 启动时排在 app 参数之前', () => {
+    expect(patchArgs()).toEqual([]);
+    expect(patchArgs(['/a.yml', '/b.yml'])).toEqual(['--patch', '/a.yml', '--patch', '/b.yml']);
+    expect(dumpConfigArgs('p', ['/a.yml'])).toEqual([
+      '--profile',
+      'p',
+      '--dump-config',
+      '--patch',
+      '/a.yml',
+    ]);
+    const args = webStartArgs('p', 8080, ['/a.yml']);
+    expect(args).toEqual(['--profile', 'p', '--patch', '/a.yml', '--no-open', '--port', '8080']);
+    expect(args.indexOf('--patch')).toBeLessThan(args.indexOf('--no-open'));
+  });
 });
 
 describe('npm 隔离安装', () => {
@@ -101,12 +117,20 @@ describe('npm 隔离安装', () => {
   });
 
   it('npm-cli.js 按候选顺序探测，全部缺失时明确报错', () => {
-    const cli = path.resolve('/node/node_modules/npm/bin/npm-cli.js');
-    expect(resolveNpmCli({ env: {}, execPath: '/node/bin/node', exists: (p) => p === cli })).toBe(cli);
+    const execPath = '/node/bin/node';
+    const sibling = path.resolve(
+      path.join(path.dirname(execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+    );
+    const prefixed = path.resolve(
+      path.join(path.dirname(execPath), '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+    );
+    expect(resolveNpmCli({ env: {}, execPath, exists: (p) => p === sibling })).toBe(sibling);
+    expect(resolveNpmCli({ env: {}, execPath, exists: (p) => p === prefixed })).toBe(prefixed);
+    expect(resolveNpmCli({ env: {}, execPath, exists: () => true })).toBe(sibling);
     expect(
-      resolveNpmCli({ env: { NPM_CLI_JS: '/custom/npm-cli.js' }, execPath: '/node/bin/node', exists: () => true }),
+      resolveNpmCli({ env: { NPM_CLI_JS: '/custom/npm-cli.js' }, execPath, exists: () => true }),
     ).toBe(path.resolve('/custom/npm-cli.js'));
-    expect(() => resolveNpmCli({ env: {}, execPath: '/node/bin/node', exists: () => false })).toThrowError(
+    expect(() => resolveNpmCli({ env: {}, execPath, exists: () => false })).toThrowError(
       /NPM_CLI_JS/,
     );
   });
@@ -156,6 +180,9 @@ describe('运行环境常量', () => {
     expect(RUNTIME_VERSION.dshVersion).toBe('0.2.1-alpha.4');
     expect(RUNTIME_VERSION.nodeRange).toBe('^22.19.0 || >=24.0.0');
     expect(RUNTIME_VERSION.expectedTools).toHaveLength(7);
+    expect(RUNTIME_VERSION.observabilityPackages).toEqual([
+      '@deepseek-ai/cordis-plugin-logger-console@1.0.5-alpha.2',
+    ]);
     expect(NODE).toMatch(/^v22/);
   });
 });

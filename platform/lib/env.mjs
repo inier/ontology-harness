@@ -66,6 +66,7 @@ export function resolvePlatformEnv({
     logsDir: path.join(dshHome, 'logs'),
     stateFile: path.join(dshHome, 'runtime-state.json'),
     runtimeDir: path.join(PLATFORM_DIR, '.runtime'),
+    observabilityPatch: path.join(PLATFORM_DIR, 'cordis.observability.yml'),
     stdoutLog: path.join(dshHome, 'logs', 'web-stdout.log'),
     stderrLog: path.join(dshHome, 'logs', 'web-stderr.log'),
     dumpConfigFile: path.join(dshHome, 'logs', 'dump-config.yml'),

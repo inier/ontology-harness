@@ -66,7 +66,8 @@ export async function main({
     log(`profile 已创建：${platformEnv.profileName}（模板 ${platformEnv.baseProfile}）`);
   }
 
-  for (const spec of linkSpecs(platformEnv.repoRoot)) {
+  const specs = [...linkSpecs(platformEnv.repoRoot), ...RUNTIME_VERSION.observabilityPackages];
+  for (const spec of specs) {
     const added = await run(dsh(pluginAddArgs(platformEnv.profileName, spec)), { env: childEnvironment });
     if (added.code !== 0) {
       failures.push(spec);
@@ -77,7 +78,7 @@ export async function main({
   }
 
   mkdir(platformEnv.logsDir, { recursive: true });
-  const dumped = await run(dsh(dumpConfigArgs(platformEnv.profileName)), { env: childEnvironment });
+  const dumped = await run(dsh(dumpConfigArgs(platformEnv.profileName, [platformEnv.observabilityPatch])), { env: childEnvironment });
   if (dumped.code !== 0) {
     log(`组合树导出失败（exit=${dumped.code}）：${dumped.stderr.trim()}`);
     return 1;

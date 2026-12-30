@@ -19,6 +19,9 @@
     "packages/ontology/modeling",
     "packages/client/ui-ontology"
   ],
+  "observabilityPackages": [
+    "@deepseek-ai/cordis-plugin-logger-console@1.0.5-alpha.2"
+  ],
   "expectedTools": [
     "ontology_model_save",
     "ontology_element_save",
