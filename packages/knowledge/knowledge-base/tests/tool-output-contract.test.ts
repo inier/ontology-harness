@@ -24,13 +24,17 @@ const TOOL_NAMES = [
   'kb_search',
 ] as const;
 
-/** 逐字镜像宿主 dsh-util-values.walkJsonValue：undefined 与非有限数字不可无损序列化 */
+/** 镜像宿主 dsh-util-values.walkJsonValue：undefined、非有限数字、-0、空洞数组与非普通原型均被拒绝 */
 function isLosslessJsonValue(value: unknown): boolean {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return true;
-  if (typeof value === 'number') return Number.isFinite(value);
-  if (Array.isArray(value)) return value.every(isLosslessJsonValue);
-  if (typeof value === 'object') return Object.values(value).every(isLosslessJsonValue);
-  return false;
+  if (typeof value === 'number') return Number.isFinite(value) && !Object.is(value, -0);
+  if (Array.isArray(value)) {
+    if (Object.getPrototypeOf(value) !== Array.prototype) return false;
+    if (Object.keys(value).length !== value.length) return false;
+    return value.every(isLosslessJsonValue);
+  }
+  if (typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype) return false;
+  return Object.values(value).every(isLosslessJsonValue);
 }
 
 function undefinedKeyPaths(value: unknown, path = '$'): string[] {
@@ -171,6 +175,11 @@ describe('kb_* 工具输出 lossless-JSON 契约（D2-OUT-01 / E2E V12）', () =
         expect(isLosslessJsonValue(value), `${name} 不是 lossless JSON`).toBe(true);
       }
     }
+    // 宿主可省略入参调用 execute，缺省入参路径同样必须产出合规输出
+    const drained = await toolOf(fixture, 'kb_parse_task_run').execute(undefined);
+    expect(drained).toEqual([]);
+    expect(isLosslessJsonValue(drained)).toBe(true);
+    expect(undefinedKeyPaths(drained)).toEqual([]);
   });
 
   it('S2 草稿知识库 kb_save 省略未设置可选键且 kbCode 可用于后续上传', async () => {
@@ -274,7 +283,7 @@ describe('kb_* 工具输出 lossless-JSON 契约（D2-OUT-01 / E2E V12）', () =
     expect(fixture.harness.store.documents.list().length).toBe(4);
   });
 
-  it('S6 REP-02 查询/导出口径与 render 文本不回退（导出字节流逐字保留）', async () => {
+  it('S6 REP-02 查询/导出口径与 render 文本不回退（导出字节转普通数组后逐字一致）', async () => {
     const fixture = await seedFixture();
     const queryTool = toolOf(fixture, 'kb_document_query');
     const executedQuery = (await queryTool.execute({})) as DocQueryView;
@@ -286,10 +295,18 @@ describe('kb_* 工具输出 lossless-JSON 契约（D2-OUT-01 / E2E V12）', () =
     expect(executedQuery.groups).toEqual(rawQuery.groups);
 
     for (const format of ['CSV', 'XLSX'] as const) {
-      const executed = (await queryTool.execute({ format })) as DocExportView;
+      const executed = (await queryTool.execute({ format })) as {
+        content: number[];
+        fileName: string;
+        rowCount: number;
+        mimeType: string;
+      };
       const raw = queryTool.handler({ format }) as DocExportView;
-      expect(executed.content).toBeInstanceOf(Uint8Array);
-      expect([...executed.content]).toEqual([...raw.content]);
+      // 宿主拒绝非普通原型，故工具出口给普通数字数组；进程内 handler 仍是字节流，签名未变
+      expect(raw.content).toBeInstanceOf(Uint8Array);
+      expect(Array.isArray(executed.content)).toBe(true);
+      expect(executed.content).toEqual([...raw.content]);
+      expect(isLosslessJsonValue(executed)).toBe(true);
       expect(executed.fileName).toBe(raw.fileName);
       expect(executed.rowCount).toBe(raw.rowCount);
       expect(executed.mimeType).toBe(raw.mimeType);

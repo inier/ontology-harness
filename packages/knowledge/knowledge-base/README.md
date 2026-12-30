@@ -145,15 +145,17 @@ const gateway = createKnowledgeClientGateway(api, { actorId: 'admin', roles: ['R
 
 ## 工具输出契约（宿主 lossless-JSON）
 
-宿主 `dsh-util-values.walkJsonValue` 对 `undefined` 返回 `void 0`，`dsh-tools.snapshotToolValue`
+宿主 `dsh-util-values.walkJsonValue` 对 `undefined` 返回 `void 0`，且要求对象/数组是普通原型、
+数字有限且非 `-0`；`dsh-tools.snapshotToolValue`
 据此抛 `INVALID_TOOL_OUTPUT`（`value is not lossless JSON`），整棵返回值被拒、模型拿不到 `kbCode`。
 视图映射恒列出可选键（`kbDescription`/`ontologyModelCode`/`enabledAt`/`parseTaskId`/`degradeReason` 等），
 未设置时值为 `undefined`，因此 `adaptKnowledgeTool` 在 **`execute` 出口**统一递归规范化：
 值为 `undefined` 的对象键省略，数组逐元素递归，`null`/`false`/`0`/`''` 等已定义值逐字保留，
 不修改入参；契约中这些字段均为 `?:` 可选，省略键与类型语义一致，业务口径不变。
 `render` 走 `JSON.stringify` 会天然丢弃这些键，**渲染正常不代表 execute 合规**，不能替代本规范化。
-REP-02 导出的 `content` 是 `Uint8Array`，按非普通对象原样保留，不展开成下标对象。
-同进程 `client-gateway` 不经宿主校验，故契约用例一律经 `execute` 断言（`tests/tool-output-contract.test.ts`）。
+REP-02 导出的 `content` 是 `Uint8Array`，非普通原型同样被宿主拒绝，故出口转成普通数字数组
+（字节值与顺序逐字不变，不引入编码约定或新字段）；同进程 `handler` 与 `client-gateway` 仍返回
+`Uint8Array`，公共签名未变。契约用例一律经 `execute` 断言（`tests/tool-output-contract.test.ts`）。
 
 ## 非目标（Slice 4）
 

@@ -15,15 +15,15 @@ export function renderKnowledgeToolValue(_args: unknown, value: unknown): ToolTe
 }
 
 /**
- * 宿主 dsh-util-values.walkJsonValue 对 undefined 返回 void 0，dsh-tools.snapshotToolValue
- * 据此抛 INVALID_TOOL_OUTPUT。视图映射恒列出可选键，故必须在 execute 出口剔除；
- * render 走 JSON.stringify 会天然丢弃这些键，不能替代本规范化。
+ * 宿主 dsh-util-values.walkJsonValue 对 undefined 返回 void 0，且对象/数组必须是普通原型，
+ * dsh-tools.snapshotToolValue 据此抛 INVALID_TOOL_OUTPUT。视图映射恒列出可选键，故必须在
+ * execute 出口剔除；render 走 JSON.stringify 会天然丢弃这些键，不能替代本规范化。
  */
 function toLosslessJsonValue(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(toLosslessJsonValue);
   if (value === null || typeof value !== 'object') return value;
-  // REP-02 导出的 content 是 Uint8Array，逐字保留，不能展开成下标对象
-  if (Object.getPrototypeOf(value) !== Object.prototype) return value;
+  // REP-02 导出 content 是 Uint8Array，宿主拒绝非普通原型；转普通数字数组，字节与顺序逐字不变
+  if (value instanceof Uint8Array) return Array.from(value);
   const result: Record<string, unknown> = {};
   for (const [key, item] of Object.entries(value)) {
     if (item === undefined) continue;
