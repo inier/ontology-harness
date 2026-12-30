@@ -1,0 +1,343 @@
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it, vi } from 'vitest';
+import { isDirectInvocation } from '../lib/cli.mjs';
+import { main as installMain } from '../install.mjs';
+import { main as startMain, waitForReady } from '../start.mjs';
+import { main as stopMain } from '../stop.mjs';
+import { main as smokeMain } from '../smoke.mjs';
+import { RUNTIME_VERSION } from '../lib/env.mjs';
+
+const READY_LINE = 'dsh web: http://127.0.0.1:3080/?token=super-secret';
+
+function collector() {
+  const lines: string[] = [];
+  return { lines, log: (line: string) => lines.push(String(line)) };
+}
+
+describe('CLI 直接执行判定', () => {
+  it('只有 argv[1] 指向本模块时才算直接执行', () => {
+    expect(isDirectInvocation(import.meta.url, ['node', fileURLToPath(import.meta.url)])).toBe(true);
+    expect(isDirectInvocation(import.meta.url, ['node', '/other/script.mjs'])).toBe(false);
+    expect(isDirectInvocation(import.meta.url, ['node'])).toBe(false);
+  });
+});
+
+describe('platform:install', () => {
+  function harness({ mode = 'npm', fail = '' } = {}) {
+    const { lines, log } = collector();
+    const written: Record<string, string> = {};
+    const calls: string[][] = [];
+    const env: Record<string, string> =
+      mode === 'source' ? { DSH_SOURCE_DIR: '/src/dsh' } : mode === 'bin' ? { DSH_BIN: '/opt/dsh' } : {};
+    const run = vi.fn(async (spec: { args: string[] }) => {
+      calls.push(spec.args);
+      const isInstall = spec.args.includes('--save-exact');
+      const isProfile = spec.args.includes('--from-default-profile');
+      const isLink = spec.args.includes('add');
+      const isDump = spec.args.includes('--dump-config') && !isProfile;
+      if (fail === 'install' && isInstall) return { code: 1, stdout: '', stderr: 'network down' };
+      if (fail === 'profile' && isProfile) return { code: 1, stdout: '', stderr: 'no template' };
+      if (fail === 'link' && isLink && calls.length === 3) return { code: 1, stdout: '', stderr: 'bad spec' };
+      if (fail === 'dump' && isDump) return { code: 1, stdout: '', stderr: 'dump failed' };
+      return { code: 0, stdout: 'composed: tree', stderr: '' };
+    });
+    return {
+      lines,
+      written,
+      calls,
+      run,
+      options: {
+        env,
+        log,
+        run,
+        exists: (p: string) => p.endsWith('bin.js') || p.endsWith('bin.ts'),
+        mkdir: vi.fn(),
+        write: (file: string, data: string) => {
+          written[file] = data;
+        },
+        npmCli: '/npm/bin/npm-cli.js',
+      },
+    };
+  }
+
+  it('npm 模式：隔离 manifest + 安装 + 建 profile + 4 个 link + 落盘组合树', async () => {
+    const h = harness();
+    await expect(installMain(h.options)).resolves.toBe(0);
+    expect(Object.keys(h.written).some((file) => file.endsWith('package.json'))).toBe(true);
+    expect(Object.keys(h.written).some((file) => file.endsWith('dump-config.yml'))).toBe(true);
+    expect(h.run).toHaveBeenCalledTimes(1 + 1 + RUNTIME_VERSION.linkedPackages.length + 1);
+    expect(h.calls.some((args) => args.includes('--save-exact'))).toBe(true);
+    expect(h.calls.filter((args) => args.includes('add'))).toHaveLength(4);
+    expect(h.lines.join('\n')).toContain('平台安装完成');
+  });
+
+  it('源码模式跳过 npm 安装', async () => {
+    const h = harness({ mode: 'source' });
+    await expect(installMain(h.options)).resolves.toBe(0);
+    expect(h.calls.some((args) => args.includes('--save-exact'))).toBe(false);
+    expect(h.lines.join('\n')).toContain('模式=source');
+  });
+
+  it('bin 模式同样跳过 npm 安装', async () => {
+    const h = harness({ mode: 'bin' });
+    await expect(installMain(h.options)).resolves.toBe(0);
+    expect(h.calls.some((args) => args.includes('--save-exact'))).toBe(false);
+  });
+
+  it('安装 / profile / link / dump 任一失败都非零退出', async () => {
+    for (const fail of ['install', 'profile', 'link', 'dump']) {
+      const h = harness({ fail });
+      await expect(installMain(h.options)).resolves.toBe(1);
+    }
+  });
+
+  it('profile 已存在时保留现有插件', async () => {
+    const h = harness();
+    const options = { ...h.options, exists: (p: string) => !p.endsWith('package.json') };
+    await expect(installMain(options)).resolves.toBe(0);
+    expect(h.calls.some((args) => args.includes('--from-default-profile'))).toBe(false);
+    expect(h.lines.join('\n')).toContain('profile 已存在');
+  });
+});
+
+describe('就绪等待', () => {
+  it('轮询到就绪行即返回', async () => {
+    let reads = 0;
+    const outcome = await waitForReady({
+      file: '/log',
+      read: () => {
+        reads += 1;
+        return reads < 2 ? 'noise\n' : `${READY_LINE}\n`;
+      },
+      sleep: async () => {},
+      now: () => 0,
+      timeoutMs: 1000,
+    });
+    expect(outcome.status).toBe('ready');
+    expect(outcome.ready).toMatchObject({ token: 'super-secret' });
+  });
+
+  it('进程先退出返回 exited', async () => {
+    const outcome = await waitForReady({
+      file: '/log',
+      read: () => '',
+      sleep: async () => {},
+      now: () => 0,
+      isAlive: () => false,
+    });
+    expect(outcome.status).toBe('exited');
+  });
+
+  it('超时返回 timeout', async () => {
+    let clock = 0;
+    const outcome = await waitForReady({
+      file: '/log',
+      read: () => '',
+      sleep: async () => {
+        clock += 600;
+      },
+      now: () => clock,
+      timeoutMs: 1000,
+    });
+    expect(outcome.status).toBe('timeout');
+  });
+});
+
+describe('platform:start', () => {
+  function harness(overrides: Record<string, unknown> = {}) {
+    const { lines, log } = collector();
+    const states: Record<string, unknown>[] = [];
+    const kill = vi.fn();
+    const options = {
+      env: {},
+      log,
+      spawn: () => ({ pid: 555 }),
+      read: (file: string) => (file.endsWith('web-stdout.log') ? `${READY_LINE}\n` : ''),
+      exists: () => true,
+      mkdir: vi.fn(),
+      write: vi.fn(),
+      open: () => 3,
+      close: vi.fn(),
+      sleep: async () => {},
+      now: () => 0,
+      kill,
+      portInUse: async () => false,
+      writeState: (_file: string, state: Record<string, unknown>) => {
+        states.push(state);
+        return state;
+      },
+      readState: () => undefined,
+      readyTimeoutMs: 1000,
+      ...overrides,
+    };
+    return { lines, states, kill, options };
+  }
+
+  it('就绪后写状态并打印含 token 的访问地址', async () => {
+    const h = harness();
+    await expect(startMain(h.options)).resolves.toBe(0);
+    expect(h.states[0]).toMatchObject({ pid: 555, port: 3080 });
+    expect(String(h.states[0]?.['url'])).not.toContain('super-secret');
+    expect(h.lines.join('\n')).toContain('super-secret');
+  });
+
+  it('已在运行时提示先停止，不重复启动', async () => {
+    const spawn = vi.fn();
+    const h = harness({ readState: () => ({ pid: 1, url: 'http://h/' }), spawn });
+    await expect(startMain(h.options)).resolves.toBe(0);
+    expect(spawn).not.toHaveBeenCalled();
+    expect(h.lines.join('\n')).toContain('platform:stop');
+  });
+
+  it('端口被占用时非零退出且不换端口', async () => {
+    const spawn = vi.fn();
+    const h = harness({ portInUse: async () => true, spawn });
+    await expect(startMain(h.options)).resolves.toBe(1);
+    expect(spawn).not.toHaveBeenCalled();
+    expect(h.lines.join('\n')).toContain('不静默换端口');
+  });
+
+  it('子进程无 pid 时失败', async () => {
+    const h = harness({ spawn: () => ({}) });
+    await expect(startMain(h.options)).resolves.toBe(1);
+    expect(h.lines.join('\n')).toContain('未能启动');
+  });
+
+  it('就绪超时杀子进程并输出 stderr 尾部', async () => {
+    const h = harness({
+      read: (file: string) => (file.endsWith('web-stderr.log') ? 'boom' : ''),
+      sleep: async () => {},
+      now: (() => {
+        let clock = 0;
+        return () => (clock += 600);
+      })(),
+    });
+    await expect(startMain(h.options)).resolves.toBe(1);
+    expect(h.kill).toHaveBeenCalledWith(555, 'SIGTERM');
+    expect(h.lines.join('\n')).toContain('boom');
+  });
+
+  it('进程就绪前退出时失败', async () => {
+    const h = harness({
+      read: () => '',
+      kill: () => {
+        throw Object.assign(new Error('gone'), { code: 'ESRCH' });
+      },
+    });
+    await expect(startMain(h.options)).resolves.toBe(1);
+    expect(h.lines.join('\n')).toContain('就绪前退出');
+  });
+});
+
+describe('platform:stop', () => {
+  function harness(state: unknown, outcome: string, busy = false) {
+    const { lines, log } = collector();
+    const cleared: string[] = [];
+    return {
+      lines,
+      cleared,
+      options: {
+        env: {},
+        log,
+        read: () => '',
+        kill: vi.fn(),
+        rm: vi.fn(),
+        stop: async () => outcome,
+        portInUse: async () => busy,
+        readState: () => state,
+        clearState: (file: string) => cleared.push(file),
+      },
+    };
+  }
+
+  it('无状态文件时幂等成功', async () => {
+    const h = harness(undefined, 'stopped');
+    await expect(stopMain(h.options)).resolves.toBe(0);
+    expect(h.lines.join('\n')).toContain('无需停止');
+  });
+
+  it('正常停止后清理状态并校验端口释放', async () => {
+    const h = harness({ pid: 9, port: 3080 }, 'stopped');
+    await expect(stopMain(h.options)).resolves.toBe(0);
+    expect(h.cleared).toHaveLength(1);
+    expect(h.lines.join('\n')).toContain('平台已停止');
+  });
+
+  it('陈旧 pid 也清理状态', async () => {
+    const h = harness({ pid: 9, port: 3080 }, 'not-running');
+    await expect(stopMain(h.options)).resolves.toBe(0);
+    expect(h.lines.join('\n')).toContain('陈旧状态');
+  });
+
+  it('超时保留状态并非零退出', async () => {
+    const h = harness({ pid: 9, port: 3080 }, 'timeout');
+    await expect(stopMain(h.options)).resolves.toBe(1);
+    expect(h.cleared).toHaveLength(0);
+  });
+
+  it('端口仍被占用时非零退出', async () => {
+    const h = harness({ pid: 9, port: 3080 }, 'stopped', true);
+    await expect(stopMain(h.options)).resolves.toBe(1);
+    expect(h.lines.join('\n')).toContain('仍被占用');
+  });
+});
+
+describe('platform:smoke', () => {
+  function harness(report: { ok: boolean; checks: unknown[] }, state: unknown = { pid: 1, url: 'http://127.0.0.1:3080/' }) {
+    const { lines, log } = collector();
+    const written: Record<string, string> = {};
+    const smoke = vi.fn(async () => report);
+    return {
+      lines,
+      written,
+      smoke,
+      options: {
+        env: {},
+        log,
+        read: (file: string) => (file.endsWith('web-stdout.log') ? `${READY_LINE}\n` : ''),
+        mkdir: vi.fn(),
+        write: (file: string, data: string) => {
+          written[file] = data;
+        },
+        smoke,
+        readState: () => state,
+        reportFile: '/reports/smoke.json',
+      },
+    };
+  }
+
+  it('全部通过时退出 0，报告脱敏后落盘', async () => {
+    const h = harness({
+      ok: true,
+      checks: [{ name: 'http-index', ok: true, detail: `${READY_LINE.replace('dsh web: ', '')} 200` }],
+    });
+    await expect(smokeMain(h.options)).resolves.toBe(0);
+    expect(h.smoke).toHaveBeenCalledWith(expect.objectContaining({ token: 'super-secret' }));
+    const report = h.written['/reports/smoke.json'] as string;
+    expect(report).not.toContain('super-secret');
+    expect(report).toContain('***');
+    expect(h.lines.join('\n')).toContain('PASS http-index');
+  });
+
+  it('有失败项时退出 1 并打印 FAIL', async () => {
+    const h = harness({ ok: false, checks: [{ name: 'host-tools', ok: false, detail: 'missing' }] });
+    await expect(smokeMain(h.options)).resolves.toBe(1);
+    expect(h.lines.join('\n')).toContain('FAIL host-tools');
+  });
+
+  it('未启动时直接失败', async () => {
+    const h = harness({ ok: true, checks: [] }, undefined);
+    await expect(smokeMain(h.options)).resolves.toBe(1);
+    expect(h.smoke).not.toHaveBeenCalled();
+    expect(h.lines.join('\n')).toContain('platform:start');
+  });
+
+  it('日志缺失时退回状态文件里的地址', async () => {
+    const h = harness({ ok: true, checks: [] });
+    const options = { ...h.options, read: () => '' };
+    await expect(smokeMain(options)).resolves.toBe(0);
+    expect(h.smoke).toHaveBeenCalledWith(
+      expect.objectContaining({ baseUrl: 'http://127.0.0.1:3080/', token: undefined }),
+    );
+  });
+});

@@ -1,0 +1,39 @@
+{
+  "dshPackage": "@deepseek-ai/dsh",
+  "dshVersion": "0.2.1-alpha.4",
+  "dshBinRelative": "lib/bin.js",
+  "upstreamRepository": "https://github.com/deepseek-ai/deepseek-harness",
+  "upstreamCommit": "86a402200d",
+  "nodeRange": "^22.19.0 || >=24.0.0",
+  "defaultPort": 3080,
+  "profileName": "ontology-harness",
+  "baseProfile": "web",
+  "webAppBundle": "@deepseek-ai/dsh-web-app",
+  "bundlePackage": "@ontology-harness/ontology-harness-bundle",
+  "clientPackage": "@ontology-harness/ui-ontology",
+  "hostRowId": "ontology-modeling",
+  "clientRowId": "ui-ontology",
+  "linkedPackages": [
+    "packages/bundle/ontology-harness",
+    "packages/shared/contracts",
+    "packages/ontology/modeling",
+    "packages/client/ui-ontology"
+  ],
+  "expectedTools": [
+    "ontology_model_save",
+    "ontology_element_save",
+    "ontology_model_validate",
+    "ontology_model_publish",
+    "ontology_release_transition",
+    "ontology_model_archive",
+    "ontology_asset_query"
+  ],
+  "compatibility": {
+    "prereleaseRangeMatching": "上游 plugin-compatibility 用 semver.satisfies(..., { includePrerelease: true })，本项目插件包 optional peer \"*\" 与无 engines 的组合包均满足 0.2.1-alpha.4",
+    "bundleSchema": "上游 parseDshBundle 只读 patch；id/plugins 是本项目台账",
+    "clientSchema": "上游 parseDshClient 必填 platform；浏览器入口取 exports[\"./client\"].default",
+    "pluginField": "上游不存在 dsh.plugin 字段，Host 挂载靠 cordis.patch.yml 的 insert 行",
+    "verifiedAt": "dispatch 10020 需求分析步，逐条 file:line 见 artifacts/evidence/dsh-runtime-findings.md",
+    "runtimeVerification": "真实 install/start/stop/smoke 结论由自测步落证据，未通过前不宣称已验证"
+  }
+}
