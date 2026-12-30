@@ -79,11 +79,26 @@ export function verifyStartupLog(stderrText) {
   );
 }
 
-/** 关键插件错误：同一行同时出现 plugin 与 error/failed 视为装载失败线索 */
+/**
+ * 关键装载错误。上游 inactiveEntries 的 stderr 行不含 "plugin" 字样
+ * （`<id> (<name>): failed to import` / `dsh: warning: N entry did not activate`），
+ * 只按 plugin+error 匹配会把真实装载失败判成通过。
+ */
+const CRITICAL_PATTERNS = [
+  /failed to import/i,
+  /\bentr(?:y|ies) did not activate\b/i,
+  /invalid plugin/i,
+  /disabled expression failed/i,
+];
+
 export function findCriticalPluginErrors(text) {
   return String(text)
     .split(/\r?\n/)
-    .filter((line) => /plugin/i.test(line) && /\b(error|failed|failure)\b/i.test(line));
+    .filter(
+      (line) =>
+        CRITICAL_PATTERNS.some((pattern) => pattern.test(line)) ||
+        (/plugin/i.test(line) && /\b(error|failed|failure)\b/i.test(line)),
+    );
 }
 
 export function verifyPluginErrors(text) {
@@ -123,6 +138,28 @@ function readOrEmpty(file, read) {
   }
 }
 
+/** set-cookie 首个 name=value 对；上游 browser-auth 只铸一个会话 cookie */
+export function parseSessionCookie(setCookie) {
+  const pair = String(setCookie ?? '').split(',')[0].split(';')[0].trim();
+  return /^[^=\s]+=/.test(pair) ? pair : undefined;
+}
+
+/**
+ * 上游 authorizeIndex（packages/client/connection/src/browser-auth.ts）用
+ * `GET /?token=<launchToken>` → 303 + set-cookie → 带 cookie 重取 `./` 的握手。
+ * fetch 默认跟随重定向会丢掉 Set-Cookie，必须 redirect:'manual' 手动两步。
+ */
+export async function fetchAuthenticatedIndex({ baseUrl, token, fetchImpl = fetch }) {
+  const pageUrl = new URL(baseUrl);
+  if (token) pageUrl.searchParams.set('token', token);
+  const probe = await fetchImpl(pageUrl.href, { redirect: 'manual' });
+  const cookie = parseSessionCookie(probe.headers?.get?.('set-cookie'));
+  if (!cookie) return { response: probe, url: pageUrl.href, cookie: undefined };
+  const url = new URL(probe.headers?.get?.('location') || './', pageUrl).href;
+  const response = await fetchImpl(url, { redirect: 'manual', headers: { cookie } });
+  return { response, url, cookie };
+}
+
 /**
  * 真实 HTTP + 日志断言，不依赖浏览器：
  * 页面可达 → 启动图含本包 → combo 产物可加载 → 无 skippedBundles / 插件错误
@@ -137,19 +174,17 @@ export async function runSmoke({
   clientPackage = RUNTIME_VERSION.clientPackage,
 }) {
   const checks = [];
-  const pageUrl = new URL(baseUrl);
-  if (token) pageUrl.searchParams.set('token', token);
-  const page = await fetchImpl(pageUrl.href);
-  const html = await page.text();
-  checks.push(verifyIndexPage({ status: page.status, html }));
+  const index = await fetchAuthenticatedIndex({ baseUrl, token, fetchImpl });
+  const html = await index.response.text();
+  checks.push(verifyIndexPage({ status: index.response.status, html }));
 
   const boot = parseBootGraph(html);
   checks.push(verifyBootGraph(boot, clientPackage));
 
   const entry = findBootEntry(boot, clientPackage);
   if (entry?.url) {
-    const comboUrl = new URL(entry.url, pageUrl).href;
-    const combo = await fetchImpl(comboUrl);
+    const comboUrl = new URL(entry.url, index.url).href;
+    const combo = await fetchImpl(comboUrl, index.cookie ? { headers: { cookie: index.cookie } } : {});
     checks.push(verifyComboScript({ status: combo.status, body: await combo.text(), moduleId: clientPackage }));
   } else {
     checks.push(check('client-bundle', false, `启动图未给出 ${clientPackage} 的产物地址`));

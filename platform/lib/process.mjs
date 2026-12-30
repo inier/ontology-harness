@@ -22,6 +22,22 @@ export function isPortInUse(port, { host = '127.0.0.1', timeoutMs = 1000, connec
   });
 }
 
+/**
+ * 进程退出后监听套接字可能短暂仍被占用（Windows 上子进程/回收延迟），
+ * 立即探测会把正常停止误判成失败，故做有界等待。
+ */
+export async function waitForPortRelease(
+  port,
+  { portInUse = isPortInUse, sleep = defaultSleep, now = Date.now, timeoutMs = 10000, intervalMs = 250 } = {},
+) {
+  const deadline = now() + timeoutMs;
+  for (;;) {
+    if (!(await portInUse(port))) return true;
+    if (now() >= deadline) return false;
+    await sleep(intervalMs);
+  }
+}
+
 export function readState(stateFile, { read = readFileSync } = {}) {
   try {
     const parsed = JSON.parse(read(stateFile, 'utf8'));

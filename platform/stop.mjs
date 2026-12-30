@@ -1,7 +1,7 @@
 import { readFileSync, rmSync } from 'node:fs';
 import { runCli } from './lib/cli.mjs';
 import { resolvePlatformEnv } from './lib/env.mjs';
-import { clearState, isPortInUse, readState, stopProcess } from './lib/process.mjs';
+import { clearState, isPortInUse, readState, stopProcess, waitForPortRelease } from './lib/process.mjs';
 
 export async function main({
   env = process.env,
@@ -11,6 +11,8 @@ export async function main({
   rm = rmSync,
   stop = stopProcess,
   portInUse = isPortInUse,
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  portWaitMs = 10000,
   readState: readStateImpl = readState,
   clearState: clearStateImpl = clearState,
 } = {}) {
@@ -33,8 +35,9 @@ export async function main({
     log(`平台已停止（pid=${state.pid}）`);
   }
 
-  if (await portInUse(state.port ?? platformEnv.port)) {
-    log(`端口 ${state.port ?? platformEnv.port} 仍被占用，可能有其他进程持有`);
+  const port = state.port ?? platformEnv.port;
+  if (!(await waitForPortRelease(port, { portInUse, sleep, timeoutMs: portWaitMs }))) {
+    log(`端口 ${port} 仍被占用，可能有其他进程持有`);
     return 1;
   }
   return 0;

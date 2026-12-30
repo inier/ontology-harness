@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   bootEntries,
+  fetchAuthenticatedIndex,
+  parseSessionCookie,
   findBootEntry,
   findCriticalPluginErrors,
   findSkippedBundles,
@@ -131,6 +133,21 @@ describe('单项断言', () => {
     expect(verifyPluginErrors('all good').ok).toBe(true);
   });
 
+  it('上游 inactiveEntries 的真实 stderr 不含 plugin 字样，也必须判失败', () => {
+    const real = [
+      'dsh: warning: 1 entry did not activate',
+      'ui-ontology (@ontology-harness/ui-ontology): failed to import',
+    ].join('\n');
+    expect(findCriticalPluginErrors(real)).toHaveLength(2);
+    const verdict = verifyPluginErrors(real);
+    expect(verdict.ok).toBe(false);
+    expect(verdict.detail).toContain('failed to import');
+    expect(findCriticalPluginErrors('dsh: warning: 2 entries did not activate')).toHaveLength(1);
+    expect(findCriticalPluginErrors('invalid plugin, expect function or object with an "apply" method')).toHaveLength(1);
+    expect(findCriticalPluginErrors('disabled expression failed')).toHaveLength(1);
+    expect(verifyPluginErrors('dsh web: listening on 127.0.0.1 over plain HTTP').ok).toBe(true);
+  });
+
   it('工具清单缺项即失败', () => {
     expect(verifyToolRegistration(toolLine).ok).toBe(true);
     const partial = verifyToolRegistration('ontology_model_save');
@@ -202,5 +219,97 @@ describe('smoke 编排', () => {
     });
     expect(report.ok).toBe(false);
     expect(report.checks.find((item) => item.name === 'no-skipped-bundles')?.ok).toBe(false);
+  });
+});
+describe('Web 鉴权握手（上游 browser-auth.authorizeIndex）', () => {
+  const COOKIE = 'dsh-auth-abc=payload';
+
+  it('set-cookie 只取首个 name=value 对', () => {
+    expect(parseSessionCookie(`${COOKIE}; HttpOnly; SameSite=Strict; Path=/`)).toBe(COOKIE);
+    expect(parseSessionCookie(`${COOKIE}; Expires=Wed, 21 Oct 2026 07:28:00 GMT`)).toBe(COOKIE);
+    expect(parseSessionCookie(undefined)).toBeUndefined();
+    expect(parseSessionCookie('')).toBeUndefined();
+    expect(parseSessionCookie('novalue')).toBeUndefined();
+  });
+
+  function authFetcher({ minted }: { minted: boolean }) {
+    const calls: { url: string; init: Record<string, unknown> }[] = [];
+    const impl = vi.fn(async (url: string, init: Record<string, unknown> = {}) => {
+      calls.push({ url, init });
+      if (url.includes('/plugins/')) {
+        return { status: 200, text: async () => comboBody, headers: { get: () => null } };
+      }
+      if (new URL(url).searchParams.has('token')) {
+        return {
+          status: minted ? 303 : 401,
+          text: async () => '',
+          headers: {
+            get: (name: string) =>
+              name === 'set-cookie' && minted ? `${COOKIE}; HttpOnly; Path=/` : name === 'location' && minted ? './' : null,
+          },
+        };
+      }
+      const cookie = (init.headers as Record<string, string> | undefined)?.cookie;
+      return {
+        status: cookie === COOKIE ? 200 : 401,
+        text: async () => (cookie === COOKIE ? html : 'dsh web authentication required'),
+        headers: { get: () => null },
+      };
+    });
+    return { impl, calls };
+  }
+
+  it('token 换 cookie 后带 cookie 重取清洁地址', async () => {
+    const { impl, calls } = authFetcher({ minted: true });
+    const result = await fetchAuthenticatedIndex({
+      baseUrl: 'http://127.0.0.1:3080/',
+      token: 'launch-token',
+      fetchImpl: impl,
+    });
+    expect(result.cookie).toBe(COOKIE);
+    expect(result.url).toBe('http://127.0.0.1:3080/');
+    expect(result.response.status).toBe(200);
+    expect(calls[0].url).toContain('token=launch-token');
+    expect(calls[0].init.redirect).toBe('manual');
+    expect(calls[1].init).toMatchObject({ redirect: 'manual', headers: { cookie: COOKIE } });
+  });
+
+  it('未铸出 cookie 时原样返回 401，不伪造通过', async () => {
+    const { impl, calls } = authFetcher({ minted: false });
+    const result = await fetchAuthenticatedIndex({
+      baseUrl: 'http://127.0.0.1:3080/',
+      token: 'wrong',
+      fetchImpl: impl,
+    });
+    expect(result.cookie).toBeUndefined();
+    expect(result.response.status).toBe(401);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('runSmoke 用握手后的 cookie 取 combo 产物', async () => {
+    const { impl, calls } = authFetcher({ minted: true });
+    const report = await runSmoke({
+      baseUrl: 'http://127.0.0.1:3080/',
+      token: 'launch-token',
+      platformEnv,
+      fetchImpl: impl,
+      read: reader(okFiles),
+    });
+    expect(report.ok).toBe(true);
+    const combo = calls.find((call) => call.url.includes('/plugins/'));
+    expect(combo?.init).toMatchObject({ headers: { cookie: COOKIE } });
+  });
+
+  it('token 无效时 smoke 的首页与产物断言都失败', async () => {
+    const { impl } = authFetcher({ minted: false });
+    const report = await runSmoke({
+      baseUrl: 'http://127.0.0.1:3080/',
+      token: 'wrong',
+      platformEnv,
+      fetchImpl: impl,
+      read: reader(okFiles),
+    });
+    expect(report.ok).toBe(false);
+    expect(report.checks.find((item) => item.name === 'http-index')?.detail).toContain('401');
   });
 });

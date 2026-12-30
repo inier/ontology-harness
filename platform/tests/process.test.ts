@@ -9,6 +9,7 @@ import {
   runCommand,
   spawnDetached,
   stopProcess,
+  waitForPortRelease,
   writeState,
 } from '../lib/process.mjs';
 
@@ -205,5 +206,45 @@ describe('停止流程', () => {
       timeoutMs: 1000,
     });
     expect(outcome).toBe('timeout');
+  });
+});
+describe('停止后端口释放等待', () => {
+  it('立即释放时只探测一次', async () => {
+    const portInUse = vi.fn(async () => false);
+    const sleep = vi.fn(async () => {});
+    await expect(waitForPortRelease(3080, { portInUse, sleep, now: () => 0 })).resolves.toBe(true);
+    expect(portInUse).toHaveBeenCalledTimes(1);
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it('延迟释放时轮询到空闲为止', async () => {
+    let probes = 0;
+    const slept: number[] = [];
+    const released = await waitForPortRelease(3080, {
+      portInUse: async () => (probes += 1) < 3,
+      sleep: async (ms: number) => {
+        slept.push(ms);
+      },
+      now: () => probes * 100,
+      timeoutMs: 1000,
+      intervalMs: 250,
+    });
+    expect(released).toBe(true);
+    expect(slept).toEqual([250, 250]);
+  });
+
+  it('超时仍被占用则返回 false，不无限等待', async () => {
+    let clock = 0;
+    const released = await waitForPortRelease(3080, {
+      portInUse: async () => true,
+      sleep: async () => {
+        clock += 400;
+      },
+      now: () => clock,
+      timeoutMs: 1000,
+      intervalMs: 250,
+    });
+    expect(released).toBe(false);
+    expect(clock).toBe(1200);
   });
 });

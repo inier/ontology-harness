@@ -60,15 +60,25 @@ describe('platform:install', () => {
     };
   }
 
-  it('npm 模式：隔离 manifest + 安装 + 建 profile + 4 个 link + 落盘组合树', async () => {
+  it('npm 模式：隔离 manifest + 安装 + 建 profile + 4 个 link + exporter + 落盘组合树', async () => {
     const h = harness();
     await expect(installMain(h.options)).resolves.toBe(0);
     expect(Object.keys(h.written).some((file) => file.endsWith('package.json'))).toBe(true);
     expect(Object.keys(h.written).some((file) => file.endsWith('dump-config.yml'))).toBe(true);
-    expect(h.run).toHaveBeenCalledTimes(1 + 1 + RUNTIME_VERSION.linkedPackages.length + 1);
+    const adds = RUNTIME_VERSION.linkedPackages.length + RUNTIME_VERSION.observabilityPackages.length;
+    expect(h.run).toHaveBeenCalledTimes(1 + 1 + adds + 1);
     expect(h.calls.some((args) => args.includes('--save-exact'))).toBe(true);
-    expect(h.calls.filter((args) => args.includes('add'))).toHaveLength(4);
+    expect(h.calls.filter((args) => args.includes('add'))).toHaveLength(adds);
+    expect(h.calls.some((args) => args.includes(RUNTIME_VERSION.observabilityPackages[0]))).toBe(true);
     expect(h.lines.join('\n')).toContain('平台安装完成');
+  });
+
+  it('组合树导出叠加可观测性覆盖层，否则 exporter 行不在树里', async () => {
+    const h = harness();
+    await expect(installMain(h.options)).resolves.toBe(0);
+    const dump = h.calls.find((args) => args.includes('--dump-config') && !args.includes('--from-default-profile'));
+    expect(dump).toContain('--patch');
+    expect(dump?.[dump.indexOf('--patch') + 1]).toContain('cordis.observability.yml');
   });
 
   it('源码模式跳过 npm 安装', async () => {
@@ -181,6 +191,16 @@ describe('platform:start', () => {
     expect(h.lines.join('\n')).toContain('super-secret');
   });
 
+  it('启动参数把 --patch 排在 app 参数之前（launcher 旗标止于首个未知 token）', async () => {
+    const specs: { args: string[] }[] = [];
+    const h = harness({ spawn: (spec: { args: string[] }) => (specs.push(spec), { pid: 555 }) });
+    await expect(startMain(h.options)).resolves.toBe(0);
+    const args = specs[0].args;
+    expect(args.indexOf('--patch')).toBeGreaterThan(-1);
+    expect(args.indexOf('--patch')).toBeLessThan(args.indexOf('--no-open'));
+    expect(args[args.indexOf('--patch') + 1]).toContain('cordis.observability.yml');
+  });
+
   it('已在运行时提示先停止，不重复启动', async () => {
     const spawn = vi.fn();
     const h = harness({ readState: () => ({ pid: 1, url: 'http://h/' }), spawn });
@@ -244,6 +264,8 @@ describe('platform:stop', () => {
         rm: vi.fn(),
         stop: async () => outcome,
         portInUse: async () => busy,
+        sleep: async () => {},
+        portWaitMs: 0,
         readState: () => state,
         clearState: (file: string) => cleared.push(file),
       },
@@ -279,6 +301,18 @@ describe('platform:stop', () => {
     const h = harness({ pid: 9, port: 3080 }, 'stopped', true);
     await expect(stopMain(h.options)).resolves.toBe(1);
     expect(h.lines.join('\n')).toContain('仍被占用');
+  });
+
+  it('套接字延迟释放时等待后仍算停止成功', async () => {
+    const h = harness({ pid: 9, port: 3080 }, 'stopped');
+    let probes = 0;
+    const options = {
+      ...h.options,
+      portWaitMs: 1000,
+      portInUse: async () => (probes += 1) < 3,
+    };
+    await expect(stopMain(options)).resolves.toBe(0);
+    expect(probes).toBe(3);
   });
 });
 
@@ -326,7 +360,7 @@ describe('platform:smoke', () => {
   });
 
   it('未启动时直接失败', async () => {
-    const h = harness({ ok: true, checks: [] }, undefined);
+    const h = harness({ ok: true, checks: [] }, null);
     await expect(smokeMain(h.options)).resolves.toBe(1);
     expect(h.smoke).not.toHaveBeenCalled();
     expect(h.lines.join('\n')).toContain('platform:start');
