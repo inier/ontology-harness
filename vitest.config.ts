@@ -29,6 +29,9 @@ export default defineConfig({
       reporter: ['text', 'json-summary', 'lcov'],
       reportsDirectory: 'coverage',
       include: ['packages/*/*/src/**/*.ts'],
+      // 默认排除含 **/*{.,-}test.*，会把 S09 源码 search-test.ts / kb-search-test.ts 误判为测试文件；
+      // include 已限定 src，这里只排除声明文件
+      exclude: ['**/*.d.ts'],
       thresholds: {
         lines: 80,
         branches: 80,
