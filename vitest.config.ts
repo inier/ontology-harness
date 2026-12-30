@@ -22,7 +22,12 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text', 'json-summary', 'lcov'],
       reportsDirectory: 'coverage',
-      include: ['packages/*/*/src/**/*.ts', 'platform/lib/**/*.mjs', 'platform/*.mjs'],
+      include: [
+        'packages/*/*/src/**/*.ts',
+        'packages/client/ui-ontology/scripts/build-client.mjs',
+        'platform/lib/**/*.mjs',
+        'platform/*.mjs',
+      ],
       thresholds: {
         lines: 80,
         branches: 80,
