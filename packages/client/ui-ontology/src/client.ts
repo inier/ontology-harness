@@ -23,7 +23,9 @@ export const ONTOLOGY_SCREENS: readonly ClientScreenSpec[] = [
 /** Client 界面插件贡献清单：S01~S04 完整屏幕规格（元素/布局/表格/弹窗/分页/汇总）+ 21 个行动点 */
 export const ontologyClientManifest: ClientPluginManifest = {
   id: ONTOLOGY_UI_PLUGIN_ID,
+  platform: 'web',
   entry: './dist/client.js',
+  browserEntry: './lib/client.js',
   menus: [ONTOLOGY_MENU],
   screens: ONTOLOGY_SCREENS,
 };

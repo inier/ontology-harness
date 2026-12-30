@@ -7,7 +7,9 @@
 
 - `package.json` 的 `dsh.bundle`：`id=ontology-harness`，`patch="./cordis.patch.yml"`；
   `plugins` 是本仓库的挂载台账，登记 `@ontology-harness/ontology-modeling`（host）与
-  `@ontology-harness/ui-ontology`（client）。DSH 实际消费的是 `patch`。
+  `@ontology-harness/ui-ontology`（client）。**上游 `parseDshBundle` 只读 `patch`**，
+  `id` / `plugins` 被忽略，不是装载依据；真实挂载来自 `cordis.patch.yml` 的 insert 行，
+  profile 侧由 `dsh.profile.bundles` 登记组合包名。
 - `cordis.patch.yml`：语法对齐 `dsh-harness/packages/bundle/*/cordis.patch.yml` —— 顶层是操作数组，
   一次 `- insert:` 新增两行，行形如 `{id, name, config?}`，`name` 为被挂载包名；
   Host 行 `config.dataFile` 缺省 `data/ontology-harness.json`。
@@ -20,7 +22,12 @@
 两行 `id/name` 与清单一致、行内不含非 DSH 字段，并核对三处声明（代码清单 / `dsh.bundle` / 补丁）
 以及被挂载包的 `dsh.plugin`、`dsh.client` 入口逐项一致，另在本地 ctx 桩上同时装载两个插件验证服务贡献与工具注册。
 
-DSH 运行时未引入，装载验证基于本地最小契约桩，**未在真实 DSH 运行时中装载验证**。
+装载路径见根 `platform/README.md`：`pnpm platform:install` 把本组合包与三个依赖包以
+`link:<绝对路径>` 装进项目自包含 profile `ontology-harness`，`pnpm platform:start` 启动 DSH Web，
+`pnpm platform:smoke` 核验启动图与 Client 入口。**真实启动结论以 smoke 证据为准，未通过前不宣称已验证。**
+
+组合包名保持 `@ontology-harness/ontology-harness-bundle`（工单验收文字写作
+`@ontology-harness/bundle-ontology-harness`，改名会波及 Slice 1/2 已交付测试与文档，故不改名并在此登记）。
 
 ## Host↔Client 真实链路集成
 

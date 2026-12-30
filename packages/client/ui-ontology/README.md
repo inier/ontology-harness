@@ -45,11 +45,21 @@ S04 的三个增补元素（`dtpReleasedFrom`、`dtpReleasedTo`、`cboExportForm
 
 ## DSH 声明
 
-`package.json` 的 `dsh.client`：`id=ui-ontology`、`runtime=client`、`entry=./dist/client.js`，
-并列出菜单与 4 个屏幕；`exports["./client"]` 指向同一入口。
+`package.json` 的 `dsh.client`：`id=ui-ontology`、**`platform=web`（上游必填，缺失即拒绝激活）**、
+`runtime=client`、`entry=./dist/client.js`，并列出菜单与 4 个屏幕。
+`runtime/entry/menus/screens` 是本项目自有清单字段，上游只读 `platform`。
+
+宿主真正解析的浏览器入口是 **`exports["./client"].default = ./lib/client.js`**（上游 `clientExportOf`
+要求字符串 `default`）；`import` 仍指向 `./dist/client.js` 供 Node 侧测试使用。
+`lib/client.js` 由 `scripts/build-client.mjs` 用 esbuild 打成 browser CJS 后包 closure-factory 外壳，
+按 `window.__ModuleLoader__.load({id, factory})` 注册，`id` 等于包名；
+依赖全部内联（只依赖自有 `contracts`，纯 TS、无 node 内置依赖），零 external。
+**不复制 DSH 的客户端打包预设**（C-01），只对齐其输出契约。
+
 `apply(ctx)` 通过 `ctx.provide('ontology-ui', ontologyClientManifest)` 贡献清单。
 
-DSH 运行时未引入（仅 optional peerDependency 声明），**未在真实 DSH 运行时中装载验证**。
+真实装载由根 `platform/` 基座核验（`pnpm platform:smoke` 断言页面启动图含本包、combo 脚本可加载）；
+**真实启动结论以 smoke 证据为准，未通过前不宣称已验证。**
 渲染器输出离线 HTML（含 `data-screen-id` / `data-element-id` / `data-action-id` 等溯源属性），
 不含浏览器事件绑定与真实前端框架；真实 DSH 前端渲染验收属 Slice 8。
 
