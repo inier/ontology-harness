@@ -170,7 +170,11 @@ FUNC-10 / FUNC-29 作废、B-09~B-12 本体抽取 / ABox 落库 / 失效 / 清�
 **已在真实 DSH 运行时（隔离 profile，D1+D2 并存）装载验证**：10 个 `kb_*` 工具注册回执出现在启动
 stdout，启动图与 Client 产物齐备，stderr 无装载错误；装载冒烟 10/10 通过。
 
-工具输出 lossless-JSON 契约修复（E2E 必做项 V12）已提交，配套契约用例 `tests/tool-output-contract.test.ts`
-覆盖十个工具的 `execute` 返回值、嵌套与边界视图、falsy 保真、无副作用与 REP-02/导出不回退。
-**该修复的编译、测试与真实宿主 `isJsonValue` 复核在自测步统一执行，未通过前不宣称已验证**；
-真实浏览器 + agent loop 的 V12 端到端闭环由 E2E 角色验收。
+工具输出 lossless-JSON 契约修复（E2E 必做项 V12）已提交并自测通过：`pnpm -r build` / `pnpm build` /
+`pnpm typecheck` 均 exit 0，全仓 1003/1003 用例通过（本包 196/196），`pnpm test:coverage` 同一次运行
+67 文件 / 1003 用例通过，本轮增量行 12/12、增量分支 14/14 均 100%。契约用例
+`tests/tool-output-contract.test.ts` 覆盖十个工具的 `execute` 返回值、嵌套与边界视图、falsy 保真、
+无副作用与 REP-02/导出不回退；另用真实宿主 `dsh-util-values.isJsonValue` / `snapshotJsonValue`
+复核 16/16 个返回值合规（10/10 工具，修复前原始视图作对照仍被拒）。真实 DSH 隔离 profile
+（D1+D2 并存）装载冒烟 10/10、`platform:smoke` 7/7。
+真实浏览器 + agent loop 的 V12 端到端闭环仍由 E2E 角色验收。
