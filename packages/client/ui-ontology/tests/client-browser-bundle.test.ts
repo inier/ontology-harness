@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   BROWSER_ENTRY_RELATIVE,
   CLIENT_MODULE_ID,
@@ -112,6 +112,22 @@ describe('Client 浏览器 closure-factory 产物（GAP-03）', () => {
     expect(Buffer.byteLength(written, 'utf8')).toBe(result.bytes);
     evaluate(written);
     expect((captured.at(-1) as Captured).id).toBe(CLIENT_MODULE_ID);
+  }, 60000);
+
+  it('直接执行分支在进程内也成立：argv[1] 指向本脚本即落盘并打印', async () => {
+    const script = path.join(PACKAGE_DIR, 'scripts', 'build-client.mjs');
+    const argv = process.argv;
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    process.argv = [argv[0] as string, script];
+    try {
+      // 查询串只用于绕开 ESM 模块缓存，fileURLToPath 会忽略它，故直接执行判定仍成立
+      await import('../scripts/build-client.mjs?direct-invocation');
+      await vi.waitFor(() => expect(log).toHaveBeenCalled());
+      expect(String(log.mock.calls[0]?.[0])).toContain('client bundle:');
+    } finally {
+      process.argv = argv;
+      log.mockRestore();
+    }
   }, 60000);
 
   it('作为 CLI 直接执行时产出产物并打印落盘信息（pnpm build 走的就是这条路径）', async () => {
