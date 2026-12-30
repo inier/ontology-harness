@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ERROR_CODES } from '@ontology-harness/contracts';
+import { DomainError, ERROR_CODES } from '@ontology-harness/contracts';
 import {
   ACTOR,
   codeOf,
@@ -178,6 +178,46 @@ describe('API 推送接入（ingest key 校验）', () => {
     harness.api.toggleDataSource(ACTOR, { dataSourceCode: ds.dataSourceCode, action: '启用' });
     patchKb(harness, kb.kbCode, { kbStatus: '已作废' });
     expect(messageOf(() => harness.api.pushDocument(ACTOR, base))).toBe('所属知识库已作废，不能推送文档');
+  });
+
+  it('非 JSON 接入配置推送时抛 DomainError，异常不回显凭据明文', () => {
+    const cases = [
+      { name: 'k=v 通道', accessConfig: 'ingestKey=abc123', secret: 'abc123' },
+      { name: '不可识别通道', accessConfig: 'some-opaque-config', secret: 'some-opaque-config' },
+    ];
+    for (const item of cases) {
+      const harness = createHarness();
+      const kb = createEnabledKb(harness);
+      const ds = harness.api.saveDataSource(ACTOR, {
+        kbCode: kb.kbCode,
+        dataSourceName: item.name,
+        accessType: 'API 推送',
+        accessConfig: item.accessConfig,
+      });
+      let thrown: unknown;
+      try {
+        harness.api.pushDocument(ACTOR, {
+          dataSourceCode: ds.dataSourceCode,
+          ingestKey: 'abc123',
+          docName: '推送文档.txt',
+          docType: 'TXT',
+          fileSource: 'push://1',
+          fileSizeKb: 3,
+          content: '推送正文',
+        });
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toBeInstanceOf(DomainError);
+      const failure = thrown as DomainError;
+      expect(failure.code).toBe(ERROR_CODES.CREDENTIAL_INVALID);
+      expect(failure.message).toBe('数据源接入配置不是合法 JSON，无法推送文档');
+      expect(failure.message).not.toContain(item.secret);
+      expect(JSON.stringify(failure.details)).not.toContain(item.secret);
+      expect(failure.details).toEqual({ dataSourceCode: ds.dataSourceCode });
+      expect(harness.store.documents.list()).toHaveLength(0);
+      expect(harness.api.getKnowledgeBase(ACTOR, { kbCode: kb.kbCode }).documentCount).toBe(0);
+    }
   });
 });
 

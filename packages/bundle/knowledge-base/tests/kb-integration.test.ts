@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
+  DomainError,
   ERROR_CODES,
   KNOWLEDGE_BASE_DISABLED,
   REP02_COLUMN_LABELS,
@@ -12,6 +13,7 @@ import {
   type CordisContextLike,
   type DocExportView,
   type KnowledgeBaseDisabledEvent,
+  type KnowledgeClientGateway,
   type KnowledgeDataSourceView,
   type ParseDocumentView,
   type ToolDefinitionLike,
@@ -30,6 +32,7 @@ import {
 import {
   KNOWLEDGE_SCREENS,
   createKnowledgeUiController,
+  failureOf,
   renderWorkspaceHtml,
   type KnowledgeUiController,
   type ScreenRenderState,
@@ -67,6 +70,7 @@ function tempDir(prefix: string): string {
 interface Harness {
   store: KnowledgeStore;
   api: KnowledgeApi;
+  gateway: KnowledgeClientGateway;
   ui: KnowledgeUiController;
   tools: ToolDefinitionLike[];
   permissions: readonly string[];
@@ -99,6 +103,7 @@ function load(config: KnowledgePluginConfig = {}): Harness {
   return {
     store,
     api,
+    gateway,
     ui: createKnowledgeUiController(gateway),
     tools,
     permissions: gateway.actor.permissions,
@@ -294,6 +299,57 @@ describe('Host DomainError 中文原文透传到界面（yaml violationMessage�
       code: ERROR_CODES.PRECONDITION_FAILED,
       message: '仅已启用的知识库可执行检索测试',
     });
+  });
+
+  it('界面登记的非 JSON 接入配置在推送时归一化为中文错误，界面文案不含凭据明文', () => {
+    const harness = load();
+    const { ui, gateway } = harness;
+    ui.invoke('frmKbList', 'actKbAdd');
+    ui.kbList.setDialogValue('kbName', '推送观察库');
+    const kbCode = (ui.invoke('frmKbList', 'actKbSave').data as { kbCode: string }).kbCode;
+    ui.kbList.select(kbCode);
+    ui.invoke('frmKbList', 'actKbToggle');
+
+    const cases = [
+      { name: 'k=v 推送通道', accessConfig: 'ingestKey=abc123', secret: 'abc123' },
+      { name: '不可识别推送通道', accessConfig: 'some-opaque-config', secret: 'some-opaque-config' },
+    ];
+    for (const item of cases) {
+      ui.invoke('frmKbDataSourceList', 'actDsAdd');
+      ui.dataSourceList.setDialogValue('kbCode', kbCode);
+      ui.dataSourceList.setDialogValue('dataSourceName', item.name);
+      ui.dataSourceList.setDialogValue('accessType', 'API 推送');
+      ui.dataSourceList.setDialogValue('accessConfig', item.accessConfig);
+      // 非 JSON 配置在登记侧是被接受的正常输入，缺陷只在推送时暴露
+      const saved = ui.invoke('frmKbDataSourceList', 'actDsSave');
+      expect(saved.ok).toBe(true);
+      const dataSourceCode = (saved.data as KnowledgeDataSourceView).dataSourceCode;
+      let thrown: unknown;
+      try {
+        gateway.pushDocument({
+          dataSourceCode,
+          ingestKey: 'abc123',
+          docName: '推送文档.txt',
+          docType: 'TXT',
+          fileSource: 'push://1',
+          fileSizeKb: 3,
+          content: SUPPLIER_TEXT,
+        });
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toBeInstanceOf(DomainError);
+      const result = failureOf('actDocPush', thrown);
+      expect(result).toMatchObject({
+        ok: false,
+        code: ERROR_CODES.CREDENTIAL_INVALID,
+        message: '数据源接入配置不是合法 JSON，无法推送文档',
+      });
+      expect(result.message).not.toContain(item.secret);
+    }
+    expect(harness.store.documents.list()).toHaveLength(0);
+    ui.kbList.refresh();
+    expect(ui.kbList.state().rows[0]?.documentCount).toBe(0);
   });
 });
 

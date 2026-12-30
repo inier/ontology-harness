@@ -192,9 +192,17 @@ export class DocumentService {
         dataSourceCode: dataSource.dataSourceCode,
       });
     }
-    const config = JSON.parse(this.cipher.decrypt(dataSource.accessConfigCipher)) as {
-      ingestKey?: string;
-    };
+    let config: { ingestKey?: string };
+    try {
+      config = JSON.parse(this.cipher.decrypt(dataSource.accessConfigCipher)) as {
+        ingestKey?: string;
+      };
+    } catch {
+      // 原生 SyntaxError 的 message 会回显被解析原文，直接冒泡等于披露凭据
+      throw new DomainError(ERROR_CODES.CREDENTIAL_INVALID, '数据源接入配置不是合法 JSON，无法推送文档', {
+        dataSourceCode: dataSource.dataSourceCode,
+      });
+    }
     const configuredKey = config.ingestKey ?? '';
     if (configuredKey.trim().length === 0 || input.ingestKey !== configuredKey) {
       throw new DomainError(ERROR_CODES.INGEST_KEY_INVALID, '推送 ingest key 校验失败', {
