@@ -29,7 +29,7 @@ describe('就绪行解析', () => {
   });
 
   it('非法 URL 与空输入不视为就绪', () => {
-    expect(parseReadyLine('dsh web: http://')).toBeUndefined();
+    expect(parseReadyLine('dsh web: http://[invalid')).toBeUndefined();
     expect(parseReadyLine('')).toBeUndefined();
     expect(parseReadyLine('dsh web: ftp://127.0.0.1:3080/')).toBeUndefined();
   });
@@ -59,7 +59,7 @@ describe('流式就绪监视', () => {
 });
 describe('就绪行 URL 解析边界', () => {
   it('形式匹配但 URL 非法时跳过该行，继续找下一行', () => {
-    const text = ['dsh web: http://', 'dsh web: http://127.0.0.1:3080/?token=super-secret'].join('\n');
+    const text = ['dsh web: http://[invalid', 'dsh web: http://127.0.0.1:3080/?token=super-secret'].join('\n');
     expect(parseReadyLine(text)).toMatchObject({ port: 3080, token: 'super-secret' });
   });
 
