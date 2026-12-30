@@ -13,6 +13,12 @@ export default defineConfig({
       '@ontology-harness/ui-ontology': fileURLToPath(
         new URL('./packages/client/ui-ontology/src/index.ts', import.meta.url),
       ),
+      '@ontology-harness/knowledge-base': fileURLToPath(
+        new URL('./packages/knowledge/knowledge-base/src/index.ts', import.meta.url),
+      ),
+      '@ontology-harness/ui-knowledge': fileURLToPath(
+        new URL('./packages/client/ui-knowledge/src/index.ts', import.meta.url),
+      ),
     },
   },
   test: {
