@@ -17,8 +17,13 @@ export class LocalCredentialCipher implements CredentialCipher {
 
   constructor(secret?: string) {
     const provided = secret ?? process.env['ONTOLOGY_HARNESS_KB_SECRET'];
-    this.ephemeral = provided === undefined || provided.length === 0;
-    this.key = this.ephemeral ? randomBytes(32) : scryptSync(provided, SALT, 32);
+    if (provided === undefined || provided.length === 0) {
+      this.ephemeral = true;
+      this.key = randomBytes(32);
+    } else {
+      this.ephemeral = false;
+      this.key = scryptSync(provided, SALT, 32);
+    }
   }
 
   encrypt(plain: string): string {

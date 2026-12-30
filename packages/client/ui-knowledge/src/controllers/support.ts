@@ -101,7 +101,7 @@ export function requireEnum<T extends string>(
   allowed: readonly T[],
   label: string,
 ): T {
-  const parsed = enumValue(value, allowed, label);
+  const parsed = enumValue(value === '' ? undefined : value, allowed, label);
   if (parsed === undefined) {
     throw uiPrecondition(`${label}不能为空`, { value });
   }

@@ -195,7 +195,8 @@ export class DocumentService {
     const config = JSON.parse(this.cipher.decrypt(dataSource.accessConfigCipher)) as {
       ingestKey?: string;
     };
-    if (config.ingestKey === undefined || config.ingestKey !== input.ingestKey) {
+    const configuredKey = config.ingestKey ?? '';
+    if (configuredKey.trim().length === 0 || input.ingestKey !== configuredKey) {
       throw new DomainError(ERROR_CODES.INGEST_KEY_INVALID, '推送 ingest key 校验失败', {
         dataSourceCode: dataSource.dataSourceCode,
       });

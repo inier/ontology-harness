@@ -67,12 +67,21 @@ export class DataSourceService {
         value: input.accessType,
       });
     }
+    const existing =
+      input.dataSourceCode === undefined ? undefined : requireDataSource(this.store, input.dataSourceCode);
+    if (existing !== undefined && existing.kbCode !== kb.kbCode) {
+      throw new DomainError(ERROR_CODES.PRECONDITION_FAILED, '数据源不属于该知识库', {
+        behaviorRef: 'FUNC-33',
+        dataSourceCode: existing.dataSourceCode,
+        kbCode: kb.kbCode,
+      });
+    }
     throwIfViolations(
       checkInv20(dataSourcesOfKb(this.store, kb.kbCode), kb.kbCode, dataSourceName, input.dataSourceCode),
     );
     const ctx = contextOf(actor);
 
-    if (input.dataSourceCode === undefined) {
+    if (existing === undefined) {
       const accessConfig = requireNonEmpty(input.accessConfig, '接入配置不能为空', 'accessConfig');
       const record: KnowledgeDataSourceRecord = {
         ...createBaseRecord(ctx, 'ds'),
@@ -87,14 +96,6 @@ export class DataSourceService {
       return this.store.dataSources.insert(record);
     }
 
-    const existing = requireDataSource(this.store, input.dataSourceCode);
-    if (existing.kbCode !== kb.kbCode) {
-      throw new DomainError(ERROR_CODES.PRECONDITION_FAILED, '数据源不属于该知识库', {
-        behaviorRef: 'FUNC-33',
-        dataSourceCode: existing.dataSourceCode,
-        kbCode: kb.kbCode,
-      });
-    }
     // 维护不级联已入库文档（yaml FUNC-33 后置）；省略 accessConfig 表示保留原凭据
     return this.store.dataSources.update(
       touchRecord(
