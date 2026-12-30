@@ -1,7 +1,18 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ERROR_CODES, REP01_RESULT_COLUMNS, isDomainError } from '@ontology-harness/contracts';
+import {
+  DomainError,
+  ERROR_CODES,
+  InMemoryEventSink,
+  ONTOLOGY_RELEASE_INVALIDATED,
+  REP01_COLUMN_LABELS,
+  REP01_RESULT_COLUMNS,
+  isDomainError,
+  type AgentAppBindingPort,
+  type InvalidateBindingsCommand,
+  type InvalidateBindingsOutcome,
+} from '@ontology-harness/contracts';
 import type { ActorContext } from './dtos/index.js';
 import { OntologyApi } from './api/ontology-api.js';
 import { createJsonFileStore } from './repository/json-file-store.js';
@@ -141,6 +152,132 @@ export function runSmoke(): SmokeReport {
       reloaded.models.list().some((item) => item.modelCode === model.modelCode) &&
         reloaded.releases.list().length === 2,
       `models=${reloaded.models.list().length} releases=${reloaded.releases.list().length}`,
+    );
+
+    const keywordModel = api.createModel(ACTOR, { modelName: '关键词口径本体', businessDomain: '供应链' });
+    const byName = api.queryAssetList(ACTOR, { modelKeyword: '关键词口径', page: 1, pageSize: 20 });
+    const byCode = api.queryAssetList(ACTOR, { modelKeyword: keywordModel.modelCode, page: 1, pageSize: 20 });
+    const byMiss = api.queryAssetList(ACTOR, { modelKeyword: '不存在的关键词', page: 1, pageSize: 20 });
+    check(
+      'REP-01 OPEN-01 关键词同时匹配名称与编码',
+      byName.rows.some((item) => item.modelCode === keywordModel.modelCode) &&
+        byCode.rows.some((item) => item.modelCode === keywordModel.modelCode) &&
+        byMiss.total === 0,
+      `byName=${byName.total} byCode=${byCode.total} byMiss=${byMiss.total}`,
+    );
+
+    const failedValidation = api.validateModel(ACTOR, { modelCode: keywordModel.modelCode });
+    check(
+      'FUNC-02 空元素模型校验不通过',
+      failedValidation.validationConclusion === '不通过' &&
+        failedValidation.passedCheckItems < failedValidation.totalCheckItems,
+      `${failedValidation.passedCheckItems}/${failedValidation.totalCheckItems}`,
+    );
+
+    const releaseModel = api.createModel(ACTOR, {
+      modelName: '发布时间口径本体',
+      businessDomain: '供应链',
+      elementDefinitions: ELEMENTS.map((element) => ({ ...element })),
+    });
+    api.validateModel(ACTOR, { modelCode: releaseModel.modelCode });
+    const releaseV2 = api.publishModel(ACTOR, { modelCode: releaseModel.modelCode, releaseVersionNo: 'v2.0' });
+    const wideRange = api.queryAssetList(ACTOR, {
+      releasedFrom: '2000-01-01T00:00:00.000Z',
+      releasedTo: '2999-12-31T23:59:59.999Z',
+      page: 1,
+      pageSize: 20,
+    });
+    const pastRange = api.queryAssetList(ACTOR, { releasedTo: '2000-01-01T00:00:00.000Z', page: 1, pageSize: 20 });
+    check(
+      'REP-01 OPEN-02 最近发布时间范围过滤',
+      wideRange.rows.some((item) => item.modelCode === releaseModel.modelCode) &&
+        !wideRange.rows.some((item) => item.modelCode === keywordModel.modelCode) &&
+        pastRange.total === 0,
+      `wide=${wideRange.total} past=${pastRange.total}`,
+    );
+
+    const allModels = store.models.list();
+    const paged = api.queryAssetList(ACTOR, { page: 1, pageSize: 1 });
+    const expectedPublished = allModels.filter((item) => item.currentStatus === '已发布').length;
+    const expectedFailed = allModels.filter((item) => item.latestValidationResult === '不通过').length;
+    check(
+      'REP-01 OPEN-03 顶部汇总基于过滤后全量结果集',
+      paged.rows.length === 1 &&
+        paged.total === allModels.length &&
+        paged.summary.totalModels === allModels.length &&
+        paged.summary.publishedModels === expectedPublished &&
+        paged.summary.validationFailedModels === expectedFailed,
+      `totalModels=${paged.summary.totalModels} published=${paged.summary.publishedModels} failed=${paged.summary.validationFailedModels}`,
+    );
+
+    const csv = api.exportAssetList(ACTOR, { format: 'CSV', page: 1, pageSize: 1 });
+    const xlsx = api.exportAssetList(ACTOR, { format: 'XLSX', page: 1, pageSize: 1 });
+    const csvText = Buffer.from(csv.content).toString('utf8');
+    let badFormatCode = '';
+    try {
+      api.exportAssetList(ACTOR, { format: 'PDF' as never, page: 1, pageSize: 1 });
+    } catch (error) {
+      badFormatCode = isDomainError(error) ? error.code : String(error);
+    }
+    check(
+      'REP-01 OPEN-04 CSV/XLSX 导出过滤后全量结果集',
+      csv.rowCount === allModels.length &&
+        xlsx.rowCount === allModels.length &&
+        csv.content[0] === 0xef && csv.content[1] === 0xbb && csv.content[2] === 0xbf &&
+        csvText.includes(REP01_COLUMN_LABELS.modelCode) &&
+        csvText.includes('发布时间口径本体') &&
+        xlsx.content[0] === 0x50 && xlsx.content[1] === 0x4b &&
+        csv.fileName.endsWith('.csv') && xlsx.fileName.endsWith('.xlsx') &&
+        badFormatCode === ERROR_CODES.INVALID_QUERY_PARAM,
+      `csvRows=${csv.rowCount} xlsxRows=${xlsx.rowCount} badFormat=${badFormatCode}`,
+    );
+
+    const modelsPage = api.listModels(ACTOR, { page: 1, pageSize: 20 });
+    const detail = api.getModelDetail(ACTOR, { modelCode: releaseModel.modelCode });
+    const releasesPage = api.listReleases(ACTOR, { modelCode: releaseModel.modelCode, page: 1, pageSize: 20 });
+    check(
+      'UI 支撑读接口 listModels/getModelDetail/listReleases',
+      modelsPage.rows.some((item) => item.modelCode === releaseModel.modelCode) &&
+        detail.modelName === '发布时间口径本体' &&
+        detail.elementDefinitions.length === ELEMENTS.length &&
+        releasesPage.total === 1 &&
+        releasesPage.rows[0]?.releaseVersionNo === 'v2.0',
+      `models=${modelsPage.total} elements=${detail.elementDefinitions.length} releases=${releasesPage.total}`,
+    );
+
+    const sink = new InMemoryEventSink();
+    const eventApi = new OntologyApi(store, sink);
+    const offlineV2 = eventApi.transitionRelease(ACTOR, { releaseCode: releaseV2.release.releaseCode, action: '下线' });
+    const invalidatedEvents = sink.events.filter((event) => event.releaseCode === releaseV2.release.releaseCode);
+    check(
+      'B-06 默认端口发出 ONTOLOGY_RELEASE_INVALIDATED 事件',
+      offlineV2.releaseStatus === '已停用' &&
+        invalidatedEvents.length === 1 &&
+        invalidatedEvents[0]?.eventName === ONTOLOGY_RELEASE_INVALIDATED &&
+        invalidatedEvents[0]?.behaviorRef === 'B-06' &&
+        invalidatedEvents[0]?.triggeredBy === 'FUNC-27',
+      `events=${sink.events.length} status=${offlineV2.releaseStatus}`,
+    );
+
+    const failingPort: AgentAppBindingPort = {
+      invalidateBindings(command: InvalidateBindingsCommand): InvalidateBindingsOutcome {
+        throw new DomainError(ERROR_CODES.PRECONDITION_FAILED, 'Agent 应用域绑定失效失败', {
+          releaseCode: command.releaseCode,
+        });
+      },
+    };
+    const guardedApi = new OntologyApi(store, new InMemoryEventSink(), failingPort);
+    let portRejected = false;
+    try {
+      guardedApi.transitionRelease(ACTOR, { releaseCode: releaseV2.release.releaseCode, action: '归档' });
+    } catch {
+      portRejected = true;
+    }
+    const afterPortFailure = store.releases.list().find((item) => item.releaseCode === releaseV2.release.releaseCode);
+    check(
+      'B-06 端口失败整体回滚',
+      portRejected && afterPortFailure?.releaseStatus === '已停用',
+      `rejected=${portRejected} status=${afterPortFailure?.releaseStatus ?? 'null'}`,
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

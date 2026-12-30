@@ -35,7 +35,8 @@
   "scripts": {
     "build": "tsc -b",
     "typecheck": "tsc -b",
-    "test": "vitest run"
+    "test": "vitest run",
+    "demo:ui": "node scripts/ui-demo.mjs"
   },
   "dependencies": {
     "@ontology-harness/contracts": "workspace:*",

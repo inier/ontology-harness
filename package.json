@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "本体驱动 Harness：DSH 插件 monorepo（阶段三 Slice 1 本体建模域最小纵切）",
+  "description": "本体驱动 Harness：DSH 插件 monorepo（阶段三 Slice 2 本体建模域 D1 端到端收口）",
   "engines": {
     "node": ">=20"
   },
@@ -14,7 +14,8 @@
     "clean": "tsc -b --clean",
     "test": "pnpm -r test",
     "test:coverage": "vitest run --coverage",
-    "smoke": "pnpm -r build && pnpm --filter @ontology-harness/ontology-modeling smoke"
+    "smoke": "pnpm -r build && pnpm --filter @ontology-harness/ontology-modeling smoke",
+    "demo:ui": "pnpm -r build && pnpm --filter @ontology-harness/ontology-harness-bundle demo:ui"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
