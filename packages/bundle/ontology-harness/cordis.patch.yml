@@ -1,0 +1,12 @@
+# DSH 组合包挂载补丁：只新增本体建模域插件挂载项，不改动 DSH 核心配置（C-01）
+plugins:
+  - name: ontology-modeling
+    package: "@ontology-harness/ontology-modeling"
+    runtime: host
+    entry: "./dist/plugin.js"
+    config:
+      dataFile: "data/ontology-harness.json"
+  - name: ui-ontology
+    package: "@ontology-harness/ui-ontology"
+    runtime: client
+    entry: "./dist/client.js"
