@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,8 +8,10 @@ import {
   CLIENT_MODULE_ID,
   buildClientBundle,
   wrapClientFactory,
+  writeClientBundle,
 } from '../scripts/build-client.mjs';
-import { ONTOLOGY_UI_PLUGIN_ID, ontologyClientManifest } from '../src/client.js';
+import { ONTOLOGY_UI_PLUGIN_ID, ontologyClientManifest, uiOntologyPlugin } from '../src/client.js';
+import * as nodeBarrel from '../src/index.js';
 
 const PACKAGE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const packageJson = JSON.parse(readFileSync(path.join(PACKAGE_DIR, 'package.json'), 'utf8')) as {
@@ -100,4 +103,33 @@ describe('Client 浏览器 closure-factory 产物（GAP-03）', () => {
     expect(manifest.platform).toBe('web');
     expect(manifest.screens).toHaveLength(4);
   }, 60000);
+
+  it('writeClientBundle 落盘到 exports 声明的浏览器入口且内容与打包一致', async () => {
+    const result = await writeClientBundle();
+    expect(result.path).toBe(path.join(PACKAGE_DIR, BROWSER_ENTRY_RELATIVE));
+    expect(result.bytes).toBeGreaterThan(0);
+    const written = readFileSync(result.path, 'utf8');
+    expect(Buffer.byteLength(written, 'utf8')).toBe(result.bytes);
+    evaluate(written);
+    expect((captured.at(-1) as Captured).id).toBe(CLIENT_MODULE_ID);
+  }, 60000);
+
+  it('作为 CLI 直接执行时产出产物并打印落盘信息（pnpm build 走的就是这条路径）', async () => {
+    const child = spawnSync(
+      process.execPath,
+      [path.join(PACKAGE_DIR, 'scripts', 'build-client.mjs')],
+      { cwd: PACKAGE_DIR, encoding: 'utf8', shell: false },
+    );
+    expect(child.status).toBe(0);
+    expect(child.stdout).toContain('client bundle:');
+    expect(child.stdout).toContain(BROWSER_ENTRY_RELATIVE.split('/').join(path.sep));
+  }, 60000);
+});
+describe('cordis 挂载入口（Node barrel）', () => {
+  it('包根必须导出 default 插件对象，否则 registry.plugin 判 invalid plugin 且 entry 无 fiber', () => {
+    const plugin = (nodeBarrel as { default?: { name: string; apply: unknown } }).default;
+    expect(plugin).toBe(uiOntologyPlugin);
+    expect(plugin?.name).toBe(ONTOLOGY_UI_PLUGIN_ID);
+    expect(typeof plugin?.apply).toBe('function');
+  });
 });
