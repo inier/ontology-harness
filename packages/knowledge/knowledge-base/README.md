@@ -143,6 +143,18 @@ const gateway = createKnowledgeClientGateway(api, { actorId: 'admin', roles: ['R
 与 D1 的一处有意差异：`ctx.tools` 缺失时本包保持容忍语义（不抛错、不注册、不回执），以支持无工具宿主的纯服务装载。
 真实装载由根 `platform/` 基座核验，**结论以 smoke 证据为准，未通过前不宣称已验证**。
 
+## 工具输出契约（宿主 lossless-JSON）
+
+宿主 `dsh-util-values.walkJsonValue` 对 `undefined` 返回 `void 0`，`dsh-tools.snapshotToolValue`
+据此抛 `INVALID_TOOL_OUTPUT`（`value is not lossless JSON`），整棵返回值被拒、模型拿不到 `kbCode`。
+视图映射恒列出可选键（`kbDescription`/`ontologyModelCode`/`enabledAt`/`parseTaskId`/`degradeReason` 等），
+未设置时值为 `undefined`，因此 `adaptKnowledgeTool` 在 **`execute` 出口**统一递归规范化：
+值为 `undefined` 的对象键省略，数组逐元素递归，`null`/`false`/`0`/`''` 等已定义值逐字保留，
+不修改入参；契约中这些字段均为 `?:` 可选，省略键与类型语义一致，业务口径不变。
+`render` 走 `JSON.stringify` 会天然丢弃这些键，**渲染正常不代表 execute 合规**，不能替代本规范化。
+REP-02 导出的 `content` 是 `Uint8Array`，按非普通对象原样保留，不展开成下标对象。
+同进程 `client-gateway` 不经宿主校验，故契约用例一律经 `execute` 断言（`tests/tool-output-contract.test.ts`）。
+
 ## 非目标（Slice 4）
 
 FUNC-10 / FUNC-29 作废、B-09~B-12 本体抽取 / ABox 落库 / 失效 / 清理、Q-06、S10 图谱查询、
@@ -155,3 +167,8 @@ FUNC-10 / FUNC-29 作废、B-09~B-12 本体抽取 / ABox 落库 / 失效 / 清�
 权限守卫、工具与插件装载。同进程接线由 `@ontology-harness/knowledge-base-bundle` 的 e2e 演示覆盖。
 **已在真实 DSH 运行时（隔离 profile，D1+D2 并存）装载验证**：10 个 `kb_*` 工具注册回执出现在启动
 stdout，启动图与 Client 产物齐备，stderr 无装载错误；装载冒烟 10/10 通过。
+
+工具输出 lossless-JSON 契约修复（E2E 必做项 V12）已提交，配套契约用例 `tests/tool-output-contract.test.ts`
+覆盖十个工具的 `execute` 返回值、嵌套与边界视图、falsy 保真、无副作用与 REP-02/导出不回退。
+**该修复的编译、测试与真实宿主 `isJsonValue` 复核在自测步统一执行，未通过前不宣称已验证**；
+真实浏览器 + agent loop 的 V12 端到端闭环由 E2E 角色验收。
