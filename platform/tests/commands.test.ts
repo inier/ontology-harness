@@ -237,6 +237,19 @@ describe('platform:start', () => {
     expect(h.lines.join('\n')).toContain('boom');
   });
 
+  it('日志文件读不到时按空内容处理，不抛错', async () => {
+    const h = harness({
+      read: () => {
+        throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+      },
+      kill: () => {
+        throw Object.assign(new Error('gone'), { code: 'ESRCH' });
+      },
+    });
+    await expect(startMain(h.options)).resolves.toBe(1);
+    expect(h.lines.join('\n')).toContain('就绪前退出');
+  });
+
   it('进程就绪前退出时失败', async () => {
     const h = harness({
       read: () => '',
@@ -369,6 +382,20 @@ describe('platform:smoke', () => {
   it('日志缺失时退回状态文件里的地址', async () => {
     const h = harness({ ok: true, checks: [] });
     const options = { ...h.options, read: () => '' };
+    await expect(smokeMain(options)).resolves.toBe(0);
+    expect(h.smoke).toHaveBeenCalledWith(
+      expect.objectContaining({ baseUrl: 'http://127.0.0.1:3080/', token: undefined }),
+    );
+  });
+
+  it('stdout 日志读取抛错时同样退回状态文件地址', async () => {
+    const h = harness({ ok: true, checks: [] });
+    const options = {
+      ...h.options,
+      read: () => {
+        throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+      },
+    };
     await expect(smokeMain(options)).resolves.toBe(0);
     expect(h.smoke).toHaveBeenCalledWith(
       expect.objectContaining({ baseUrl: 'http://127.0.0.1:3080/', token: undefined }),

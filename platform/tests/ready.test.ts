@@ -57,3 +57,18 @@ describe('流式就绪监视', () => {
     expect(watcher.push('plain noise\n')).toBeUndefined();
   });
 });
+describe('就绪行 URL 解析边界', () => {
+  it('形式匹配但 URL 非法时跳过该行，继续找下一行', () => {
+    const text = ['dsh web: http://', 'dsh web: http://127.0.0.1:3080/?token=super-secret'].join('\n');
+    expect(parseReadyLine(text)).toMatchObject({ port: 3080, token: 'super-secret' });
+  });
+
+  it('只有非法 URL 时返回 undefined', () => {
+    expect(parseReadyLine('dsh web: http://')).toBeUndefined();
+  });
+
+  it('未显式写端口时按协议取默认端口', () => {
+    expect(parseReadyLine('dsh web: https://example.com/?token=t')).toMatchObject({ port: 443 });
+    expect(parseReadyLine('dsh web: http://example.com/?token=t')).toMatchObject({ port: 80 });
+  });
+});
