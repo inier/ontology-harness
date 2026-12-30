@@ -231,7 +231,7 @@ export function createOntologyTools(api: OntologyApi, actor: ActorContext): Tool
     },
     {
       name: 'ontology_asset_query',
-      description: '查询本体模型资产清单（Q-01 / REP-01），支持关键词、业务域、状态、校验结论与创建时间范围',
+      description: '查询本体模型资产清单（Q-01 / REP-01），支持关键词（名称或编码）、业务域、状态、校验结论、创建时间范围与最近发布时间范围，返回分页结果与顶部汇总',
       behaviorRef: 'Q-01',
       parameters: {
         type: 'object',
@@ -245,6 +245,8 @@ export function createOntologyTools(api: OntologyApi, actor: ActorContext): Tool
           },
           createdFrom: STRING_SCHEMA,
           createdTo: STRING_SCHEMA,
+          releasedFrom: STRING_SCHEMA,
+          releasedTo: STRING_SCHEMA,
           page: { type: 'number' },
           pageSize: { type: 'number' },
         },
@@ -262,6 +264,8 @@ export function createOntologyTools(api: OntologyApi, actor: ActorContext): Tool
           ),
           createdFrom: optionalString(input, 'createdFrom'),
           createdTo: optionalString(input, 'createdTo'),
+          releasedFrom: optionalString(input, 'releasedFrom'),
+          releasedTo: optionalString(input, 'releasedTo'),
           page: optionalNumber(input, 'page'),
           pageSize: optionalNumber(input, 'pageSize'),
         }),

@@ -1,6 +1,6 @@
 import type {
   ClientPluginManifest,
-  ClientScreenContribution,
+  ClientScreenSpec,
   CordisContextLike,
   HostPluginLike,
 } from '@ontology-harness/contracts';
@@ -13,14 +13,14 @@ import { ONTOLOGY_RELEASE_LIST_SCREEN } from './screens/ontology-release-list.js
 export const ONTOLOGY_UI_PLUGIN_ID = 'ui-ontology';
 export const ONTOLOGY_UI_SERVICE_KEY = 'ontology-ui';
 
-export const ONTOLOGY_SCREENS: readonly ClientScreenContribution[] = [
+export const ONTOLOGY_SCREENS: readonly ClientScreenSpec[] = [
   ONTOLOGY_MODEL_LIST_SCREEN,
   ONTOLOGY_ELEMENT_EDIT_SCREEN,
   ONTOLOGY_RELEASE_LIST_SCREEN,
   ONTOLOGY_QUERY_SCREEN,
 ];
 
-/** Client 界面插件贡献清单：本切片只交付 MU 元数据，不做完整页面渲染 */
+/** Client 界面插件贡献清单：S01~S04 完整屏幕规格（元素/布局/表格/弹窗/分页/汇总）+ 21 个行动点 */
 export const ontologyClientManifest: ClientPluginManifest = {
   id: ONTOLOGY_UI_PLUGIN_ID,
   entry: './dist/client.js',

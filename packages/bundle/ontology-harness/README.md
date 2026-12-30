@@ -5,18 +5,43 @@
 
 ## 声明与补丁
 
-- `package.json` 的 `dsh.bundle`：`id=ontology-harness`，挂载
-  `@ontology-harness/ontology-modeling`（host）与 `@ontology-harness/ui-ontology`（client）。
-- `cordis.patch.yml`：只新增上述两个插件挂载项，逐项给出 `name / package / runtime / entry`，
-  Host 插件 `config.dataFile` 缺省 `data/ontology-harness.json`。
-- `src/bundle.ts` 导出 `ontologyHarnessBundle`，与上述两处声明保持一致。
+- `package.json` 的 `dsh.bundle`：`id=ontology-harness`，`patch="./cordis.patch.yml"`；
+  `plugins` 是本仓库的挂载台账，登记 `@ontology-harness/ontology-modeling`（host）与
+  `@ontology-harness/ui-ontology`（client）。DSH 实际消费的是 `patch`。
+- `cordis.patch.yml`：语法对齐 `dsh-harness/packages/bundle/*/cordis.patch.yml` —— 顶层是操作数组，
+  一次 `- insert:` 新增两行，行形如 `{id, name, config?}`，`name` 为被挂载包名；
+  Host 行 `config.dataFile` 缺省 `data/ontology-harness.json`。
+  行内不写 `runtime/entry`：Host/Client 半区由被挂载包自身的 `dsh.plugin` / `dsh.client` 声明。
+- `exports["./cordis.patch.yml"]` 与 `files` 均包含补丁文件，保证随包发布后可被 plugin-manager 解析。
+- `src/bundle.ts` 导出 `ontologyHarnessBundle`（含 `patch`），与上述声明保持一致；
+  `src/index.ts` 另导出 `src/ui-demo.ts` 的 `runUiDemo` 与报告类型，供测试与外部复用。
 
-`tests/bundle.test.ts` 用受限 YAML 解析器读取 `cordis.patch.yml`，断言三处声明（代码清单 / `dsh.bundle` / 补丁）
-以及被挂载包的 `dsh.plugin`、`dsh.client` 入口逐项一致，并在本地 ctx 桩上同时装载两个插件验证服务贡献与工具注册。
+`tests/bundle.test.ts` 用受限 YAML 解析器读取 `cordis.patch.yml`，断言补丁为操作数组、
+两行 `id/name` 与清单一致、行内不含非 DSH 字段，并核对三处声明（代码清单 / `dsh.bundle` / 补丁）
+以及被挂载包的 `dsh.plugin`、`dsh.client` 入口逐项一致，另在本地 ctx 桩上同时装载两个插件验证服务贡献与工具注册。
 
 DSH 运行时未引入，装载验证基于本地最小契约桩，**未在真实 DSH 运行时中装载验证**。
+
+## Host↔Client 真实链路集成
+
+组合包同时依赖 Host 与 Client，因此在此承载两者的**真实装配**（Client 包本身只依赖契约）：
+`createMemoryStore()` → `new OntologyApi(store)` → `createOntologyClientGateway(api, actor)` →
+`createOntologyUiController(gateway)`，界面行动点直接驱动真实 Host 服务与仓储。
+
+- `tests/ui-integration.test.ts`：S01 新建 → S02 元素/校验/发布 → S03 版本发布/下线/归档的全链路，
+  断言 Host 聚合状态与语义条目落地、控制器中文提示取自真实结果、yaml `violationMessage` 逐字透传
+  （REF-01 / R-06 / INV-16 / INV-04 / 非法状态迁移 / 前置条件 / NOT_FOUND）、权限拒绝文案界面与 Host 一致，
+  以及 OPEN-01~04 经界面可用与渲染产物取自真实 Host 状态。
+- `src/ui-demo.ts` + `scripts/ui-demo.mjs`：可运行的 UI 端到端演示，逐个执行 **21 个行动点**并覆盖关键异常与边界，
+  产出离线 HTML、逐步日志、JSON 报告与 CSV/XLSX 导出文件；任一步失败返回非零退出码。
 
 ```bash
 pnpm --filter @ontology-harness/ontology-harness-bundle test
 pnpm --filter @ontology-harness/ontology-harness-bundle build
+pnpm --filter @ontology-harness/ontology-harness-bundle demo:ui            # 需先 build，产物落到临时目录
+pnpm --filter @ontology-harness/ontology-harness-bundle demo:ui <目录>  # 指定产物目录（用于留存证据）
 ```
+
+根目录 `pnpm demo:ui` 会先 `pnpm -r build` 再运行本包演示。
+演示验证的是「Client 控制器 → 进程内真实 Host 服务 → 仓储」的业务链路，
+**不等同于真实 DSH 前端渲染验收**（属 Slice 8）。

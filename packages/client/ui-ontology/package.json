@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "本体建模域 Client 界面插件包：MU 菜单与 S01~S04 屏幕/操作点元数据（本切片不做完整页面渲染）",
+  "description": "本体建模域 Client 界面插件包：MU 菜单、S01~S04 完整屏幕规格、21 个行动点控制器与纯 TS 自包含 HTML 渲染器",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {

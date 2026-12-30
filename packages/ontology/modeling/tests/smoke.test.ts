@@ -6,7 +6,7 @@ afterEach(() => {
 });
 
 describe('端到端 smoke', () => {
-  it('11 步全部通过并返回退出码 0', () => {
+  it('19 步全部通过并返回退出码 0', () => {
     const logs: string[] = [];
     vi.spyOn(console, 'log').mockImplementation((message?: unknown) => {
       logs.push(String(message));
@@ -24,13 +24,21 @@ describe('端到端 smoke', () => {
       'Q-01/REP-01 资产清单查询',
       'FUNC-28 删除草稿逻辑删除',
       'JSON 文件仓储持久化往返',
+      'REP-01 OPEN-01 关键词同时匹配名称与编码',
+      'FUNC-02 空元素模型校验不通过',
+      'REP-01 OPEN-02 最近发布时间范围过滤',
+      'REP-01 OPEN-03 顶部汇总基于过滤后全量结果集',
+      'REP-01 OPEN-04 CSV/XLSX 导出过滤后全量结果集',
+      'UI 支撑读接口 listModels/getModelDetail/listReleases',
+      'B-06 默认端口发出 ONTOLOGY_RELEASE_INVALIDATED 事件',
+      'B-06 端口失败整体回滚',
     ]);
     expect(report.steps.every((step) => step.passed)).toBe(true);
     expect(report.steps.every((step) => step.detail.length > 0)).toBe(true);
-    expect(report.passedCount).toBe(11);
+    expect(report.passedCount).toBe(19);
     expect(report.failedCount).toBe(0);
     expect(report.exitCode).toBe(0);
     expect(logs.filter((line) => line.startsWith('FAIL'))).toEqual([]);
-    expect(logs.at(-1)).toBe('smoke 汇总：11/11 通过，exitCode=0');
+    expect(logs.at(-1)).toBe('smoke 汇总：19/19 通过，exitCode=0');
   });
 });

@@ -1,7 +1,8 @@
 # @ontology-harness/ontology-modeling
 
-本体建模域 **Host 服务插件包**（D1 最小纵切）。实现 Palantir Ontology 口径的本体建模、校验、发布、
-语义注册表登记、下线/归档与资产清单查询，并向 DSH 宿主贡献应用服务与 `ontology_*` 工具。
+本体建模域 **Host 服务插件包**（D1）。实现 Palantir Ontology 口径的本体建模、校验、发布、
+语义注册表登记、下线/归档、资产清单查询与导出，并向 DSH 宿主贡献应用服务与 `ontology_*` 工具；
+Slice 2 补齐 UI 支撑读接口、REP-01 需求增补口径、资产导出与 B-06 跨域端口，另提供进程内 Client 网关适配器。
 
 ## 分层
 
@@ -10,10 +11,12 @@
 | `src/models/` | 四个聚合记录与子实体、状态机迁移表、端点/引用键解析 |
 | `src/rules/` | REF-01~03、INV-01~06/16/17、R-06 准入规则，返回 yaml 中文 `violationMessage` |
 | `src/repository/` | `Repository`/`OntologyStore` 接口、内存仓储、JSON 文件仓储（原子写）、快照式事务 |
-| `src/services/` | 单聚合应用服务：模型、校验、发布、YAML 导入导出、查询、Schema 编译、受限 YAML 编解码 |
-| `src/api/` | 权限守卫、跨聚合编排 `OntologyApi`、7 个 `ontology_*` 工具 |
+| `src/dtos/` | 应用服务入参/出参 DTO 与 `ActorContext` |
+| `src/services/` | 单聚合应用服务：模型、校验、发布、YAML 导入导出、查询、读接口、资产导出、Schema 编译、受限 YAML 编解码 |
+| `src/services/export/` | 纯 TS 导出 writer：CSV（BOM + RFC4180 + CRLF）、最小 OOXML XLSX、ZIP（deflateRaw + CRC32） |
+| `src/api/` | 权限守卫、跨聚合编排 `OntologyApi`、7 个 `ontology_*` 工具、`createOntologyClientGateway` |
 | `src/plugin.ts` | Host 插件入口（`ctx.provide` / `ctx.tools.register` / `ctx.emit`） |
-| `src/smoke.ts` | 端到端 smoke（11 步真实断言，失败返回非零退出码） |
+| `src/smoke.ts` | 端到端 smoke（19 步真实断言，失败返回非零退出码） |
 
 ## 聚合与行为映射
 
@@ -23,14 +26,18 @@
 | AGG-ONTOLOGY-VALIDATION | B-03 | 校验记录只增不改（append-only） |
 | AGG-ONTOLOGY-RELEASE | B-01、B-04、FUNC-27 | 版本快照不可变 |
 | AGG-SEMANTIC-ENTRY | B-02、B-05 | 语义注册表条目登记与失效 |
-| AGG-AGENT-APP（D4） | B-06 | 只发出 `ONTOLOGY_RELEASE_INVALIDATED` 事件契约，不持久化 |
+| AGG-AGENT-APP（D4） | B-06 | 经 `AgentAppBindingPort` 跨域失效绑定；默认实现只发出 `ONTOLOGY_RELEASE_INVALIDATED` 事件，不持久化 |
 
 跨聚合联动由 `OntologyApi` 在**同一事务**内同步编排，任一步失败整体回滚：
 
 - FUNC-02 → B-03
 - FUNC-03 → B-01 → B-02
-- FUNC-04 → B-04 → B-05（→ B-06 事件）
-- FUNC-27 → B-05（→ B-06 事件）
+- FUNC-04 → B-04 → B-05（→ B-06 端口）
+- FUNC-27 → B-05（→ B-06 端口）
+
+B-06 端口调用发生在 `OntologyReleaseService.emitInvalidated`，仍处于 `OntologyApi` 的事务内：
+端口抛错则整次状态迁移与条目失效一并回滚（`agent-app-port.test.ts`、smoke 第 19 步覆盖）。
+端口可由 `new OntologyApi(store, events, agentAppPort)` 注入，便于 D4 落地后替换为真实实现。
 
 权限守卫在事务外执行，`requiredPermissions` 逐条取自 yaml/m2，角色映射取自 yaml/m5；
 系统行为 B-01~B-06 的 `requiredPermissions` 为空，不受角色限制。
@@ -74,13 +81,48 @@ R-06 发布准入要求：模型状态 ∈ {草稿, 已发布} 且最近校验�
 
 工具参数在入口做类型/枚举校验，错误统一为 `DomainError`，`message` 为中文提示。
 
+## UI 支撑读接口（Slice 2）
+
+`OntologyReadService` 提供界面所需的只读视图，均经 `OntologyApi` 的权限守卫：
+
+| 方法 | 用途 | 口径 |
+| --- | --- | --- |
+| `listModels` | S01 列表 | 全部 `flag=0` 模型（含已归档），`updatedAt` DESC → `modelCode` ASC |
+| `getModelDetail` | S02 主从表单 | 单模型视图 + 有效元素定义；不存在报 `本体模型不存在或已删除` |
+| `listReleases` | S03 列表 | 可按 `modelCode` 过滤，`releaseTime` DESC → `releaseCode` ASC |
+
+`toModelView` / `toReleaseView` 把 Host 记录映射为契约中的中立视图，供网关与渲染共用。
+
+## REP-01 查询与资产导出（Slice 2）
+
+yaml 建模的 C01~C06、10 列结果列、排序与分页口径保持不变；需求 §5.2.1 的四项增补按契约常量实现：
+
+- **OPEN-01**：`modelKeyword` 对 `modelName` / `modelCode` 任一 `includes` 命中。
+- **OPEN-02**：`releasedFrom` / `releasedTo` 按模型下所有版本 `releaseTime` 的最大值过滤；
+  无发布版本的模型在给定时间范围时被排除。
+- **OPEN-03**：`summary` 三指标基于**过滤后全量**结果集计算，与分页无关。
+- **OPEN-04**：`AssetExportService.exportAssetList` 复用同一过滤口径（`queryExportRows`，忽略分页），
+  CSV 带 UTF-8 BOM、CRLF、RFC4180 转义；XLSX 为最小 OOXML（`inlineStr`，工作表名 `本体模型资产清单`），
+  文件名 `ontology-asset-list.csv` / `.xlsx`。非法格式报 `导出格式只支持 XLSX 或 CSV`。
+
+导出链路零第三方依赖（`services/export/` 内的 CSV/XLSX/ZIP writer 均为纯 TS）。
+
+## Client 网关适配器
+
+`createOntologyClientGateway(api, actor)` 把 `OntologyClientGateway` 命令转成 `OntologyApi` 调用，
+并暴露 `actor.permissions`（角色权限 ∪ 显式权限）供界面做行动点门禁。
+权限守卫仍在 Host 侧，`DomainError` 的 `code` / `message` 原样透传，界面不改写文案。
+真实 DSH 的 Client→Host 传输由宿主接线，本仓库内为进程内实现。
+
 ## 约定与残留风险
 
 - 分隔符：链接类型 `relatedDefKey` 用 `->`，其余元素用 `,`（yaml 未显式规定，按最小实现约定）。
 - INV-17 保存期只校验 `parentDefKey`（严格按 yaml 表达式）；`relatedDefKey` 的写回目标与函数引用完整性由校验项 6 覆盖。
 - yaml FUNC-01 未规定编辑元素后重置最近校验结论，故编辑后可能保留旧的 `通过`；FUNC-05 导入则按 yaml 后置条件重置为 `未校验`。
 - INV-06 是「同一发布版本内跨元素类型」唯一，跨类型同标识可保存、可校验通过，但会在 B-02 失败并回滚整次发布。
-- REP-01 只实现 yaml 建模的 C01~C06；需求文档另有四项未建模差异，见根 README OPEN-01~04。
+- `saveElements` 对相同 `(elementType, elementKey)` 的行按合并处理，故 INV-01 不会由界面重复行触发；
+  保存期拒绝路径由 INV-16/INV-17 覆盖，INV-01 由 `rules.test.ts` 覆盖。
+- REP-01 的 yaml 口径 C01~C06 不变，需求 §5.2.1 的四项差异已按增补口径实现（OPEN-01~04，见根 README）。
 - DSH 运行时未引入（仅 optional peerDependency 声明），插件只依赖本地最小契约，**未在真实 DSH 运行时中装载验证**。
 
 ## 命令

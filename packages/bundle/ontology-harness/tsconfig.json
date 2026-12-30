@@ -5,5 +5,9 @@
     "outDir": "dist"
   },
   "include": ["src"],
-  "references": [{ "path": "../../shared/contracts" }]
+  "references": [
+    { "path": "../../shared/contracts" },
+    { "path": "../../ontology/modeling" },
+    { "path": "../../client/ui-ontology" }
+  ]
 }

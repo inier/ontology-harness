@@ -5,4 +5,7 @@ export * from './behaviors.js';
 export * from './permissions.js';
 export * from './dsh-contracts.js';
 export * from './events.js';
+export * from './agent-app-port.js';
 export * from './report-rep01.js';
+export * from './client-ui-contracts.js';
+export * from './client-gateway.js';

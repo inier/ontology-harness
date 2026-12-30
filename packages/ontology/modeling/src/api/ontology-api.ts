@@ -1,12 +1,24 @@
-import { InMemoryEventSink, type DomainEventSink } from '@ontology-harness/contracts';
+import {
+  InMemoryEventSink,
+  type AgentAppBindingPort,
+  type AssetExportView,
+  type DomainEventSink,
+  type OntologyModelView,
+  type OntologyReleaseView,
+  type PagedView,
+} from '@ontology-harness/contracts';
 import type {
   ActorContext,
   ArchiveModelInput,
+  AssetExportInput,
   AssetQueryInput,
   CreateModelInput,
   DeleteDraftInput,
   ExportYamlInput,
   ImportYamlInput,
+  ListReleasesInput,
+  ModelDetailInput,
+  PageInput,
   PublishModelInput,
   ReleaseTransitionInput,
   SaveElementsInput,
@@ -16,8 +28,10 @@ import type {
 import type { OntologyModelRecord } from '../models/ontology-model.js';
 import type { OntologyReleaseRecord } from '../models/ontology-release.js';
 import type { OntologyStore } from '../repository/repository.js';
+import { AssetExportService } from '../services/asset-export-service.js';
 import { OntologyModelService, type DeleteDraftResult } from '../services/ontology-model-service.js';
 import { OntologyQueryService, type AssetQueryResult } from '../services/ontology-query-service.js';
+import { OntologyReadService } from '../services/ontology-read-service.js';
 import {
   OntologyReleaseService,
   type ReleaseTransitionResult,
@@ -48,12 +62,19 @@ export interface ArchiveModelResult {
  */
 export class OntologyApi {
   readonly events: DomainEventSink;
+  private readonly agentAppPort: AgentAppBindingPort | undefined;
 
   constructor(
     private readonly store: OntologyStore,
     events: DomainEventSink = new InMemoryEventSink(),
+    agentAppPort?: AgentAppBindingPort,
   ) {
     this.events = events;
+    this.agentAppPort = agentAppPort;
+  }
+
+  private releaseService(uow: OntologyStore): OntologyReleaseService {
+    return new OntologyReleaseService(uow, this.events, this.agentAppPort);
   }
 
   createModel(actor: ActorContext, input: CreateModelInput): OntologyModelRecord {
@@ -86,7 +107,7 @@ export class OntologyApi {
         input.modelCode,
         input.releaseVersionNo,
       );
-      const { release, entries } = new OntologyReleaseService(uow, this.events).createRelease(actor, input);
+      const { release, entries } = this.releaseService(uow).createRelease(actor, input);
       return { model, release, semanticEntryCount: entries.length };
     });
   }
@@ -96,7 +117,7 @@ export class OntologyApi {
     assertPermission(actor, 'FUNC-04');
     return this.store.transaction((uow) => {
       const model = new OntologyModelService(uow).archiveModel(actor, input);
-      const linkage = new OntologyReleaseService(uow, this.events).archiveReleasesOfModel(
+      const linkage = this.releaseService(uow).archiveReleasesOfModel(
         actor,
         input.modelCode,
       );
@@ -112,7 +133,7 @@ export class OntologyApi {
   transitionRelease(actor: ActorContext, input: ReleaseTransitionInput): ReleaseTransitionResult {
     assertPermission(actor, 'FUNC-27');
     return this.store.transaction((uow) =>
-      new OntologyReleaseService(uow, this.events).transitionRelease(actor, input),
+      this.releaseService(uow).transitionRelease(actor, input),
     );
   }
 
@@ -132,8 +153,32 @@ export class OntologyApi {
   }
 
   /** Q-01 / REP-01 只读查询 */
-  queryAssetList(actor: ActorContext, input: AssetQueryInput): AssetQueryResult {
+  queryAssetList(actor: ActorContext, input: AssetQueryInput = {}): AssetQueryResult {
     assertPermission(actor, 'Q-01');
     return new OntologyQueryService(this.store).queryAssetList(input);
+  }
+
+  /** Q-01 资产清单导出（OPEN-04）：过滤后全量结果集，CSV/XLSX 真实字节 */
+  exportAssetList(actor: ActorContext, input: AssetExportInput): AssetExportView {
+    assertPermission(actor, 'Q-01');
+    return new AssetExportService(this.store).exportAssetList(input);
+  }
+
+  /** UI 支撑读接口：MU S01 grdList / S03 pslModel 候选（PERM-FUNC-01） */
+  listModels(actor: ActorContext, input: PageInput = {}): PagedView<OntologyModelView> {
+    assertPermission(actor, 'FUNC-01');
+    return new OntologyReadService(this.store).listModels(input);
+  }
+
+  /** UI 支撑读接口：MU S02 主表 + grdElements 从表（PERM-FUNC-01） */
+  getModelDetail(actor: ActorContext, input: ModelDetailInput): OntologyModelView {
+    assertPermission(actor, 'FUNC-01');
+    return new OntologyReadService(this.store).getModelDetail(input);
+  }
+
+  /** UI 支撑读接口：MU S03 grdList（PERM-FUNC-03） */
+  listReleases(actor: ActorContext, input: ListReleasesInput = {}): PagedView<OntologyReleaseView> {
+    assertPermission(actor, 'FUNC-03');
+    return new OntologyReadService(this.store).listReleases(input);
   }
 }

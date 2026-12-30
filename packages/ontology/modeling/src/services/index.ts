@@ -7,3 +7,6 @@ export * from './ontology-yaml-codec.js';
 export * from './ontology-yaml-document.js';
 export * from './ontology-yaml-service.js';
 export * from './ontology-query-service.js';
+export * from './ontology-read-service.js';
+export * from './asset-export-service.js';
+export * from './export/index.js';
