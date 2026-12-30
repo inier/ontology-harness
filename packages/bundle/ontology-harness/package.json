@@ -10,12 +10,14 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    }
+    },
+    "./cordis.patch.yml": "./cordis.patch.yml"
   },
   "files": ["dist", "cordis.patch.yml", "README.md"],
   "dsh": {
     "bundle": {
       "id": "ontology-harness",
+      "patch": "./cordis.patch.yml",
       "plugins": [
         {
           "package": "@ontology-harness/ontology-modeling",

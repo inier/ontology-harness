@@ -1,12 +1,12 @@
-# DSH 组合包挂载补丁：只新增本体建模域插件挂载项，不改动 DSH 核心配置（C-01）
-plugins:
-  - name: ontology-modeling
-    package: "@ontology-harness/ontology-modeling"
-    runtime: host
-    entry: "./dist/plugin.js"
-    config:
-      dataFile: "data/ontology-harness.json"
-  - name: ui-ontology
-    package: "@ontology-harness/ui-ontology"
-    runtime: client
-    entry: "./dist/client.js"
+# DSH 组合包挂载补丁：只新增本体建模域插件挂载行，不改动 DSH 核心配置（C-01）。
+# 语法与 dsh-harness packages/bundle/*/cordis.patch.yml 一致：顶层是操作数组，
+# insert 下每行以 id 标识、name 为被挂载包名；后续补丁层按 id 覆盖整行 config。
+# 行内不写 runtime/entry：Host/Client 半区由被挂载包自身的 dsh.plugin / dsh.client 声明。
+- insert:
+    - id: ontology-modeling
+      name: '@ontology-harness/ontology-modeling'
+      config:
+        dataFile: data/ontology-harness.json
+
+    - id: ui-ontology
+      name: '@ontology-harness/ui-ontology'
