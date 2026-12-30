@@ -113,7 +113,7 @@ Windows Git Bash 与 PowerShell 行为一致。
 ## 测试
 
 ```bash
-pnpm vitest run platform/tests
+pnpm test:platform          # 等价于 vitest run platform/tests
 ```
 
 测试用注入式假 spawn / 假 fetch / 临时目录，不打真实网络、不启动真实 DSH：

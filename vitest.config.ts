@@ -17,12 +17,12 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['packages/*/*/tests/**/*.test.ts'],
+    include: ['packages/*/*/tests/**/*.test.ts', 'platform/tests/**/*.test.ts'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json-summary', 'lcov'],
       reportsDirectory: 'coverage',
-      include: ['packages/*/*/src/**/*.ts'],
+      include: ['packages/*/*/src/**/*.ts', 'platform/lib/**/*.mjs', 'platform/*.mjs'],
       thresholds: {
         lines: 80,
         branches: 80,
