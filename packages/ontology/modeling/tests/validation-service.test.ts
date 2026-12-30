@@ -86,11 +86,15 @@ describe('FUNC-02 各校验项的失败分支', () => {
     const model = createDraft(api);
     injectElements(model.modelCode, [
       { elementType: '对象类型', elementKey: ' ', elementName: '', definitionContent: '', enabledStatus: '启用' },
+      // QA-S-01：保存期入口会拦截越界枚举，只能经 injectElements 直写仓储触达校验期守卫分支
+      { elementType: '实体' as never, elementKey: 'BadEnum', elementName: '越界元素', definitionContent: 'x', enabledStatus: '开启' as never },
     ]);
     const result = api.validateModel(ACTOR, { modelCode: model.modelCode });
     const structure = result.checkItems.find((item) => item.checkItem === '元素结构完整性')!;
     expect(structure.passed).toBe(false);
     expect(structure.violations).toContain('元素标识不能为空');
+    expect(structure.violations).toContain('元素「BadEnum」的元素类型不在模型枚举范围内');
+    expect(structure.violations).toContain('元素「BadEnum」的启用状态不在模型枚举范围内');
   });
 
   it('INV-01：同类型重复标识在校验期被识别', () => {
