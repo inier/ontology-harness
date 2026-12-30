@@ -75,6 +75,12 @@ export interface ClientActionContribution {
 export interface BundleManifest {
   readonly id: string;
   readonly plugins: readonly BundlePluginRef[];
+  /**
+   * 补丁文件路径或路径数组。真实 DSH plugin-manager 要求
+   * 「dsh.bundle.patch must be a file path or a list of file paths」，
+   * 补丁文档本身是顶层操作数组（`- insert:` 行列表，行形如 {id,name,inject?,config?}）。
+   */
+  readonly patch: string | readonly string[];
 }
 
 export interface BundlePluginRef {
