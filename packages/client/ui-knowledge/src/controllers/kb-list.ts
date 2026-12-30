@@ -1,0 +1,148 @@
+import {
+  ENABLED_STATUSES,
+  ONTOLOGY_ENABLED_DEFAULT,
+  type KnowledgeBaseView,
+  type KnowledgeClientGateway,
+  type ToggleKnowledgeBaseView,
+} from '@ontology-harness/contracts';
+import { KB_LIST_SCREEN } from '../screens/kb-list.js';
+import {
+  optionalText,
+  requireEnum,
+  requireSelection,
+  requireText,
+  runAction,
+  uiPrecondition,
+  type UiActionResult,
+} from './support.js';
+
+export interface KbDialogState {
+  readonly mode: 'add' | 'edit';
+  readonly values: Record<string, string>;
+}
+
+export interface KbListState {
+  readonly rows: readonly KnowledgeBaseView[];
+  readonly total: number;
+  readonly page: number;
+  readonly pageSize: number;
+  readonly totalPages: number;
+  readonly selectedKbCode?: string;
+  readonly dialog?: KbDialogState;
+  readonly lastToggle?: ToggleKnowledgeBaseView;
+}
+
+/** S05 知识库维护：5 个行动点（FUNC-06 新增/编辑/保存、FUNC-09 启停、FUNC-10 作废属 Slice 4） */
+export function createKbListController(gateway: KnowledgeClientGateway) {
+  const screen = KB_LIST_SCREEN;
+  let state: KbListState = {
+    rows: [],
+    total: 0,
+    page: 1,
+    pageSize: screen.pagination?.defaultPageSize ?? 20,
+    totalPages: 0,
+  };
+
+  function refresh(page = state.page, pageSize = state.pageSize): void {
+    const view = gateway.listKnowledgeBases({ page, pageSize });
+    state = { ...state, ...view };
+  }
+
+  function selectedKb(): string {
+    return requireSelection(state.selectedKbCode, '请先在列表中选择一行知识库');
+  }
+
+  function openDialog(mode: 'add' | 'edit', values: Record<string, string>): void {
+    state = { ...state, dialog: { mode, values } };
+  }
+
+  function dialogValues(): KbDialogState {
+    if (!state.dialog) {
+      throw uiPrecondition('请先打开新增或编辑知识库对话框');
+    }
+    return state.dialog;
+  }
+
+  refresh();
+
+  return {
+    screen,
+    state: (): KbListState => state,
+    refresh,
+    gotoPage(page: number): void {
+      refresh(page);
+    },
+    setPageSize(pageSize: number): void {
+      refresh(1, pageSize);
+    },
+    select(kbCode: string | undefined): void {
+      state = { ...state, selectedKbCode: kbCode };
+    },
+    setDialogValue(field: string, value: string): void {
+      const dialog = dialogValues();
+      state = { ...state, dialog: { mode: dialog.mode, values: { ...dialog.values, [field]: value } } };
+    },
+    closeDialog(): void {
+      state = { ...state, dialog: undefined };
+    },
+    invoke(actionId: string): UiActionResult {
+      return runAction(gateway, screen.actions, actionId, () => {
+        switch (actionId) {
+          case 'actKbAdd': {
+            openDialog('add', { ontologyEnabled: ONTOLOGY_ENABLED_DEFAULT });
+            return { message: '已打开新增知识库对话框' };
+          }
+          case 'actKbEdit': {
+            const detail = gateway.getKnowledgeBase({ kbCode: selectedKb() });
+            openDialog('edit', {
+              kbCode: detail.kbCode,
+              kbName: detail.kbName,
+              kbDescription: detail.kbDescription ?? '',
+              ontologyModelCode: detail.ontologyModelCode ?? '',
+              ontologyEnabled: detail.ontologyEnabled,
+            });
+            return { message: `已打开编辑知识库对话框：${detail.kbName}`, data: detail };
+          }
+          case 'actKbSave': {
+            const dialog = dialogValues();
+            const kbName = requireText(dialog.values, 'kbName', '知识库名称不能为空');
+            const ontologyEnabled = requireEnum(dialog.values.ontologyEnabled, ENABLED_STATUSES, '本体启用状态');
+            const kbDescription = optionalText(dialog.values, 'kbDescription');
+            const ontologyModelCode = optionalText(dialog.values, 'ontologyModelCode');
+            const saved = gateway.saveKnowledgeBase({
+              ...(dialog.mode === 'edit' ? { kbCode: dialog.values.kbCode ?? '' } : {}),
+              kbName,
+              kbDescription,
+              ontologyModelCode,
+              ontologyEnabled,
+            });
+            state = { ...state, dialog: undefined, selectedKbCode: saved.kbCode };
+            refresh();
+            return { message: `知识库已保存：${saved.kbName}`, data: saved };
+          }
+          case 'actKbToggle': {
+            const kbCode = selectedKb();
+            const current =
+              state.rows.find((row) => row.kbCode === kbCode) ?? gateway.getKnowledgeBase({ kbCode });
+            const action = current.kbStatus === '已启用' ? '停用' : '启用';
+            const toggled = gateway.toggleKnowledgeBase({ kbCode, action });
+            state = { ...state, lastToggle: toggled };
+            refresh();
+            const linkage =
+              action === '停用'
+                ? `，联动失效应用能力绑定 ${toggled.invalidatedBindingCount} 个、标记需重新发布应用 ${toggled.markedAppCodes.length} 个`
+                : '';
+            return {
+              message: `知识库已${action}：${current.kbName}（${toggled.kbStatus}）${linkage}`,
+              data: toggled,
+            };
+          }
+          default:
+            throw uiPrecondition('操作点未在本界面实现', { actionId });
+        }
+      });
+    },
+  };
+}
+
+export type KbListController = ReturnType<typeof createKbListController>;
