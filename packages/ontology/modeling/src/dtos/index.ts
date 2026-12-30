@@ -1,4 +1,10 @@
-import type { ElementType, EnabledStatus, ModelStatus, ValidationResult } from '@ontology-harness/contracts';
+import type {
+  ElementType,
+  EnabledStatus,
+  ModelStatus,
+  Rep01ExportFormat,
+  ValidationResult,
+} from '@ontology-harness/contracts';
 
 /** 操作主体：角色来自 yaml/m5，permissions 为可扩展显式授权位 */
 export interface ActorContext {
@@ -89,7 +95,7 @@ export interface ExportYamlInput {
   releaseCode?: string;
 }
 
-/** Q-01 / REP-01 查询参数（C01~C06 + 分页） */
+/** Q-01 / REP-01 查询参数（yaml C01~C06 + 需求 §5.2.1 增补 C07/C08 + 分页） */
 export interface AssetQueryInput {
   modelKeyword?: string;
   businessDomain?: string;
@@ -97,6 +103,31 @@ export interface AssetQueryInput {
   latestValidationResult?: readonly ValidationResult[];
   createdFrom?: string;
   createdTo?: string;
+  /** C07 最近发布时间从（OPEN-02，需求 §5.2.1；模型下发布版本 releaseTime 最大值） */
+  releasedFrom?: string;
+  /** C08 最近发布时间到（OPEN-02，需求 §5.2.1） */
+  releasedTo?: string;
   page?: number;
   pageSize?: number;
+}
+
+/** Q-01 资产清单导出（OPEN-04，需求 §5.2.1 XLSX/CSV）；导出过滤后全量结果集 */
+export interface AssetExportInput extends AssetQueryInput {
+  format: Rep01ExportFormat;
+}
+
+/** UI 支撑读接口：分页参数（MU S01/S03 grdList 分页） */
+export interface PageInput {
+  page?: number;
+  pageSize?: number;
+}
+
+/** UI 支撑读接口：模型详情（MU S02 主表 + grdElements 从表） */
+export interface ModelDetailInput {
+  modelCode: string;
+}
+
+/** UI 支撑读接口：发布版本列表（MU S03 grdList），可按所属模型过滤 */
+export interface ListReleasesInput extends PageInput {
+  modelCode?: string;
 }

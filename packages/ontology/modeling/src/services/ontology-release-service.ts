@@ -1,8 +1,9 @@
 import {
   DomainError,
   ERROR_CODES,
-  ONTOLOGY_RELEASE_INVALIDATED,
+  EventOnlyAgentAppBindingPort,
   touchRecord,
+  type AgentAppBindingPort,
   type DomainEventSink,
   type OntologyReleaseInvalidatedEvent,
   type ReleaseStatus,
@@ -85,13 +86,19 @@ export function parseVersionSnapshot(release: OntologyReleaseRecord): VersionSna
 /**
  * AGG-ONTOLOGY-RELEASE / AGG-SEMANTIC-ENTRY 侧行为：
  * B-01 创建并生效发布版本 → B-02 登记语义条目；
- * FUNC-27 下线/归档 → B-05 失效语义条目 → B-06 跨域事件（D4 非目标，只发事件）。
+ * FUNC-27 下线/归档 → B-05 失效语义条目 → B-06 跨域端口（D4 非目标，默认端口只发事件）。
+ * B-06 端口在同一事务内每个受影响版本调用一次，端口抛错则整体回滚。
  */
 export class OntologyReleaseService {
+  private readonly agentAppPort: AgentAppBindingPort;
+
   constructor(
     private readonly store: OntologyStore,
-    private readonly eventSink: DomainEventSink,
-  ) {}
+    eventSink: DomainEventSink,
+    agentAppPort?: AgentAppBindingPort,
+  ) {
+    this.agentAppPort = agentAppPort ?? new EventOnlyAgentAppBindingPort(eventSink);
+  }
 
   /** B-01 创建并生效本体发布版本（appliedRules R-06），同步触发 B-02 */
   createRelease(actor: ActorContext, input: PublishModelInput): CreateReleaseResult {
@@ -250,8 +257,7 @@ export class OntologyReleaseService {
     triggeredBy: OntologyReleaseInvalidatedEvent['triggeredBy'],
     occurredAt: string,
   ): void {
-    this.eventSink.publish({
-      eventName: ONTOLOGY_RELEASE_INVALIDATED,
+    this.agentAppPort.invalidateBindings({
       behaviorRef: 'B-06',
       triggeredBy,
       releaseCode: release.releaseCode,

@@ -1,5 +1,6 @@
 import {
   InMemoryEventSink,
+  type AgentAppBindingPort,
   type CordisContextLike,
   type DomainEventSink,
   type HostPluginLike,
@@ -24,6 +25,8 @@ export interface OntologyPluginConfig {
   store?: OntologyStore;
   actor?: ActorContext;
   events?: DomainEventSink;
+  /** B-06 跨域端口：D4 落地后注入实现，缺省只发既有事件 */
+  agentAppPort?: AgentAppBindingPort;
 }
 
 function eventSinkOf(ctx: CordisContextLike, configured?: DomainEventSink): DomainEventSink {
@@ -52,7 +55,7 @@ export function createOntologyPlugin(config: OntologyPluginConfig = {}): HostPlu
         ...((runtimeConfig ?? {}) as OntologyPluginConfig),
       };
       const store = options.store ?? createJsonFileStore(options.dataFile ?? DEFAULT_DATA_FILE);
-      const api = new OntologyApi(store, eventSinkOf(ctx, options.events));
+      const api = new OntologyApi(store, eventSinkOf(ctx, options.events), options.agentAppPort);
       ctx.provide(ONTOLOGY_SERVICE_KEY, api);
       const actor = options.actor ?? DEFAULT_PLUGIN_ACTOR;
       for (const tool of createOntologyTools(api, actor)) {

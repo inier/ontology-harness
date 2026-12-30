@@ -4,16 +4,17 @@ import {
   MODEL_STATUSES,
   REP01_BEHAVIOR_REF,
   REP01_ID,
-  REP01_PAGINATION,
   REP01_RESULT_COLUMNS,
   VALIDATION_RESULTS,
   type ModelStatus,
   type Rep01Row,
+  type Rep01Summary,
   type ValidationResult,
 } from '@ontology-harness/contracts';
 import type { AssetQueryInput } from '../dtos/index.js';
 import { activeElements, type OntologyModelRecord } from '../models/ontology-model.js';
 import type { OntologyStore } from '../repository/repository.js';
+import { normalizePage } from './support.js';
 
 export interface AssetQueryResult {
   reportRef: typeof REP01_ID;
@@ -24,6 +25,14 @@ export interface AssetQueryResult {
   page: number;
   pageSize: number;
   totalPages: number;
+  /** OPEN-03 顶部汇总：基于过滤后全量结果集，与分页无关（需求 §5.2.1） */
+  summary: Rep01Summary;
+}
+
+/** 导出用全量结果（OPEN-04）：同过滤同排序，但不分页 */
+export interface AssetExportRows {
+  rows: Rep01Row[];
+  summary: Rep01Summary;
 }
 
 function invalidParam(message: string, attribute: string, value?: unknown): DomainError {
@@ -72,22 +81,16 @@ function normalizeResults(
 }
 
 function normalizePaging(input: AssetQueryInput): { page: number; pageSize: number } {
-  const page = input.page ?? 1;
-  if (!Number.isInteger(page) || page < 1) {
-    throw invalidParam('页码必须是大于等于 1 的整数', 'page', page);
-  }
-  const pageSize = input.pageSize ?? REP01_PAGINATION.defaultPageSize;
-  if (!Number.isInteger(pageSize) || pageSize < 1) {
-    throw invalidParam('每页条数必须是大于等于 1 的整数', 'pageSize', pageSize);
-  }
-  if (pageSize > REP01_PAGINATION.maxPageSize) {
-    throw invalidParam(
-      `每页条数不得超过 ${REP01_PAGINATION.maxPageSize}`,
-      'pageSize',
-      pageSize,
-    );
-  }
-  return { page, pageSize };
+  return normalizePage(input, { reportRef: REP01_ID });
+}
+
+/** OPEN-03 顶部汇总：模型总数 / 已发布模型数 / 最近校验不通过模型数（过滤后全量） */
+function summarize(models: readonly OntologyModelRecord[]): Rep01Summary {
+  return {
+    totalModels: models.length,
+    publishedModels: models.filter((model) => model.currentStatus === '已发布').length,
+    validationFailedModels: models.filter((model) => model.latestValidationResult === '不通过').length,
+  };
 }
 
 /** Q-01 / REP-01：先分别预聚合元素数与发布数，再左连接，避免连接放大重复计数（需求 5.4） */
@@ -95,42 +98,8 @@ export class OntologyQueryService {
   constructor(private readonly store: OntologyStore) {}
 
   queryAssetList(input: AssetQueryInput): AssetQueryResult {
-    const statuses = normalizeStatuses(input.currentStatus);
-    const results = normalizeResults(input.latestValidationResult);
     const { page, pageSize } = normalizePaging(input);
-    const createdFrom = isEmpty(input.createdFrom)
-      ? undefined
-      : timestampOf(input.createdFrom as string, 'createdFrom');
-    const createdTo = isEmpty(input.createdTo)
-      ? undefined
-      : timestampOf(input.createdTo as string, 'createdTo');
-    const keyword = isEmpty(input.modelKeyword) ? undefined : (input.modelKeyword as string).trim();
-    const businessDomain = isEmpty(input.businessDomain)
-      ? undefined
-      : (input.businessDomain as string).trim();
-
-    const elementCounts = new Map<string, number>();
-    const releaseCounts = new Map<string, number>();
-    for (const model of this.store.models.list()) {
-      elementCounts.set(model.modelCode, activeElements(model).length);
-    }
-    for (const release of this.store.releases.list()) {
-      releaseCounts.set(release.modelCode, (releaseCounts.get(release.modelCode) ?? 0) + 1);
-    }
-
-    const matched = this.store.models.list().filter((model) => this.matches(model, {
-      keyword,
-      businessDomain,
-      statuses,
-      results,
-      createdFrom,
-      createdTo,
-    }));
-
-    const sorted = [...matched].sort((left, right) => {
-      const byUpdated = right.updatedAt.localeCompare(left.updatedAt);
-      return byUpdated !== 0 ? byUpdated : left.modelCode.localeCompare(right.modelCode);
-    });
+    const { sorted, elementCounts, releaseCounts } = this.resolve(input);
 
     const total = sorted.length;
     const offset = (page - 1) * pageSize;
@@ -145,7 +114,75 @@ export class OntologyQueryService {
       page,
       pageSize,
       totalPages: Math.ceil(total / pageSize),
+      summary: summarize(sorted),
     };
+  }
+
+  /** OPEN-04 导出取过滤后全量结果集，与顶部汇总同口径，不受分页限制 */
+  queryExportRows(input: AssetQueryInput): AssetExportRows {
+    const { sorted, elementCounts, releaseCounts } = this.resolve(input);
+    return {
+      rows: sorted.map((model) => this.toRow(model, elementCounts, releaseCounts)),
+      summary: summarize(sorted),
+    };
+  }
+
+  private resolve(input: AssetQueryInput): {
+    sorted: OntologyModelRecord[];
+    elementCounts: Map<string, number>;
+    releaseCounts: Map<string, number>;
+  } {
+    const statuses = normalizeStatuses(input.currentStatus);
+    const results = normalizeResults(input.latestValidationResult);
+    const createdFrom = isEmpty(input.createdFrom)
+      ? undefined
+      : timestampOf(input.createdFrom as string, 'createdFrom');
+    const createdTo = isEmpty(input.createdTo)
+      ? undefined
+      : timestampOf(input.createdTo as string, 'createdTo');
+    const releasedFrom = isEmpty(input.releasedFrom)
+      ? undefined
+      : timestampOf(input.releasedFrom as string, 'releasedFrom');
+    const releasedTo = isEmpty(input.releasedTo)
+      ? undefined
+      : timestampOf(input.releasedTo as string, 'releasedTo');
+    const keyword = isEmpty(input.modelKeyword) ? undefined : (input.modelKeyword as string).trim();
+    const businessDomain = isEmpty(input.businessDomain)
+      ? undefined
+      : (input.businessDomain as string).trim();
+
+    const elementCounts = new Map<string, number>();
+    const releaseCounts = new Map<string, number>();
+    const latestReleaseTimes = new Map<string, number>();
+    for (const model of this.store.models.list()) {
+      elementCounts.set(model.modelCode, activeElements(model).length);
+    }
+    for (const release of this.store.releases.list()) {
+      releaseCounts.set(release.modelCode, (releaseCounts.get(release.modelCode) ?? 0) + 1);
+      const releasedAt = Date.parse(release.releaseTime);
+      const known = latestReleaseTimes.get(release.modelCode);
+      if (known === undefined || releasedAt > known) {
+        latestReleaseTimes.set(release.modelCode, releasedAt);
+      }
+    }
+
+    const matched = this.store.models.list().filter((model) => this.matches(model, {
+      keyword,
+      businessDomain,
+      statuses,
+      results,
+      createdFrom,
+      createdTo,
+      releasedFrom,
+      releasedTo,
+    }, latestReleaseTimes));
+
+    const sorted = [...matched].sort((left, right) => {
+      const byUpdated = right.updatedAt.localeCompare(left.updatedAt);
+      return byUpdated !== 0 ? byUpdated : left.modelCode.localeCompare(right.modelCode);
+    });
+
+    return { sorted, elementCounts, releaseCounts };
   }
 
   private matches(
@@ -157,15 +194,32 @@ export class OntologyQueryService {
       results?: ValidationResult[];
       createdFrom?: number;
       createdTo?: number;
+      releasedFrom?: number;
+      releasedTo?: number;
     },
+    latestReleaseTimes: Map<string, number>,
   ): boolean {
-    if (filters.keyword !== undefined && !model.modelName.includes(filters.keyword)) return false;
+    // OPEN-01：关键词同时模糊匹配名称与编码（需求 §5.2.1 SQL 的 OR 口径）
+    if (
+      filters.keyword !== undefined &&
+      !model.modelName.includes(filters.keyword) &&
+      !model.modelCode.includes(filters.keyword)
+    ) {
+      return false;
+    }
     if (filters.businessDomain !== undefined && model.businessDomain !== filters.businessDomain) return false;
     if (filters.statuses !== undefined && !filters.statuses.includes(model.currentStatus)) return false;
     if (filters.results !== undefined && !filters.results.includes(model.latestValidationResult)) return false;
     const createdAt = Date.parse(model.createdAt);
     if (filters.createdFrom !== undefined && createdAt < filters.createdFrom) return false;
     if (filters.createdTo !== undefined && createdAt > filters.createdTo) return false;
+    // OPEN-02：无发布版本的模型在发布时间条件非空时不命中
+    if (filters.releasedFrom !== undefined || filters.releasedTo !== undefined) {
+      const releasedAt = latestReleaseTimes.get(model.modelCode);
+      if (releasedAt === undefined) return false;
+      if (filters.releasedFrom !== undefined && releasedAt < filters.releasedFrom) return false;
+      if (filters.releasedTo !== undefined && releasedAt > filters.releasedTo) return false;
+    }
     return true;
   }
 
