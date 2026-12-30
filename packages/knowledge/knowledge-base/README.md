@@ -136,6 +136,13 @@ const gateway = createKnowledgeClientGateway(api, { actorId: 'admin', roles: ['R
 作为 DSH 插件装载时由 `createKnowledgePlugin(config)` 构造，`runtimeConfig` 覆盖构造期配置；
 事件通道优先级为 `config.events` → `ctx.emit` → 内存收集器。
 
+插件形状按上游真实 seam 对齐（与 D1 同构）：模块导出 `inject = ['tools']`（cordis 据此注入服务，
+不声明则 `ctx.tools` 不被注入、工具注册静默失效）；包根入口 `dist/index.js` 的 `default` 即插件对象
+（`export *` 不转发 default，缺该行会被 `registry.plugin` 判 `invalid plugin`、entry 不激活）；
+工具带 `output { schema, render }` 与异步 `execute`，注册完成后经 `ctx.logger.info` 输出全部工具名供启动日志核验。
+与 D1 的一处有意差异：`ctx.tools` 缺失时本包保持容忍语义（不抛错、不注册、不回执），以支持无工具宿主的纯服务装载。
+真实装载由根 `platform/` 基座核验，**结论以 smoke 证据为准，未通过前不宣称已验证**。
+
 ## 非目标（Slice 4）
 
 FUNC-10 / FUNC-29 作废、B-09~B-12 本体抽取 / ABox 落库 / 失效 / 清理、Q-06、S10 图谱查询、

@@ -81,6 +81,8 @@
 `package.json` 的 `dsh.client`：`id=ui-knowledge`、`runtime=client`、`entry=./dist/client.js`，
 并列出 `menu-kb` 与 5 个屏幕；`exports["./client"]` 指向同一入口。
 `apply(ctx)` 通过 `ctx.provide('knowledge-ui', knowledgeClientManifest)` 贡献清单。
+包根入口 `dist/index.js` 的 `default` 即插件对象（`export *` 不转发 default，缺该行 cordis 会判
+`invalid plugin` 且 entry 不激活，启动图与 combo 产物随之缺失）。
 
 DSH 运行时未引入（仅 optional peerDependency 声明），**未在真实 DSH 运行时中装载验证**。
 渲染器输出离线 HTML（含 `data-screen-id` / `data-element-id` / `data-action-id` / `data-supplement-ref` 等溯源属性），
