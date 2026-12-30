@@ -1,6 +1,6 @@
 /**
  * 权限台账：取自 yaml/m5-actor-model.yaml。
- * 本切片只登记本体建模域相关角色与权限（ROLE-01、ROLE-AUTO-01），
+ * 登记本体建模域（ROLE-01、ROLE-AUTO-01）与知识库域（ROLE-02、ROLE-AUTO-02）角色与权限，
  * dataScope 保留为可扩展参数，首版不实现账号/多租户/行级数据权限。
  */
 
@@ -33,6 +33,24 @@ export const PERMISSIONS: readonly PermissionDefinition[] = [
   { permissionId: 'PERM-B-03', targetType: 'BEHAVIOR', targetRef: 'B-03', dataScope: 'ALL' },
   { permissionId: 'PERM-B-04', targetType: 'BEHAVIOR', targetRef: 'B-04', dataScope: 'ALL' },
   { permissionId: 'PERM-B-05', targetType: 'BEHAVIOR', targetRef: 'B-05', dataScope: 'ALL' },
+  /* ===== D2 知识库域 ===== */
+  { permissionId: 'PERM-FUNC-06', targetType: 'BEHAVIOR', targetRef: 'FUNC-06', dataScope: 'ALL' },
+  { permissionId: 'PERM-FUNC-07', targetType: 'BEHAVIOR', targetRef: 'FUNC-07', dataScope: 'ALL' },
+  { permissionId: 'PERM-FUNC-08', targetType: 'BEHAVIOR', targetRef: 'FUNC-08', dataScope: 'ALL' },
+  { permissionId: 'PERM-FUNC-09', targetType: 'BEHAVIOR', targetRef: 'FUNC-09', dataScope: 'ALL' },
+  { permissionId: 'PERM-FUNC-10', targetType: 'BEHAVIOR', targetRef: 'FUNC-10', dataScope: 'ALL' },
+  { permissionId: 'PERM-FUNC-29', targetType: 'BEHAVIOR', targetRef: 'FUNC-29', dataScope: 'ALL' },
+  { permissionId: 'PERM-FUNC-11', targetType: 'BEHAVIOR', targetRef: 'FUNC-11', dataScope: 'ALL' },
+  { permissionId: 'PERM-FUNC-33', targetType: 'BEHAVIOR', targetRef: 'FUNC-33', dataScope: 'ALL' },
+  { permissionId: 'PERM-FUNC-34', targetType: 'BEHAVIOR', targetRef: 'FUNC-34', dataScope: 'ALL' },
+  { permissionId: 'PERM-Q-02', targetType: 'BEHAVIOR', targetRef: 'Q-02', dataScope: 'ALL' },
+  { permissionId: 'PERM-B-07', targetType: 'BEHAVIOR', targetRef: 'B-07', dataScope: 'ALL' },
+  // B-09~B-12 属 Slice 4，仅按 yaml 登记权限元数据
+  { permissionId: 'PERM-B-09', targetType: 'BEHAVIOR', targetRef: 'B-09', dataScope: 'ALL' },
+  { permissionId: 'PERM-B-10', targetType: 'BEHAVIOR', targetRef: 'B-10', dataScope: 'ALL' },
+  { permissionId: 'PERM-B-11', targetType: 'BEHAVIOR', targetRef: 'B-11', dataScope: 'ALL' },
+  { permissionId: 'PERM-B-12', targetType: 'BEHAVIOR', targetRef: 'B-12', dataScope: 'ALL' },
+  { permissionId: 'PERM-B-13', targetType: 'BEHAVIOR', targetRef: 'B-13', dataScope: 'ALL' },
 ];
 
 export const ROLES: readonly RoleDefinition[] = [
@@ -55,6 +73,28 @@ export const ROLES: readonly RoleDefinition[] = [
     roleId: 'ROLE-AUTO-01',
     name: '本体校验器',
     permissions: ['PERM-B-01', 'PERM-B-02', 'PERM-B-03', 'PERM-B-04', 'PERM-B-05'],
+  },
+  {
+    roleId: 'ROLE-02',
+    name: '知识库管理员',
+    permissions: [
+      'PERM-FUNC-06',
+      'PERM-FUNC-07',
+      'PERM-FUNC-08',
+      'PERM-FUNC-09',
+      'PERM-FUNC-10',
+      'PERM-FUNC-29',
+      'PERM-FUNC-11',
+      'PERM-FUNC-33',
+      'PERM-FUNC-34',
+      'PERM-Q-02',
+      'PERM-Q-06',
+    ],
+  },
+  {
+    roleId: 'ROLE-AUTO-02',
+    name: '文档索引器',
+    permissions: ['PERM-B-07', 'PERM-B-09', 'PERM-B-10', 'PERM-B-11', 'PERM-B-12', 'PERM-B-13'],
   },
 ];
 

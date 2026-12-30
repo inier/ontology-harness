@@ -67,6 +67,11 @@ export interface ClientElementContribution {
   /** 绑定的视图字段名；BUTTON/GRID 无绑定 */
   readonly dataBinding?: string;
   readonly optionsRef?: OptionSetRef;
+  /**
+   * 直接给定候选值：用于 D2 知识库枚举与 DOC_TYPE 字典等未纳入 OPTION_SETS 的取值集合。
+   * 与 optionsRef 二选一；渲染优先级 state.options > optionValues > optionsRef。
+   */
+  readonly optionValues?: readonly string[];
   /** 非 yaml 建模、按需求文档增补的元素溯源编号 */
   readonly supplementRef?: string;
 }
@@ -76,6 +81,7 @@ export interface ClientGridColumn {
   readonly label: string;
   readonly controlType?: ControlType;
   readonly optionsRef?: OptionSetRef;
+  readonly optionValues?: readonly string[];
   readonly editable?: boolean;
   readonly required?: boolean;
 }

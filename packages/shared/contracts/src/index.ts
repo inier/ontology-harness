@@ -9,3 +9,7 @@ export * from './agent-app-port.js';
 export * from './report-rep01.js';
 export * from './client-ui-contracts.js';
 export * from './client-gateway.js';
+export * from './report-rep02.js';
+export * from './knowledge-events.js';
+export * from './knowledge-base-port.js';
+export * from './knowledge-client-gateway.js';
