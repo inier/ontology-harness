@@ -152,5 +152,6 @@ FUNC-10 / FUNC-29 作废、B-09~B-12 本体抽取 / ABox 落库 / 失效 / 清�
 ## 验证状态
 
 本包单测覆盖规则、状态机、仓储事务、六个服务、解析 worker、provider 适配器、
-权限守卫、工具与插件装载。构建与测试在 SDLC 自测步统一执行；
-**未在真实 DSH 运行时中装载验证**，同进程接线由 `@ontology-harness/knowledge-base-bundle` 的 e2e 演示覆盖。
+权限守卫、工具与插件装载。同进程接线由 `@ontology-harness/knowledge-base-bundle` 的 e2e 演示覆盖。
+**已在真实 DSH 运行时（隔离 profile，D1+D2 并存）装载验证**：10 个 `kb_*` 工具注册回执出现在启动
+stdout，启动图与 Client 产物齐备，stderr 无装载错误；装载冒烟 10/10 通过。

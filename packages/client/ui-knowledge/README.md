@@ -84,7 +84,8 @@
 包根入口 `dist/index.js` 的 `default` 即插件对象（`export *` 不转发 default，缺该行 cordis 会判
 `invalid plugin` 且 entry 不激活，启动图与 combo 产物随之缺失）。
 
-DSH 运行时未引入（仅 optional peerDependency 声明），**未在真实 DSH 运行时中装载验证**。
+DSH 运行时未引入（仅 optional peerDependency 声明）。**已在真实 DSH 运行时（隔离 profile，D1+D2 并存）
+验证装载**：本包进入启动图、Client 入口产物可取且含 `__ModuleLoader__.load` 注册，组合树含 `ui-knowledge` 行。
 渲染器输出离线 HTML（含 `data-screen-id` / `data-element-id` / `data-action-id` / `data-supplement-ref` 等溯源属性），
 不含浏览器事件绑定与真实前端框架；真实 DSH 前端渲染验收属后续切片。
 
