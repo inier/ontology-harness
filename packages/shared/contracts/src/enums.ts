@@ -42,3 +42,44 @@ export const LINK_ENDPOINT_SEPARATOR = '->';
 
 /** 非链接类型 relatedDefKey 的多引用分隔约定 */
 export const RELATED_KEY_SEPARATOR = ',';
+
+/* ===== D2 知识库域（AGG-KNOWLEDGE-BASE），逐字取自 yaml/m1-object-model.yaml ===== */
+
+/** KnowledgeBase.kbStatus / lifecycle */
+export const KB_STATUSES = ['草稿', '已启用', '已停用', '已作废'] as const;
+export type KbStatus = (typeof KB_STATUSES)[number];
+
+/** KnowledgeDocument.docStatus（对齐 jonex pending/parsing/ready/failed/deleting/deleted） */
+export const DOC_STATUSES = ['待解析', '解析中', '已索引', '解析失败', '作废中', '已作废'] as const;
+export type DocStatus = (typeof DOC_STATUSES)[number];
+
+/** KnowledgeDataSource.accessType */
+export const ACCESS_TYPES = ['文件上传', 'API 拉取', '对象存储', 'API 推送'] as const;
+export type AccessType = (typeof ACCESS_TYPES)[number];
+
+/** KnowledgeDocument.docType：DictionaryRef DICT-DOC-TYPE / DOC_TYPE */
+export const DOC_TYPES = [
+  'PDF',
+  'WORD',
+  'MARKDOWN',
+  'TXT',
+  'HTML',
+  'URL',
+  'EXCEL',
+  'IMAGE',
+  'AUDIO',
+  'VIDEO',
+] as const;
+export type DocType = (typeof DOC_TYPES)[number];
+
+/** KnowledgeBase.ontologyEnabled / KnowledgeDataSource.enabledStatus 复用 ENABLED_STATUSES */
+export const ONTOLOGY_ENABLED_DEFAULT: EnabledStatus = '停用';
+export const DATA_SOURCE_ENABLED_DEFAULT: EnabledStatus = '启用';
+
+/**
+ * 异步解析任务状态：yaml 未建模，按需求 §2.2.7 B-07「解析任务异步持久化与终态回写」增补，
+ * 与 jonex 任务生命周期（待执行/执行中/成功/失败）对齐；溯源见 REP02_SUPPLEMENT 同类约定。
+ */
+export const PARSE_TASK_STATUSES = ['待执行', '执行中', '成功', '失败'] as const;
+export type ParseTaskStatus = (typeof PARSE_TASK_STATUSES)[number];
+export const PARSE_TASK_STATUS_SOURCE_REF = '需求规格说明书-V9 §2.2.7 B-07';

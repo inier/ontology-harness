@@ -1,0 +1,22 @@
+import { fileURLToPath } from 'node:url';
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  resolve: {
+    alias: {
+      '@ontology-harness/contracts': fileURLToPath(
+        new URL('../../shared/contracts/src/index.ts', import.meta.url),
+      ),
+      '@ontology-harness/knowledge-base': fileURLToPath(
+        new URL('../../knowledge/knowledge-base/src/index.ts', import.meta.url),
+      ),
+      '@ontology-harness/ui-knowledge': fileURLToPath(
+        new URL('../../client/ui-knowledge/src/index.ts', import.meta.url),
+      ),
+    },
+  },
+  test: {
+    environment: 'node',
+    include: ['tests/**/*.test.ts'],
+  },
+});

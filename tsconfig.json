@@ -4,6 +4,9 @@
     { "path": "packages/shared/contracts" },
     { "path": "packages/ontology/modeling" },
     { "path": "packages/client/ui-ontology" },
-    { "path": "packages/bundle/ontology-harness" }
+    { "path": "packages/bundle/ontology-harness" },
+    { "path": "packages/knowledge/knowledge-base" },
+    { "path": "packages/client/ui-knowledge" },
+    { "path": "packages/bundle/knowledge-base" }
   ]
 }

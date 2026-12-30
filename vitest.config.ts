@@ -13,6 +13,12 @@ export default defineConfig({
       '@ontology-harness/ui-ontology': fileURLToPath(
         new URL('./packages/client/ui-ontology/src/index.ts', import.meta.url),
       ),
+      '@ontology-harness/knowledge-base': fileURLToPath(
+        new URL('./packages/knowledge/knowledge-base/src/index.ts', import.meta.url),
+      ),
+      '@ontology-harness/ui-knowledge': fileURLToPath(
+        new URL('./packages/client/ui-knowledge/src/index.ts', import.meta.url),
+      ),
     },
   },
   test: {
@@ -28,6 +34,9 @@ export default defineConfig({
         'platform/lib/**/*.mjs',
         'platform/*.mjs',
       ],
+      // 默认排除含 **/*{.,-}test.*，会把 S09 源码 search-test.ts / kb-search-test.ts 误判为测试文件；
+      // include 已限定源码路径，这里只排除声明文件
+      exclude: ['**/*.d.ts'],
       thresholds: {
         lines: 80,
         branches: 80,

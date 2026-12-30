@@ -1,0 +1,94 @@
+import {
+  DOC_TYPES,
+  DomainError,
+  ERROR_CODES,
+  type KbSearchHitView,
+  type KbSearchView,
+  type RetrievalMode,
+} from '@ontology-harness/contracts';
+import type { KbSearchInput } from '../dtos/index.js';
+import type { GraphRetrievalProvider, RetrievalProvider } from '../contracts/retrieval-provider.js';
+import type { KnowledgeStore } from '../repository/repository.js';
+import { requireKb, requireNonEmpty } from './support.js';
+
+export const DEFAULT_SEARCH_TOP_K = 5;
+export const MAX_SEARCH_TOP_K = 50;
+const SUMMARY_LENGTH = 80;
+
+/** FUNC-11 知识检索测试：普通 RAG；图谱增强不可用时降级（需求 Q-3-01） */
+export class KnowledgeSearchService {
+  constructor(
+    private readonly store: KnowledgeStore,
+    private readonly retrievalProvider: RetrievalProvider,
+    private readonly graphProvider: GraphRetrievalProvider,
+  ) {}
+
+  search(input: KbSearchInput): KbSearchView {
+    const kb = requireKb(this.store, input.kbCode);
+    if (kb.kbStatus !== '已启用') {
+      throw new DomainError(ERROR_CODES.PRECONDITION_FAILED, '仅已启用的知识库可执行检索测试', {
+        behaviorRef: 'FUNC-11',
+        kbCode: kb.kbCode,
+        kbStatus: kb.kbStatus,
+      });
+    }
+    const keyword = requireNonEmpty(input.keyword, '检索关键词不能为空', 'keyword');
+    const topK = input.topK ?? DEFAULT_SEARCH_TOP_K;
+    if (!Number.isInteger(topK) || topK < 1 || topK > MAX_SEARCH_TOP_K) {
+      throw new DomainError(ERROR_CODES.INVALID_QUERY_PARAM, `返回条数必须是 1～${MAX_SEARCH_TOP_K} 的整数`, {
+        attribute: 'topK',
+        value: topK,
+      });
+    }
+    if (input.docType !== undefined && !DOC_TYPES.includes(input.docType)) {
+      throw new DomainError(ERROR_CODES.INVALID_QUERY_PARAM, '文档类型不在 DOC_TYPE 字典范围内', {
+        attribute: 'docType',
+        value: input.docType,
+      });
+    }
+
+    const request = { kbCode: kb.kbCode, keyword, docType: input.docType, topK };
+    let mode: RetrievalMode = '普通 RAG';
+    let degraded = false;
+    let degradeReason: string | undefined;
+    let hits = this.retrievalProvider.search(request);
+    if (input.graphEnhanced === true) {
+      if (this.graphProvider.available()) {
+        mode = '本体图谱增强';
+        hits = this.graphProvider.search(request);
+      } else {
+        degraded = true;
+        degradeReason = this.graphProvider.unavailableReason();
+      }
+    }
+
+    const chunks = new Map(this.store.chunks.list().map((chunk) => [chunk.chunkCode, chunk]));
+    const documents = new Map(this.store.documents.list().map((doc) => [doc.docCode, doc]));
+    const views: KbSearchHitView[] = [];
+    for (const hit of hits) {
+      const chunk = chunks.get(hit.chunkCode);
+      const document = documents.get(hit.docCode);
+      if (!chunk || !document || document.docStatus !== '已索引') continue;
+      const summary = [...chunk.chunkContent];
+      views.push({
+        chunkCode: chunk.chunkCode,
+        chunkSeq: chunk.chunkSeq,
+        docCode: document.docCode,
+        docName: document.docName,
+        chunkSummary:
+          summary.length > SUMMARY_LENGTH ? `${summary.slice(0, SUMMARY_LENGTH).join('')}…` : chunk.chunkContent,
+        score: hit.score,
+        indexRef: hit.indexRef,
+      });
+    }
+    return {
+      kbCode: kb.kbCode,
+      keyword,
+      hits: views,
+      totalHits: views.length,
+      retrievalMode: mode,
+      degraded,
+      degradeReason,
+    };
+  }
+}

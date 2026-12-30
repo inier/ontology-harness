@@ -1,0 +1,52 @@
+{
+  "name": "@ontology-harness/knowledge-base",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "知识库域 Host 服务插件包：数据源接入、文档入库、多模态异步解析与状态机、分块向量索引、普通 RAG 检索与 REP-02 查询（D2 基础链路纵切）",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "README.md"],
+  "dsh": {
+    "plugin": {
+      "id": "knowledge-base",
+      "runtime": "host",
+      "entry": "./dist/plugin.js",
+      "provides": ["knowledgeBase"],
+      "tools": [
+        "kb_save",
+        "kb_toggle",
+        "kb_data_source_save",
+        "kb_data_source_sync",
+        "kb_document_upload",
+        "kb_document_push",
+        "kb_document_parse",
+        "kb_parse_task_run",
+        "kb_document_query",
+        "kb_search"
+      ]
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh": "*"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ontology-harness/contracts": "workspace:*"
+  }
+}

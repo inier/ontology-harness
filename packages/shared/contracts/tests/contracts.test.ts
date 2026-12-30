@@ -50,14 +50,33 @@ describe('枚举逐字对齐 yaml/m1', () => {
 });
 
 describe('行为与权限台账一致性', () => {
-  it('本切片 14 个行为齐全，B-06 只声明契约不实现', () => {
-    expect(BEHAVIOR_IDS).toEqual([
+  it('本体建模域 14 个行为齐全且顺序不变，B-06 只声明契约不实现', () => {
+    const ontologyIds = [
       'FUNC-01', 'FUNC-02', 'FUNC-03', 'FUNC-04', 'FUNC-05', 'FUNC-27', 'FUNC-28', 'Q-01',
       'B-01', 'B-02', 'B-03', 'B-04', 'B-05', 'B-06',
-    ]);
+    ];
+    expect(BEHAVIOR_IDS.slice(0, ontologyIds.length)).toEqual(ontologyIds);
     expect(findBehavior('B-06')?.implementedInSlice).toBe(false);
     expect(findBehavior('B-06')?.ownerAggregate).toBe('AGG-AGENT-APP');
     expect(findBehavior('不存在')).toBeUndefined();
+  });
+
+  it('知识库域行为按加法追加在台账尾部，Slice 4 行为只登记不实现', () => {
+    expect(BEHAVIOR_IDS.slice(14)).toEqual([
+      'FUNC-06', 'FUNC-07', 'FUNC-08', 'FUNC-09', 'FUNC-11', 'FUNC-33', 'FUNC-34', 'Q-02',
+      'B-07', 'B-13', 'FUNC-10', 'FUNC-29',
+    ]);
+    for (const id of BEHAVIOR_IDS.slice(14)) {
+      expect(findBehavior(id)?.ownerAggregate).toBe('AGG-KNOWLEDGE-BASE');
+    }
+    expect(findBehavior('FUNC-08')?.syncTriggers).toEqual(['B-07']);
+    expect(findBehavior('FUNC-09')?.syncTriggers).toEqual(['B-06']);
+    expect(findBehavior('FUNC-34')?.syncTriggers).toEqual(['B-13']);
+    expect(findBehavior('Q-02')?.queryReportRef).toBe('REP-02');
+    expect(findBehavior('B-07')?.requiredPermissions).toEqual([]);
+    expect(findBehavior('B-13')?.requiredPermissions).toEqual([]);
+    expect(findBehavior('FUNC-10')?.implementedInSlice).toBe(false);
+    expect(findBehavior('FUNC-29')?.implementedInSlice).toBe(false);
   });
 
   it('syncTriggers 与 yaml/m2 一致', () => {
