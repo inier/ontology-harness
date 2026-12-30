@@ -25,7 +25,9 @@ export const KNOWLEDGE_SCREENS: readonly ClientScreenSpec[] = [
 /** Client 界面插件贡献清单：S05~S09 完整屏幕规格 + 17 个行动点（含 2 个 Slice 4 非目标占位） */
 export const knowledgeClientManifest: ClientPluginManifest = {
   id: KNOWLEDGE_UI_PLUGIN_ID,
+  platform: 'web',
   entry: './dist/client.js',
+  browserEntry: './lib/client.js',
   menus: [KNOWLEDGE_MENU],
   screens: KNOWLEDGE_SCREENS,
 };

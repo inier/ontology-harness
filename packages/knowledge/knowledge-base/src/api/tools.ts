@@ -15,6 +15,7 @@ import {
 } from '@ontology-harness/contracts';
 import type { ActorContext } from '../dtos/index.js';
 import type { KnowledgeApi } from './knowledge-api.js';
+import { adaptKnowledgeTool, type KnowledgeToolSpec } from './tool-adapter.js';
 
 function argError(message: string, attribute: string): DomainError {
   return new DomainError(ERROR_CODES.REQUIRED_FIELD_MISSING, message, { attribute });
@@ -108,7 +109,7 @@ const EXPORT_FORMATS = REP02_EXPORT_FORMATS.map((item) => item.format);
 
 /** 面向模型的 kb_* 工具：behaviorRef 与 yaml/m2 一一对应，权限由 KnowledgeApi 守卫 */
 export function createKnowledgeTools(api: KnowledgeApi, actor: ActorContext): ToolDefinitionLike[] {
-  return [
+  const specs: KnowledgeToolSpec[] = [
     {
       name: 'kb_save',
       description: '新建或维护知识库（FUNC-06）；给出 kbCode 表示维护既有知识库',
@@ -340,4 +341,5 @@ export function createKnowledgeTools(api: KnowledgeApi, actor: ActorContext): To
         }),
     },
   ];
+  return specs.map(adaptKnowledgeTool);
 }

@@ -12,9 +12,13 @@ import { DEFAULT_DATA_FILE } from '../src/repository/json-file-store.js';
 import { createMemoryStore } from '../src/repository/repository.js';
 import {
   DEFAULT_PLUGIN_ACTOR,
+  ONTOLOGY_PLUGIN_INJECT,
   ONTOLOGY_PLUGIN_NAME,
   ONTOLOGY_SERVICE_KEY,
+  apply as moduleApply,
   createOntologyPlugin,
+  inject,
+  name as moduleName,
   ontologyPlugin,
 } from '../src/plugin.js';
 import { VALID_ELEMENTS } from './helpers.js';
@@ -23,18 +27,26 @@ interface StubContext extends CordisContextLike {
   provided: Map<string, unknown>;
   registered: ToolDefinitionLike[];
   emitted: { eventName: string; payload: unknown }[];
+  logs: string[];
 }
 
 function stubContext(options: { emit?: boolean; tools?: boolean } = {}): StubContext {
   const provided = new Map<string, unknown>();
   const registered: ToolDefinitionLike[] = [];
   const emitted: { eventName: string; payload: unknown }[] = [];
+  const logs: string[] = [];
   const ctx: StubContext = {
     provided,
     registered,
     emitted,
+    logs,
     provide(name, service) {
       provided.set(name, service);
+    },
+    logger: {
+      info(message: string) {
+        logs.push(message);
+      },
     },
   };
   if (options.tools !== false) {
@@ -79,11 +91,59 @@ describe('Host 插件入口', () => {
     expect(ctx.registered.map((tool) => tool.name)).toContain('ontology_asset_query');
   });
 
-  it('ctx 无工具注册表时只贡献服务，不抛错', () => {
+  it('ctx 无工具注册表时显式失败，不静默跳过工具注册（GAP-04）', () => {
     const ctx = stubContext({ tools: false });
-    createOntologyPlugin({ store: createMemoryStore() }).apply(ctx);
+    expect(() => createOntologyPlugin({ store: createMemoryStore() }).apply(ctx)).toThrowError(
+      /宿主未注入 tools 服务/,
+    );
     expect(ctx.provided.has('ontology')).toBe(true);
     expect(ctx.registered).toEqual([]);
+  });
+
+  it('声明 inject=[tools]，插件对象与模块导出口径一致', () => {
+    expect(ONTOLOGY_PLUGIN_INJECT).toEqual(['tools']);
+    expect(inject).toEqual(['tools']);
+    expect(moduleName).toBe(ONTOLOGY_PLUGIN_NAME);
+    expect(createOntologyPlugin().inject).toEqual(['tools']);
+    expect(ontologyPlugin.inject).toEqual(['tools']);
+    expect(moduleApply).toBe(ontologyPlugin.apply);
+  });
+
+  it('注册后通过 ctx.logger 输出全部已注册工具名，供启动日志核验', () => {
+    const ctx = stubContext();
+    createOntologyPlugin({ store: createMemoryStore() }).apply(ctx);
+    expect(ctx.logs).toHaveLength(1);
+    const line = ctx.logs[0] as string;
+    for (const name of ctx.registered.map((tool) => tool.name)) {
+      expect(line).toContain(name);
+    }
+    expect(line).toContain('registered tools:');
+  });
+
+  it('工具带 output{schema,render} 与异步 execute，符合宿主注册表形状（GAP-05）', async () => {
+    const ctx = stubContext();
+    createOntologyPlugin({ store: createMemoryStore() }).apply(ctx);
+    for (const tool of ctx.registered) {
+      expect(tool.output.schema).toEqual({ type: 'object', additionalProperties: true });
+      expect(typeof tool.output.render).toBe('function');
+      expect(typeof tool.execute).toBe('function');
+    }
+    const created = (await ctx.registered[0]!.execute({
+      modelName: '供应链本体',
+      businessDomain: '供应链',
+    })) as { modelCode: string };
+    const blocks = ctx.registered[0]!.output.render({}, created);
+    expect(blocks).toEqual([{ type: 'text', text: JSON.stringify(created, null, 2) }]);
+    const report = (await ctx.registered[6]!.execute({})) as { total: number };
+    expect(report.total).toBe(1);
+  });
+
+  it('execute 透传业务异常，不吞权限错误', async () => {
+    const ctx = stubContext();
+    createOntologyPlugin({ store: createMemoryStore(), actor: { actorId: 'guest', roles: [] } }).apply(ctx);
+    await expect(
+      ctx.registered[0]!.execute({ modelName: '越权本体', businessDomain: '供应链' }),
+    ).rejects.toThrowError('所需的权限');
   });
 
   it('默认主体为 ROLE-01，注册的工具可直接完成建模', () => {

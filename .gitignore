@@ -3,6 +3,13 @@ node_modules/
 dist/
 *.tsbuildinfo
 
+# Client 浏览器产物（esbuild 生成，随 build 重建）
+packages/*/*/lib/
+
+# 平台运行时：隔离安装的 DSH、项目自包含 DSH home（profile/日志/状态/报告）
+platform/.runtime/
+.dsh-home/
+
 # logs & local runtime data
 *.log
 .env

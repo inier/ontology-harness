@@ -2,8 +2,11 @@
 
 本体驱动 Harness 的 DSH 插件 monorepo。当前交付 **阶段三 Slice 3：知识库域（D2）核心链路**
 （知识库/数据源/文档维护、四种接入方式、多模态异步解析任务与文档状态机、分块与向量索引、
-普通 RAG 检索、Q-02 / REP-02 查询与导出、S05~S09 完整界面）。
+普通 RAG 检索、Q-02 / REP-02 查询与导出、S05~S09 完整界面），
+并已合并 **Slice P：可运行平台基座**（锁定 DSH 运行时 + `ontology-harness` profile + 一键安装/启动/停止/冒烟），
+把插件组合成可浏览器访问的平台实例。
 Slice 2 的本体建模域（D1）端到端收口已交付并在本仓库内保留，两个域各自独立成包（C-03）。
+Slice P 不新增业务功能，Slice 3~8 的域能力与回归都以本基座为统一启动入口。
 
 语义唯一来源是仓库根目录 `yaml/` 下的七模型（M1/M2/M3/M5/M6/M7/MU）。代码中的枚举、字段、状态机、
 校验项、权限、报表口径、屏幕元素与界面操作点均逐条溯源到 yaml 编号；yaml 只在开发期作为规格读取，
@@ -26,28 +29,40 @@ packages/
                             凭据加解密与脱敏、权限守卫、10 个 kb_* 工具、Client 网关、插件入口
   client/ui-knowledge       D2 Client 界面插件：MU menu-kb 与 S05~S09 完整屏幕规格、17 行动点控制器、纯 TS 渲染器
   bundle/knowledge-base     D2 DSH 组合包：dsh.bundle + cordis.patch.yml，并承载 Host↔Client 真实链路集成与知识库端到端演示
+platform/                   平台装配层：运行时版本锁定、profile 安装、启动/停止/冒烟脚本与其单元测试
 yaml/                       七模型 YAML（语义来源，只读）
 ```
 
 D1 与 D2 之间不互相 import 内部实现，只共用 `shared/contracts`（C-03）。
 
+运行期还会生成两个**不入库**目录：`platform/.runtime/`（npm 模式隔离安装的 DSH）与
+`.dsh-home/`（项目自包含 DSH home：profile、日志、运行状态、冒烟报告）。
+
 ## 环境与命令
 
-需要 Node.js ≥ 22、pnpm ≥ 10（验证环境：Node v22.23.5 / pnpm 11.25.0）。
+需要 Node.js `^22.19.0 || >=24.0.0`（上游 DSH engines 口径，**Node 23 不在支持范围**）、pnpm ≥ 10
+（验证环境：Node v22.23.5 / pnpm 11.25.0）。
 
 ```bash
 pnpm install          # 安装工作区依赖
-pnpm build            # tsc -b 逐包编译（composite project references）
-pnpm typecheck        # 类型检查
-pnpm test             # 各包 vitest run
-pnpm test:coverage    # 根聚合覆盖率（行/分支/函数/语句阈值 80%）
+pnpm build            # tsc -b 逐包编译 + 生成 Client 浏览器产物 lib/client.js
+pnpm typecheck        # 类型检查（只做 tsc -b）
+pnpm test             # 各包 vitest run + 平台装配层 vitest run
+pnpm test:platform    # 只跑 platform/tests（不触网、不依赖真实 DSH）
+pnpm test:coverage    # 根聚合覆盖率（行/分支/函数/语句阈值 80%，含 platform）
 pnpm smoke            # 编译后运行 D1 Host 端到端 smoke（19 步真实断言，失败返回非零退出码）
 pnpm demo:ui          # 编译后运行 D1 UI 端到端演示（21 行动点，产出 HTML/日志/JSON 报告/CSV+XLSX）
 pnpm demo:kb          # 编译后运行 D2 知识库端到端演示（17 行动点，产出 HTML/日志/JSON 报告/REP-02 CSV+XLSX）
+pnpm platform:install # 安装锁定版 DSH 运行时并组装 ontology-harness profile
+pnpm platform:start   # 后台启动 Web 平台，打印可访问地址（含 token）
+pnpm platform:stop    # 停止平台并有界等待端口释放
+pnpm platform:smoke   # 对运行中的平台做 7 项装载断言，产出脱敏报告
 ```
 
 测试不需要先构建：各包 `vitest.config.ts` 与根 `vitest.config.ts` 均把工作区包名别名到 `src/index.ts`。
-`smoke`、`demo:ui` 与 `demo:kb` 加载 `dist`，故必须先 build（脚本已内置 `pnpm -r build`）。
+`platform/tests` 全部走依赖注入，不触网、不依赖真实 DSH 安装。
+`smoke`、`demo:ui` 与 `demo:kb` 加载 `dist`，故必须先 build（脚本已内置 `pnpm -r build`）；
+`platform:start` 同样加载 `dist` 与 `lib/client.js`，故必须先 `pnpm build`。
 
 `demo:ui` / `demo:kb` 可指定产物目录，便于把证据落到工单产物区：
 
@@ -55,6 +70,27 @@ pnpm demo:kb          # 编译后运行 D2 知识库端到端演示（17 行动�
 pnpm --filter @ontology-harness/ontology-harness-bundle demo:ui <输出目录>
 pnpm --filter @ontology-harness/knowledge-base-bundle demo:kb <输出目录>
 ```
+
+## 平台启动（Slice 3~8 统一基线）
+
+```bash
+pnpm install && pnpm build     # 先产出 dist 与 Client 浏览器产物 lib/client.js
+pnpm platform:install          # 装 DSH 运行时 + 建 profile + link 四个包 + 装 logger exporter + 落盘组合树
+pnpm platform:start            # 打印 dsh web: http://127.0.0.1:3080/?token=...
+pnpm platform:smoke            # 7 项装载断言，全部 PASS 才算平台可用
+pnpm platform:stop
+```
+
+- 运行时锁定 `@deepseek-ai/dsh@0.2.1-alpha.4`（见 `platform/runtime-version.json`）；
+  **不修改、不复制 DSH 源码**，本仓库只保留装配层与插件。
+- 三种模式：`DSH_BIN`（已装好的可执行文件）> `DSH_SOURCE_DIR`（本地只读源码，用 tsx 跑上游 CLI）>
+  默认 npm 隔离安装到 `platform/.runtime/`。
+- 端口用 `DSH_PORT` 指定（默认 3080）；端口被占用时 `platform:start` 直接失败，**不静默换端口**。
+- token 只打印到控制台，不写入运行状态文件；冒烟报告落盘前统一脱敏。
+- `web` 模板不带 cordis logger exporter，`ctx.logger.info` 会被静默丢弃；平台用官方 `--patch` 叠加
+  `platform/cordis.observability.yml`（上游 console exporter）补齐日志出口，Host 工具注册回执才可断言。
+  该覆盖层只属平台基座，不进业务组合包。
+- 完整环境变量、装载机制、7 项断言口径与故障排查表见 [`platform/README.md`](platform/README.md)。
 
 ## 本切片范围（Slice 3：知识库域 D2）
 
@@ -100,10 +136,14 @@ FUNC-10 / FUNC-29 作废、B-09~B-12 本体抽取/ABox 写入/失效/清理、Q-
 B-06 知识库侧只交付**端口契约 + 默认事件实现**：停用时发 `KNOWLEDGE_BASE_DISABLED`，
 联动失效绑定/标记应用计数如实返回 0（D4 未落地），不实现 R-04 判定与 D4 落库。
 
-## Slice 2 范围（本体建模域 D1，已交付）
+## Slice 2 范围（本体建模域 D1，已交付）与平台基座（Slice P）
+
+Slice P 只新增装配层与插件装载适配，业务能力沿用下表（Slice 2 收口结果）：
 
 | 能力 | yaml 行为 / 需求编号 | 落地位置 |
 | --- | --- | --- |
+| 锁定 DSH 运行时并一键安装/启动/停止/冒烟 | 工单 Slice P 目标 1~4 | `platform/`（`runtime-version.json` + 四个脚本 + `lib/`） |
+| Host/Client 插件按上游真实 seam 装载 | C-01 | `modeling/src/plugin.ts`、`modeling/src/api/tool-adapter.ts`、`client/scripts/build-client.mjs` |
 | 新建/维护本体模型与六类元素定义 | FUNC-01 | `OntologyModelService` |
 | 一致性校验并追加校验记录 | FUNC-02 → B-03 | `ValidationService` |
 | 发布版本并登记语义注册表条目 | FUNC-03 → B-01 → B-02 | `OntologyApi.publishModel` |
@@ -186,6 +226,9 @@ D2 知识库、D3 技能、D4 Agent 应用内部实现、D5 插件管理扩展�
 | 离线 HTML 渲染 | mu layout | `client-ui-contracts.ts` | `client/src/render/html.ts` | `render-html.test.ts` |
 | Host↔Client 全链路 + 端到端演示 | 工单验收 | 上述全部 | `bundle/src/ui-demo.ts` | `bundle/tests/ui-integration.test.ts`、`ui-demo.test.ts` |
 | DSH 挂载补丁 | 工单架构约束 1 / C-01 | `contracts/src/dsh-contracts.ts` | `bundle/cordis.patch.yml`、`src/bundle.ts` | `bundle.test.ts` |
+| 工具上游形状适配 | 上游 `ToolRuntime.register` | `contracts/src/dsh-contracts.ts` | `modeling/src/api/tool-adapter.ts` | `tool-adapter.test.ts`、`plugin.test.ts` |
+| Client 浏览器产物与加载器契约 | 上游 `parseDshClient` / `__ModuleLoader__` | `client/package.json` `dsh.client` | `client/scripts/build-client.mjs` | `client-browser-bundle.test.ts` |
+| 平台安装/启动/停止/冒烟 | 工单 Slice P 目标 1~4 | `platform/runtime-version.json`、`platform/cordis.observability.yml` | `platform/*.mjs`、`platform/lib/*.mjs` | `platform/tests/*.test.ts`（8 个文件） |
 
 屏幕元素与操作点数量：S01 12 元素 / 9 行动点，S02 12 / 6，S03 8 / 4，S04 11 yaml 元素 + 3 增补元素 / 2，
 合计 **21 个行动点**，`ui-demo` 逐个执行并断言全覆盖。
@@ -233,15 +276,21 @@ D2 追加约定（与上述一致，仅登记差异）：
 
 ## DSH 接入
 
-- Host 插件 `packages/ontology/modeling`：`dsh.plugin` 声明 `entry=./dist/plugin.js`、`provides=["ontology"]` 与 7 个 `ontology_*` 工具。
-  `apply(ctx)` 通过 `ctx.provide('ontology', api)` 贡献应用服务，通过 `ctx.tools.register(tool)` 注册工具，
-  领域事件经 `ctx.emit(eventName, payload)` 转发（无 `ctx.emit` 时退化为内存事件汇，仍可观测）。
-- Client 插件 `packages/client/ui-ontology`：`dsh.client` 声明 `entry=./dist/client.js`、菜单与 4 个屏幕；
+- Host 插件 `packages/ontology/modeling`：`apply(ctx)` 通过 `ctx.provide('ontology', api)` 贡献应用服务，
+  通过 `ctx.tools.register(tool)` 注册 7 个 `ontology_*` 工具，领域事件经 `ctx.emit(eventName, payload)` 转发
+  （无 `ctx.emit` 时退化为内存事件汇，仍可观测）。模块导出 `name` / `inject=['tools']` / `apply` / `default`，
+  包根 barrel 也重导出 `default`，供 cordis 行按包名解析。`ctx.tools` 缺失时**显式抛错**，不静默跳过工具注册。
+  工具经 `api/tool-adapter.ts` 补齐上游必需的 `output.{schema,render}` 与 `execute(args, exec)`；
+  `dsh.plugin` 是本项目自有台账字段，**上游不存在该字段**，Host 挂载靠 `cordis.patch.yml` 的 insert 行。
+- Client 插件 `packages/client/ui-ontology`：`dsh.client` 声明 `platform="web"`（上游必填）、`entry=./dist/client.js`、
+  菜单与 4 个屏幕；浏览器入口取 `exports["./client"].default = ./lib/client.js`，由 `scripts/build-client.mjs`
+  用 esbuild 打成自包含 CJS 并套上 `window.__ModuleLoader__.load({id, factory})` 工厂外壳。
   `apply(ctx)` 贡献 `ontology-ui` 清单。本切片交付完整屏幕规格（元素/表格列/对话框/分页/汇总）、21 行动点控制器
   与纯 TS 离线 HTML 渲染器；界面通过 `OntologyClientGateway` 访问 Host，本仓库内由
   `createOntologyClientGateway(api, actor)` 提供进程内真实实现。
 - 组合包 `packages/bundle/ontology-harness`：`dsh.bundle` + `cordis.patch.yml` 只新增两个插件挂载项，不改动 DSH 核心配置（C-01）。
   补丁为 DSH 操作数组语法（`- insert:` + `{id, name, config?}`），行内不写 `runtime/entry`。
+  上游 `parseDshBundle` **只读 `patch`**，`id`/`plugins` 是本项目台账。
 - Host 插件 `packages/knowledge/knowledge-base`：`dsh.plugin` 声明 `entry=./dist/plugin.js`、`provides=["knowledgeBase"]`
   与 10 个 `kb_*` 工具（`kb_save`、`kb_toggle`、`kb_data_source_save`、`kb_data_source_sync`、`kb_document_upload`、
   `kb_document_push`、`kb_document_parse`、`kb_parse_task_run`、`kb_document_query`、`kb_search`）。
@@ -255,10 +304,16 @@ D2 追加约定（与上述一致，仅登记差异）：
 - 组合包 `packages/bundle/knowledge-base`：`dsh.bundle` + `cordis.patch.yml` 只新增两个插件挂载项，
   Host 行 `config.dataFile=data/knowledge-base.json`，同样不改动 DSH 核心配置（C-01）。
 
-**DSH 运行时可用性未验证**：仓库未引入 `@deepseek-ai/dsh` 运行期依赖（仅保留 optional peerDependency 声明），
-插件只依赖 `packages/shared/contracts/src/dsh-contracts.ts` 中的最小结构化契约，
-因此**未在真实 DSH 运行时中装载验证**（真实全量装载属 Slice 8）；接入时需由宿主把
-`provide / tools.register / emit` 与 Client 网关适配到既有 seam。`demo:ui` / `demo:kb` 验证的是
+**DSH 运行时验证口径**：仓库不引入 `@deepseek-ai/dsh` 运行期硬依赖（仅 optional peerDependency），
+插件只依赖 `packages/shared/contracts/src/dsh-contracts.ts` 中的最小结构化契约，契约形状已按上游源码逐条对齐
+（`ToolRuntime.register` 的 `output`/`execute`、JSON Schema 支持子集、`TextBlock`、`inject` 解析、
+`unwrapExports`、`parseDshClient` 的 `platform` 与浏览器入口、启动图 `__DSH_BOOT__` 与 combo 产物地址）。
+**D1/平台基座的真实 install/start/stop/smoke 已在 Slice P 自测步执行**：`platform:smoke` 7 项断言全部 PASS，
+启动 stderr 为空（无 `skippedBundles`、无 `failed to import` / `entry did not activate`），
+Host 7 个 `ontology_*` 工具注册回执与 Client combo 产物均取回成功；证据见交付目录 `evidence/`。
+**D2 知识库插件未在真实 DSH 运行时中装载验证**（真实全量装载属 Slice 8）；接入时需由宿主把
+`provide / tools.register / emit` 与 Client 网关适配到既有 seam。
+真实浏览器渲染与全量业务装载验收仍属 Slice 8。`demo:ui` / `demo:kb` 验证的是
 「Client 控制器 → 进程内真实 Host 服务 → 仓储」的完整业务链路，不等同于真实 DSH 前端渲染验收。
 
 ## Slice 3 增补口径（需求 §5.2.2，yaml REP-02 未建模）
@@ -297,25 +352,30 @@ Slice 1 遗留的四项需求 §5.2.1 与 yaml REP-01 差异，本切片按「ya
    跨类型同标识可保存、可校验通过，但会在 B-02 登记时失败并回滚整次发布（已有用例覆盖）。
 3. `saveElements` 对相同 `(elementType, elementKey)` 的行按合并处理，故 INV-01 无法通过界面重复行触发；
    保存期拒绝路径由 INV-16/INV-17 覆盖，INV-01 由规则层单测覆盖。
-4. DSH 运行时未装载验证（见上）；离线 HTML 渲染器为纯 TS 字符串渲染，不含浏览器事件绑定与真实前端框架。
+4. 真实 DSH 装载（D1/平台基座）已由 `platform:smoke` 验证（7/7 PASS，自建 esbuild 工厂外壳被真实 Loader 接受）；
+   但断言止于 HTTP 取回产物与启动图，**未在真实浏览器中执行渲染**；
+   **D2 知识库插件未在真实 DSH 运行时中装载验证**（见上，真实全量装载属 Slice 8）。
+   离线 HTML 渲染器为纯 TS 字符串渲染，不含浏览器事件绑定与真实前端框架。
 5. `PERM-Q-06` 按 yaml/m5 登记，但 Q-06 本体图谱查询不在本切片实现范围。
+6. 组合包实际包名为 `@ontology-harness/ontology-harness-bundle`，与验收文字里的
+   `@ontology-harness/bundle-ontology-harness` 不一致；本切片保持既有包名不变，差异登记在组合包 README，待评审确认。
 
 Slice 3 / D2 追加：
 
-6. **本地 provider 都是确定性替身**：解析适配器只处理入库正文，不做真实 PDF 解码 / OCR / ASR；
+7. **本地 provider 都是确定性替身**：解析适配器只处理入库正文，不做真实 PDF 解码 / OCR / ASR；
    向量索引是本地词袋（中文按字切分）而非 embedding 模型；出站拉取从 `accessConfig` 的 `documents` 读取条目，
    不发真实 HTTP / OSS 请求。真实服务需按 `contracts/` 中的 provider 接口注入替换，业务链路无需改动。
-7. **凭据密钥缺省是进程内临时密钥**（`ephemeral=true`），重启后旧密文不可解密；
+8. **凭据密钥缺省是进程内临时密钥**（`ephemeral=true`），重启后旧密文不可解密；
    生产接入必须注入 `credentialSecret` 或 `ONTOLOGY_HARNESS_KB_SECRET`。
-8. **解析任务无外部调度与自动对账**：任务已持久化，但推进需宿主调用 `kb_parse_task_run`
+9. **解析任务无外部调度与自动对账**：任务已持久化，但推进需宿主调用 `kb_parse_task_run`
    （不带任务号即排空）或 `KnowledgeApi.drainParseTasks`；`执行中` 任务若进程中断不会自动回到 `待执行`，
    需宿主自行对账。`attemptCount` 只累加，不做自动重试上限判定。
-9. **图谱增强检索只交付扩展点与降级**：默认实现恒不可用，检索结果带 `degraded` 与中文原因；
-   B-06 知识库停用只发 `KNOWLEDGE_BASE_DISABLED` 事件，失效绑定/标记应用计数如实为 0（D4 未落地）。
-10. **`作废中` / `已作废` 状态本切片不可达**：FUNC-10 / FUNC-29 属 Slice 4，
+10. **图谱增强检索只交付扩展点与降级**：默认实现恒不可用，检索结果带 `degraded` 与中文原因；
+    B-06 知识库停用只发 `KNOWLEDGE_BASE_DISABLED` 事件，失效绑定/标记应用计数如实为 0（D4 未落地）。
+11. **`作废中` / `已作废` 状态本切片不可达**：FUNC-10 / FUNC-29 属 Slice 4，
     对应行动点执行时返回 `PRECONDITION_FAILED` 中文提示；REP-02 的 `deletingDocs` 指标正常为 0。
-11. **业务编码不可预测**（含时间戳 + 序列），演示与测试一律从返回视图取编码；
+12. **业务编码不可预测**（含时间戳 + 序列），演示与测试一律从返回视图取编码；
     宿主若需要稳定外部标识，应自行维护映射，不要依赖编码格式。
-12. **向量索引不持久化**：索引存于进程内 `LocalIndexStore`，`JsonFileKnowledgeStore` 只落盘知识库/数据源/文档/分块/解析任务五类记录；
+13. **向量索引不持久化**：索引存于进程内 `LocalIndexStore`，`JsonFileKnowledgeStore` 只落盘知识库/数据源/文档/分块/解析任务五类记录；
     重启后文档仍显示 `已索引` 且分块可读，但检索命中为空。FUNC-08 只允许 `待解析`/`解析失败` 触发，`已索引` 文档无法经界面重新索引，
     生产接入须注入可持久化的 index provider。

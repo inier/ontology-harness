@@ -13,6 +13,7 @@ import {
 } from '@ontology-harness/contracts';
 import type { ActorContext, ElementInput } from '../dtos/index.js';
 import type { OntologyApi } from './ontology-api.js';
+import { adaptOntologyTool, type OntologyToolSpec } from './tool-adapter.js';
 
 function argError(message: string, attribute: string): DomainError {
   return new DomainError(ERROR_CODES.REQUIRED_FIELD_MISSING, message, { attribute });
@@ -104,7 +105,7 @@ const STRING_SCHEMA = { type: 'string' } as const;
 
 /** 面向模型的 ontology_* 工具：behaviorRef 与 yaml/m2 一一对应，权限由 OntologyApi 守卫 */
 export function createOntologyTools(api: OntologyApi, actor: ActorContext): ToolDefinitionLike[] {
-  return [
+  const specs: OntologyToolSpec[] = [
     {
       name: 'ontology_model_save',
       description: '新建或维护本体模型（FUNC-01）；给出 modelCode 表示维护既有模型属性',
@@ -271,4 +272,5 @@ export function createOntologyTools(api: OntologyApi, actor: ActorContext): Tool
         }),
     },
   ];
+  return specs.map(adaptOntologyTool);
 }

@@ -23,14 +23,19 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['packages/*/*/tests/**/*.test.ts'],
+    include: ['packages/*/*/tests/**/*.test.ts', 'platform/tests/**/*.test.ts'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json-summary', 'lcov'],
       reportsDirectory: 'coverage',
-      include: ['packages/*/*/src/**/*.ts'],
+      include: [
+        'packages/*/*/src/**/*.ts',
+        'packages/client/ui-ontology/scripts/build-client.mjs',
+        'platform/lib/**/*.mjs',
+        'platform/*.mjs',
+      ],
       // 默认排除含 **/*{.,-}test.*，会把 S09 源码 search-test.ts / kb-search-test.ts 误判为测试文件；
-      // include 已限定 src，这里只排除声明文件
+      // include 已限定源码路径，这里只排除声明文件
       exclude: ['**/*.d.ts'],
       thresholds: {
         lines: 80,

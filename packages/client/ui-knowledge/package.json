@@ -13,13 +13,15 @@
     },
     "./client": {
       "types": "./dist/client.d.ts",
-      "import": "./dist/client.js"
+      "import": "./dist/client.js",
+      "default": "./lib/client.js"
     }
   },
-  "files": ["dist", "README.md"],
+  "files": ["dist", "lib", "README.md"],
   "dsh": {
     "client": {
       "id": "ui-knowledge",
+      "platform": "web",
       "runtime": "client",
       "entry": "./dist/client.js",
       "menus": ["menu-kb"],
@@ -41,11 +43,15 @@
     }
   },
   "scripts": {
-    "build": "tsc -b",
+    "build": "tsc -b && node scripts/build-client.mjs",
+    "build:client": "node scripts/build-client.mjs",
     "typecheck": "tsc -b",
     "test": "vitest run"
   },
   "dependencies": {
     "@ontology-harness/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }
