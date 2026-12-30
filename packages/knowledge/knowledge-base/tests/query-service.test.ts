@@ -195,7 +195,7 @@ describe('Q-02 导出（过滤后全量结果集）', () => {
     expect(result.rowCount).toBe(4);
     const text = Buffer.from(result.content).toString('utf8');
     expect(text.startsWith('﻿')).toBe(true);
-    expect(text.split('\r\n')[0]).toBe(REP02_RESULT_COLUMNS.map((column) => REP02_COLUMN_LABELS[column]).join(','));
+    expect(text.replace(/^﻿/, '').split('\r\n')[0]).toBe(REP02_RESULT_COLUMNS.map((column) => REP02_COLUMN_LABELS[column]).join(','));
     expect(text.trim().split('\r\n')).toHaveLength(5);
     expect(text).toContain('解析器不可用');
   });
@@ -232,7 +232,10 @@ describe('Q-02 导出（过滤后全量结果集）', () => {
     expect(rows).toHaveLength(5);
     expect(rows[1]?.[0]).toBe('alpha 库');
     expect(rows[1]?.[8]).toBe('10');
-    expect(rows[3]?.[9]).toBe('');
+    // 契约：null 值在 XLSX 中省略单元格，故待解析文档行只到 fileSizeKb 列
+    const pendingRow = rows.find((row) => row[3] === 'alpha 待解析.md');
+    expect(pendingRow?.[8]).toBe('5');
+    expect(pendingRow).toHaveLength(9);
   });
 
   it('导出同样应用过滤条件，空结果集仍产出表头', () => {

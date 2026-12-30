@@ -148,6 +148,8 @@ describe('Client 控制器 ↔ 真实 Host 服务全链路（经组合包 ctx �
     expect(document?.docStatus).toBe('已索引');
     expect(document?.indexDocId).toBeTruthy();
     expect(harness.store.chunks.list()).toHaveLength(1);
+    // 列表屏按屏缓存，跨屏改动后重新进入该屏才读到最新聚合
+    harness.ui.kbList.refresh();
     expect(harness.ui.kbList.state().rows[0]?.indexedDocumentCount).toBe(1);
   });
 
@@ -276,6 +278,7 @@ describe('Host DomainError 中文原文透传到界面（yaml violationMessage�
     expect(harness.store.documents.list()).toHaveLength(2);
     const second = harness.ui.invoke('frmKbDocumentList', 'actDocParse').data as ParseDocumentView;
     expect(second.task.attemptCount).toBe(2);
+    harness.ui.kbList.refresh();
     expect(harness.ui.kbList.state().rows[0]?.documentCount).toBe(2);
   });
 
@@ -379,11 +382,27 @@ describe('JSON 文件仓储与渲染产物', () => {
     const kbState = harness.ui.kbList.state();
     const queryState = harness.ui.docQuery.state();
     const searchState = harness.ui.searchTest.state();
+    harness.ui.dataSourceList.refresh();
+    harness.ui.documentList.refresh();
+    const dsState = harness.ui.dataSourceList.state();
+    const docState = harness.ui.documentList.state();
     states['frmKbList'] = {
       permissions,
       rows: rowRecords(kbState.rows),
       total: kbState.total,
       selectedKey: kbState.selectedKbCode,
+    };
+    states['frmKbDataSourceList'] = {
+      permissions,
+      rows: rowRecords(dsState.rows),
+      total: dsState.total,
+      selectedKey: dsState.selectedDataSourceCode,
+    };
+    states['frmKbDocumentList'] = {
+      permissions,
+      rows: rowRecords(docState.rows),
+      total: docState.total,
+      selectedKey: docState.selectedDocCode,
     };
     states['frmKbDocQuery'] = {
       permissions,
