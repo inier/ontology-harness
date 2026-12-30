@@ -21,6 +21,18 @@ importers:
         specifier: ^3.2.4
         version: 3.2.7(@types/node@22.20.8)(supports-color@7.2.0)
 
+  packages/bundle/knowledge-base:
+    dependencies:
+      '@ontology-harness/contracts':
+        specifier: workspace:*
+        version: link:../../shared/contracts
+      '@ontology-harness/knowledge-base':
+        specifier: workspace:*
+        version: link:../../knowledge/knowledge-base
+      '@ontology-harness/ui-knowledge':
+        specifier: workspace:*
+        version: link:../../client/ui-knowledge
+
   packages/bundle/ontology-harness:
     dependencies:
       '@ontology-harness/contracts':
@@ -33,7 +45,19 @@ importers:
         specifier: workspace:*
         version: link:../../client/ui-ontology
 
+  packages/client/ui-knowledge:
+    dependencies:
+      '@ontology-harness/contracts':
+        specifier: workspace:*
+        version: link:../../shared/contracts
+
   packages/client/ui-ontology:
+    dependencies:
+      '@ontology-harness/contracts':
+        specifier: workspace:*
+        version: link:../../shared/contracts
+
+  packages/knowledge/knowledge-base:
     dependencies:
       '@ontology-harness/contracts':
         specifier: workspace:*
