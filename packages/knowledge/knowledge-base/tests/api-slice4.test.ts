@@ -9,7 +9,9 @@ import {
   REP06_EXPORT_SHEETS,
   REP06_LINK_COLUMN_LABELS,
   REP06_LINK_RESULT_COLUMNS,
+  REP06_PROVENANCE_COLUMN_LABELS,
   REP06_RESULT_COLUMNS,
+  REP06_SUPPLEMENT_PROVENANCE_COLUMNS,
   type AgentAppBindingQueryPort,
   type KnowledgeBaseBindingView,
   type KnowledgeDomainEvent,
@@ -543,6 +545,7 @@ describe('FUNC-10 知识库作废与 B-11 联动', () => {
       kbCode,
       kbStatus: '已作废',
       voidedDocumentCount: 1,
+      convergedTaskCount: 0,
       invalidatedObjectCount: 2,
       invalidatedLinkCount: 1,
     });
@@ -576,6 +579,7 @@ describe('Q-06 / REP-06 查询与导出的 API 装配', () => {
     expect(view.reportRef).toBe('REP-06');
     expect(view.behaviorRef).toBe('Q-06');
     expect(view.columns).toEqual(REP06_RESULT_COLUMNS);
+    expect(view.supplementColumns).toEqual(REP06_SUPPLEMENT_PROVENANCE_COLUMNS);
     expect(view.total).toBe(2);
     expect(view.page).toBe(1);
     expect(view.pageSize).toBe(20);
@@ -626,10 +630,16 @@ describe('Q-06 / REP-06 查询与导出的 API 装配', () => {
     expect(workbook).toContain(`name="${REP06_EXPORT_SHEETS[0]}" sheetId="1" r:id="rId1"`);
     expect(workbook).toContain(`name="${REP06_EXPORT_SHEETS[1]}" sheetId="2" r:id="rId2"`);
     const objectRows = sheetRows(parts.get('xl/worksheets/sheet1.xml') as string);
-    expect(objectRows[0]).toEqual(REP06_RESULT_COLUMNS.map((column) => REP06_COLUMN_LABELS[column]));
+    expect(objectRows[0]).toEqual([
+      ...REP06_RESULT_COLUMNS.map((column) => REP06_COLUMN_LABELS[column]),
+      ...REP06_SUPPLEMENT_PROVENANCE_COLUMNS.map((column) => REP06_PROVENANCE_COLUMN_LABELS[column]),
+    ]);
     expect(objectRows).toHaveLength(3);
     const linkRows = sheetRows(parts.get('xl/worksheets/sheet2.xml') as string);
-    expect(linkRows[0]).toEqual(REP06_LINK_RESULT_COLUMNS.map((column) => REP06_LINK_COLUMN_LABELS[column]));
+    expect(linkRows[0]).toEqual([
+      ...REP06_LINK_RESULT_COLUMNS.map((column) => REP06_LINK_COLUMN_LABELS[column]),
+      ...REP06_SUPPLEMENT_PROVENANCE_COLUMNS.map((column) => REP06_PROVENANCE_COLUMN_LABELS[column]),
+    ]);
     expect(linkRows).toHaveLength(2);
     expect(linkRows[1]?.[6]).toBe('有效');
   });
@@ -644,7 +654,12 @@ describe('Q-06 / REP-06 查询与导出的 API 装配', () => {
     const text = Buffer.from(result.content).toString('utf8');
     expect(text.startsWith('\uFEFF')).toBe(true);
     const lines = text.replace(/^\uFEFF/, '').trim().split('\r\n');
-    expect(lines[0]).toBe(REP06_RESULT_COLUMNS.map((column) => REP06_COLUMN_LABELS[column]).join(','));
+    expect(lines[0]).toBe(
+      [
+        ...REP06_RESULT_COLUMNS.map((column) => REP06_COLUMN_LABELS[column]),
+        ...REP06_SUPPLEMENT_PROVENANCE_COLUMNS.map((column) => REP06_PROVENANCE_COLUMN_LABELS[column]),
+      ].join(','),
+    );
     expect(lines).toHaveLength(3);
     expect(text).toContain('supplies→螺栓');
     expect(text).not.toContain('链接实例编码');

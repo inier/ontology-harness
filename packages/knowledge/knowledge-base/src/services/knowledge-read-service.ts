@@ -89,6 +89,7 @@ export class KnowledgeReadService {
       taskStatus: record.taskStatus,
       attemptCount: record.attemptCount,
       failureReason: record.failureReason,
+      skipReason: record.skipReason,
       startedAt: record.startedAt,
       finishedAt: record.finishedAt,
       indexDocId: record.indexDocId,

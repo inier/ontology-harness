@@ -454,6 +454,7 @@ describe('Slice 4 工具输出 lossless-JSON 契约（非空 ABox 与作废链�
       kbCode: kb.kbCode,
       kbStatus: '已作废',
       voidedDocumentCount: 0,
+      convergedTaskCount: 0,
       invalidatedObjectCount: 0,
       invalidatedLinkCount: 0,
     });

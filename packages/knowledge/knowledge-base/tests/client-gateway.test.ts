@@ -153,6 +153,7 @@ describe('Slice 4 网关命令（作废链 / 抽取对账 / REP-06）', () => {
       kbCode: kb.kbCode,
       kbStatus: '已作废',
       voidedDocumentCount: 0,
+      convergedTaskCount: 0,
       invalidatedObjectCount: 0,
       invalidatedLinkCount: 0,
     });

@@ -1,8 +1,11 @@
 import {
+  DOC_MISSING_TASK_SKIP_REASON,
+  DOC_VOIDED_TASK_SKIP_REASON,
   DomainError,
   ERROR_CODES,
   KNOWLEDGE_DOCUMENT_VOIDED,
   ONTOLOGY_INSTANCES_INVALIDATED,
+  STALE_TASK_SKIP_REASON,
   isDomainError,
   touchRecord,
   type KnowledgeDomainEventSink,
@@ -13,6 +16,7 @@ import type { IndexProvider } from '../contracts/index-provider.js';
 import { assertDocTransition, type KnowledgeDocumentRecord } from '../models/knowledge-document.js';
 import type { VoidTaskRecord } from '../models/void-task.js';
 import type { KnowledgeStore } from '../repository/repository.js';
+import { convergeTask } from '../rules/task-convergence.js';
 import { recomputeKbCounts } from '../services/document-service.js';
 import {
   OntologyInvalidationService,
@@ -55,8 +59,31 @@ export class VoidWorker {
     return this.store.voidTasks.list().filter((task) => task.taskStatus === '待执行');
   }
 
+  /**
+   * 批量排空：文档已随知识库作废（或已删除/状态失配）的清理任务就地终态收敛，
+   * 不抛错、不回滚整批（CR-01，与 ParseWorker.drain 同口径）。
+   */
   drain(actor: ActorContext): VoidExecutionResult[] {
-    return this.pendingTasks().map((task) => this.execute(actor, task.voidTaskId));
+    const ctx = contextOf(actor);
+    const now = nowOf(actor);
+    const results: VoidExecutionResult[] = [];
+    for (const task of this.pendingTasks()) {
+      const skipReason = this.staleReason(task);
+      if (skipReason !== undefined) {
+        convergeTask(this.store.voidTasks, task, ctx, now, skipReason);
+        continue;
+      }
+      results.push(this.execute(actor, task.voidTaskId));
+    }
+    return results;
+  }
+
+  private staleReason(task: VoidTaskRecord): string | undefined {
+    const document = this.store.documents.list().find((item) => item.docCode === task.docCode);
+    if (document === undefined) return DOC_MISSING_TASK_SKIP_REASON;
+    if (document.docStatus === '已作废') return DOC_VOIDED_TASK_SKIP_REASON;
+    if (document.docStatus !== '作废中') return STALE_TASK_SKIP_REASON;
+    return undefined;
   }
 
   execute(actor: ActorContext, voidTaskId: string): VoidExecutionResult {

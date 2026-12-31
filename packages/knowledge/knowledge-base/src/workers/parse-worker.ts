@@ -1,6 +1,9 @@
 import {
+  DOC_MISSING_TASK_SKIP_REASON,
+  DOC_VOIDED_TASK_SKIP_REASON,
   DomainError,
   ERROR_CODES,
+  STALE_TASK_SKIP_REASON,
   createBaseRecord,
   isDomainError,
   markDeleted,
@@ -15,6 +18,7 @@ import type { ParseProvider } from '../contracts/parse-provider.js';
 import type { KnowledgeStore } from '../repository/repository.js';
 import { checkInv09, checkInv10 } from '../rules/invariants.js';
 import { judgeParseResult } from '../rules/r07.js';
+import { convergeTask } from '../rules/task-convergence.js';
 import { checkRef08, checkRef09 } from '../rules/ref-rules.js';
 import { throwIfViolations } from '../rules/types.js';
 import { splitIntoChunks, type ChunkOptions } from '../services/chunk-service.js';
@@ -49,8 +53,34 @@ export class ParseWorker {
     return this.store.parseTasks.list().filter((task) => task.taskStatus === '待执行');
   }
 
+  /**
+   * 批量排空：对已失去执行前提的任务就地终态收敛，不进 provider、不抛错（CR-01）。
+   * 否则 FUNC-10 级联作废遗留的待执行任务会让整批 drain 每次必抛并回滚，队列永久毒化。
+   * 单任务 execute 入口的 PRECONDITION_FAILED 语义不变；provider 真实失败仍标失败可重试。
+   */
   drain(actor: ActorContext): ParseExecutionResult[] {
-    return this.pendingTasks().map((task) => this.execute(actor, task.parseTaskId));
+    const ctx = contextOf(actor);
+    const now = nowOf(actor);
+    const results: ParseExecutionResult[] = [];
+    for (const task of this.pendingTasks()) {
+      const skipReason = this.staleReason(task);
+      if (skipReason !== undefined) {
+        convergeTask(this.store.parseTasks, task, ctx, now, skipReason);
+        continue;
+      }
+      results.push(this.execute(actor, task.parseTaskId));
+    }
+    return results;
+  }
+
+  private staleReason(task: ParseTaskRecord): string | undefined {
+    const document = this.store.documents.list().find((item) => item.docCode === task.docCode);
+    if (document === undefined) return DOC_MISSING_TASK_SKIP_REASON;
+    if (document.docStatus === '已作废') return DOC_VOIDED_TASK_SKIP_REASON;
+    if (document.docStatus !== '解析中' || document.parseTaskId !== task.parseTaskId) {
+      return STALE_TASK_SKIP_REASON;
+    }
+    return undefined;
   }
 
   execute(actor: ActorContext, parseTaskId: string): ParseExecutionResult {

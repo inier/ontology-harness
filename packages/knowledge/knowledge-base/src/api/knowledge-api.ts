@@ -248,6 +248,7 @@ export class KnowledgeApi {
         kbCode: result.kb.kbCode,
         kbStatus: result.kb.kbStatus,
         voidedDocumentCount: result.voidedDocumentCount,
+        convergedTaskCount: result.convergedTaskCount,
         invalidatedObjectCount: result.invalidatedObjectCount,
         invalidatedLinkCount: result.invalidatedLinkCount,
       };

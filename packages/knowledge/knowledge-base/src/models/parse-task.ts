@@ -11,6 +11,8 @@ export interface ParseTaskRecord extends BaseRecord {
   taskStatus: ParseTaskStatus;
   attemptCount: number;
   failureReason?: string;
+  /** 任务无需执行的原因（文档已作废/状态失配时的终态收敛，CR-01） */
+  skipReason?: string;
   startedAt?: string;
   finishedAt?: string;
   indexDocId?: string;

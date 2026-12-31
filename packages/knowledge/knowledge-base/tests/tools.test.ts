@@ -264,6 +264,7 @@ describe('Slice 4 新增工具主路径', () => {
       kbCode: kb.kbCode,
       kbStatus: '已作废',
       voidedDocumentCount: 1,
+      convergedTaskCount: 0,
       invalidatedObjectCount: 2,
       invalidatedLinkCount: 1,
     });

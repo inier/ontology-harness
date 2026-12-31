@@ -29,6 +29,7 @@ import {
 import type { KnowledgeStore } from '../repository/repository.js';
 import { checkInv07 } from '../rules/invariants.js';
 import { evaluateR01 } from '../rules/r01.js';
+import { convergePendingTasksOfDocument } from '../rules/task-convergence.js';
 import { checkRef04, checkRef05, checkRef06 } from '../rules/ref-rules.js';
 import { throwIfViolations } from '../rules/types.js';
 import { OntologyInvalidationService } from './ontology-invalidation-service.js';
@@ -55,6 +56,8 @@ export interface ToggleKnowledgeBaseResult {
 export interface VoidKnowledgeBaseResult {
   kb: KnowledgeBaseRecord;
   voidedDocumentCount: number;
+  /** 级联收敛的遗留待执行任务数（parse + void + extraction，CR-01 防队列毒化） */
+  convergedTaskCount: number;
   invalidatedObjectCount: number;
   invalidatedLinkCount: number;
   graph: GraphProjectionOutcome;
@@ -227,13 +230,25 @@ export class KnowledgeBaseService {
     );
 
     let voidedDocumentCount = 0;
+    let convergedTaskCount = 0;
     for (const document of documentsOfKb(this.store, kb.kbCode)) {
-      if (document.docStatus === '已作废') continue;
-      // 解析中无到作废态的迁移边，此处是聚合级联而非单文档状态机迁移
-      this.store.documents.update(
-        touchRecord({ ...document, docStatus: '已作废', indexDocId: undefined }, ctx),
+      if (document.docStatus !== '已作废') {
+        // 解析中无到作废态的迁移边，此处是聚合级联而非单文档状态机迁移
+        this.store.documents.update(
+          touchRecord({ ...document, docStatus: '已作废', indexDocId: undefined }, ctx),
+        );
+        voidedDocumentCount += 1;
+      }
+      // 同事务收敛遗留待执行任务：否则任务永留 pending 队列，drain 每次必抛并回滚整批（CR-01）
+      const converged = convergePendingTasksOfDocument(
+        this.store,
+        ctx,
+        now,
+        document.docCode,
+        KB_VOID_CASCADE_SKIP_REASON,
       );
-      voidedDocumentCount += 1;
+      convergedTaskCount +=
+        converged.parseTaskCount + converged.voidTaskCount + converged.extractionTaskCount;
     }
     for (const chunk of this.store.chunks.list().filter((item) => item.kbCode === kb.kbCode)) {
       this.store.chunks.update(markDeleted(chunk, ctx));
@@ -273,6 +288,7 @@ export class KnowledgeBaseService {
     return {
       kb: voided,
       voidedDocumentCount,
+      convergedTaskCount,
       invalidatedObjectCount: invalidated.objectInstanceCodes.length,
       invalidatedLinkCount: invalidated.linkInstanceCodes.length,
       graph: invalidated.graph,
