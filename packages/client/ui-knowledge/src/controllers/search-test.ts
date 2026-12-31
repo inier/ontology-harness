@@ -1,9 +1,13 @@
 import {
+  CONTEXT_EVIDENCE_UNAVAILABLE_REASON,
   DOC_TYPES,
+  REP06_MISSING_FIELDS_SEPARATOR,
+  type ContextEvidencePack,
   type DocType,
   type KbSearchHitView,
   type KbSearchView,
   type KnowledgeClientGateway,
+  type ProvenanceCompleteness,
   type RetrievalMode,
 } from '@ontology-harness/contracts';
 import { KB_SEARCH_TEST_SCREEN } from '../screens/kb-search-test.js';
@@ -16,6 +20,33 @@ import {
   type UiActionResult,
 } from './support.js';
 
+/** S09 结果行：命中原字段 + 上下文证据包展平出的溯源列（缺失显式标记，不伪造） */
+export interface SearchHitRow extends KbSearchHitView {
+  readonly provenanceCompleteness: ProvenanceCompleteness;
+  readonly missingProvenanceFields: string;
+  readonly evidenceTrace: string;
+}
+
+/** 证据包 → 展示行：无证据时给出原因文案，有证据时逐条列出实例编码与溯源路径 */
+export function toSearchHitRow(hit: KbSearchHitView): SearchHitRow {
+  const evidence: ContextEvidencePack | undefined = hit.evidence;
+  const items = [...(evidence?.objects ?? []), ...(evidence?.links ?? [])];
+  return {
+    ...hit,
+    provenanceCompleteness: evidence?.completeness ?? '缺失',
+    missingProvenanceFields: (evidence?.missingProvenanceFields ?? []).join(REP06_MISSING_FIELDS_SEPARATOR),
+    evidenceTrace:
+      items.length === 0
+        ? (evidence?.missingReason ?? CONTEXT_EVIDENCE_UNAVAILABLE_REASON)
+        : items
+            .map(
+              (item) =>
+                `${item.instanceCode}（${item.evidenceKind}）${item.provenance.tracePath ?? '溯源路径缺失'}`,
+            )
+            .join('；'),
+  };
+}
+
 export interface SearchTestState {
   readonly kbCode?: string;
   readonly keyword?: string;
@@ -24,7 +55,7 @@ export interface SearchTestState {
   readonly topK?: number;
   /** Host 一次返回的全部命中（topK 条），分页由界面本地切片 */
   readonly hits: readonly KbSearchHitView[];
-  readonly rows: readonly KbSearchHitView[];
+  readonly rows: readonly SearchHitRow[];
   readonly total: number;
   readonly page: number;
   readonly pageSize: number;
@@ -57,7 +88,7 @@ export function createSearchTestController(gateway: KnowledgeClientGateway) {
       ...state,
       lastResult: view,
       hits: view.hits,
-      rows: view.hits.slice((page - 1) * pageSize, page * pageSize),
+      rows: view.hits.slice((page - 1) * pageSize, page * pageSize).map(toSearchHitRow),
       total,
       page,
       pageSize,

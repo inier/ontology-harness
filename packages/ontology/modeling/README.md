@@ -12,7 +12,7 @@ Slice 2 补齐 UI 支撑读接口、REP-01 需求增补口径、资产导出与 
 | `src/rules/` | REF-01~03、INV-01~06/16/17、R-06 准入规则，返回 yaml 中文 `violationMessage` |
 | `src/repository/` | `Repository`/`OntologyStore` 接口、内存仓储、JSON 文件仓储（原子写）、快照式事务 |
 | `src/dtos/` | 应用服务入参/出参 DTO 与 `ActorContext` |
-| `src/services/` | 单聚合应用服务：模型、校验、发布、YAML 导入导出、查询、读接口、资产导出、Schema 编译、受限 YAML 编解码 |
+| `src/services/` | 单聚合应用服务：模型、校验、发布、YAML 导入导出、查询、读接口、资产导出、Schema 编译、受限 YAML 编解码、B-09 抽取 Schema 端口适配器、Q-06 模型名称只读端口适配器 |
 | `src/services/export/` | 纯 TS 导出 writer：CSV（BOM + RFC4180 + CRLF）、最小 OOXML XLSX、ZIP（deflateRaw + CRC32） |
 | `src/api/` | 权限守卫、跨聚合编排 `OntologyApi`、7 个 `ontology_*` 工具、`createOntologyClientGateway` |
 | `src/plugin.ts` | Host 插件入口（`ctx.provide` / `ctx.tools.register` / `ctx.emit`） |
@@ -113,6 +113,40 @@ yaml 建模的 C01~C06、10 列结果列、排序与分页口径保持不变；�
 并暴露 `actor.permissions`（角色权限 ∪ 显式权限）供界面做行动点门禁。
 权限守卫仍在 Host 侧，`DomainError` 的 `code` / `message` 原样透传，界面不改写文案。
 真实 DSH 的 Client→Host 传输由宿主接线，本仓库内为进程内实现。
+
+## B-09 抽取 Schema 端口适配器（Slice 4）
+
+`PublishedReleaseExtractionSchemaAdapter` 实现契约包的 `OntologyExtractionSchemaPort`，
+是知识库域 B-09 本体抽取的唯一 Schema 输入来源（需求 §2.2.7 B-09 步骤 1「按可用发布版本编译 Schema 抽取」）：
+
+- 只取 `releaseStatus='可用'` 的发布版本，按 `releaseTime` DESC → `releaseCode` ASC 选最新一条
+  （与 `OntologyReadService.listReleases` 同口径）。
+- 复用 `parseVersionSnapshot` 读取**发布时冻结**的 `compiledSchema`，不读草稿元素定义、不重新编译；
+  发布后维护草稿不影响抽取输入（`extraction-schema-adapter.test.ts` 覆盖快照冻结）。
+- 最新版本下线后自动回退到上一个可用版本；全部下线/归档或模型无发布版本时返回 `null`，
+  调用方按 R-05 不通过降级跳过，不阻塞文档解析/索引/知识库启用。
+- 纯只读：不写入任何仓储记录，也不需要 `ActorContext`（B-09 `requiredPermissions` 为空）。
+- 快照携带 `schemaDigest`（返工 CR-02）：对 `schemaDigestPayload` 的规范化输入取 sha256，
+  只覆盖参与抽取的元素/关系类型与发布版本标识，元素/属性/接口插入顺序不影响结果，
+  换发布版本即变化；`modelName` 等非抽取事实不参与摘要。适配器本身仍只读，摘要即时计算不落库。
+
+适配器由组合根（`bundle/knowledge-base`）注入知识库 Host 插件，
+`ontology-modeling` 与 `knowledge-base` 两个 Host 包之间不产生直接依赖。
+
+## Q-06 模型名称只读端口适配器（Slice 4）
+
+`OntologyModelQueryAdapter`（`services/ontology-model-query-adapter.ts`）实现契约包的
+`OntologyModelQueryPort.findModelName(modelCode)`，供知识库域 Q-06 / REP-06 的 J02 关联取模型名称：
+
+- 只读 `store.models.list()` 按 `modelCode` 精确匹配，返回 `modelName`；未命中返回 `undefined`，
+  由查询侧按 LEFT JOIN 落 `null`，不抛错、不阻断查询。
+- 与 B-09 端口口径不同：**不要求存在可用发布版本**，草稿模型与发布版本下线后仍返回名称，
+  历史 ABox 实例的查询结果不受发布状态影响；模型改名后返回最新名称。
+- 纯只读：不写入任何仓储记录，也不需要 `ActorContext`（Q-06 权限只绑定行为，不绑定 REP 对象）。
+- 缺省实现为契约包的 `EmptyOntologyModelQueryPort`（恒返回 `undefined`），
+  D1 适配器由组合根（`bundle/knowledge-base`）注入，两个 Host 包之间不产生直接依赖（C-03）。
+- `model-query-adapter.test.ts` 覆盖草稿取名、多模型互不串名、未知/空编码落 `undefined`、
+  发布版本下线后仍取名、改名后取最新名称。
 
 ## 约定与残留风险
 

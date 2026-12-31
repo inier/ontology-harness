@@ -1,9 +1,12 @@
+import type { ContextEvidencePack, Rep06ProvenanceColumn } from './abox-provenance.js';
 import type {
   AccessType,
   DocStatus,
   DocType,
   EnabledStatus,
   KbStatus,
+  LinkStatus,
+  ObjectStatus,
   ParseTaskStatus,
 } from './enums.js';
 import type { PagedView, ClientActorView, PageCommand } from './client-gateway.js';
@@ -14,6 +17,13 @@ import type {
   Rep02Row,
   Rep02Summary,
 } from './report-rep02.js';
+import type {
+  Rep06ExportFormat,
+  Rep06LinkRow,
+  Rep06ResultColumn,
+  Rep06Row,
+  Rep06Summary,
+} from './report-rep06.js';
 
 /**
  * D2 Client → Host 网关契约与中立视图 DTO。
@@ -87,6 +97,8 @@ export interface ParseTaskView {
   readonly taskStatus: ParseTaskStatus;
   readonly attemptCount: number;
   readonly failureReason?: string;
+  /** 终态收敛原因（文档已作废/状态失配时任务无需执行，CR-01） */
+  readonly skipReason?: string;
   readonly startedAt?: string;
   readonly finishedAt?: string;
   readonly indexDocId?: string;
@@ -124,6 +136,99 @@ export interface ParseDocumentView {
   readonly indexedDocumentCount: number;
   /** R-07 文档解析结果判定输出 */
   readonly parseResult: string;
+  /** R-05 通过时登记的抽取任务（LJ-09）；不通过时缺省 */
+  readonly extractionTask?: ExtractionTaskView;
+}
+
+/** 本体抽取任务台账视图（B-09/B-10，yaml 未建模的内部异步记录） */
+export interface ExtractionTaskView {
+  readonly extractionTaskId: string;
+  readonly docCode: string;
+  readonly kbCode: string;
+  readonly modelCode: string;
+  readonly releaseCode?: string;
+  readonly taskStatus: ParseTaskStatus;
+  readonly attemptCount: number;
+  readonly objectCount: number;
+  readonly linkCount: number;
+  readonly failureReason?: string;
+  /** 降级跳过原因（R-05 不再通过 / 图存储不可用），不阻塞主链路 */
+  readonly skipReason?: string;
+  readonly startedAt?: string;
+  readonly finishedAt?: string;
+}
+
+/** 文档作废清理任务台账视图（B-12） */
+export interface VoidTaskView {
+  readonly voidTaskId: string;
+  readonly docCode: string;
+  readonly kbCode: string;
+  readonly taskStatus: ParseTaskStatus;
+  readonly attemptCount: number;
+  readonly failureReason?: string;
+  readonly skipReason?: string;
+  readonly startedAt?: string;
+  readonly finishedAt?: string;
+}
+
+export interface ExtractionResultView {
+  readonly document: KnowledgeDocumentView;
+  readonly task: ExtractionTaskView;
+  readonly objectCount: number;
+  readonly linkCount: number;
+  /** 图存储不可用时跳过图谱投影，ABox 权威记录仍落本地 */
+  readonly degraded: boolean;
+  readonly degradeReason?: string;
+}
+
+/** FUNC-10 作废知识库：级联失效文档/分块 + 无条件同步 B-11（LJ-11） */
+export interface VoidKnowledgeBaseView {
+  readonly kbCode: string;
+  readonly kbStatus: KbStatus;
+  readonly voidedDocumentCount: number;
+  /** 级联收敛的遗留待执行任务数（parse + void + extraction） */
+  readonly convergedTaskCount: number;
+  readonly invalidatedObjectCount: number;
+  readonly invalidatedLinkCount: number;
+}
+
+/** FUNC-29 作废知识文档：置作废中并登记 B-12 清理任务 */
+export interface VoidDocumentView {
+  readonly document: KnowledgeDocumentView;
+  readonly task: VoidTaskView;
+}
+
+/** B-12 完成文档作废：清理索引/图谱 + B-11 + 重算知识库计数 */
+export interface VoidDocumentResultView {
+  readonly document: KnowledgeDocumentView;
+  readonly task: VoidTaskView;
+  readonly invalidatedObjectCount: number;
+  readonly invalidatedLinkCount: number;
+  readonly documentCount: number;
+  readonly indexedDocumentCount: number;
+}
+
+/** Q-06 / REP-06 本体对象实例与链接实例查询结果 */
+export interface GraphQueryView extends PagedView<Rep06Row> {
+  readonly reportRef: string;
+  readonly behaviorRef: string;
+  readonly columns: readonly Rep06ResultColumn[];
+  /** 溯源增补列（追加在 yaml 基准列之后，来源见 REP06_SUPPLEMENT_PROVENANCE） */
+  readonly supplementColumns: readonly Rep06ProvenanceColumn[];
+  readonly summary: Rep06Summary;
+  /** 过滤后全量链接实例明细（XLSX 第二工作表数据源） */
+  readonly links: readonly Rep06LinkRow[];
+}
+
+export interface GraphExportView {
+  readonly format: Rep06ExportFormat;
+  readonly fileName: string;
+  readonly mimeType: string;
+  readonly content: Uint8Array;
+  /** 对象实例主表行数＝过滤后全量结果集行数（不受分页限制） */
+  readonly rowCount: number;
+  /** 链接实例明细行数；CSV 仅导出主表时为 0 */
+  readonly linkRowCount: number;
 }
 
 export interface SyncDataSourceView {
@@ -154,7 +259,7 @@ export interface DocExportView {
   readonly rowCount: number;
 }
 
-/** 检索模式：本切片只实现普通 RAG，图谱增强留扩展点（Slice 4） */
+/** 检索模式：普通 RAG 与本体图谱增强；图存储不可用时降级普通 RAG（需求 Q-3-01） */
 export const RETRIEVAL_MODES = ['普通 RAG', '本体图谱增强'] as const;
 export type RetrievalMode = (typeof RETRIEVAL_MODES)[number];
 
@@ -167,6 +272,11 @@ export interface KbSearchHitView {
   readonly chunkSummary: string;
   readonly score: number;
   readonly indexRef?: string;
+  /**
+   * FUNC-11 上下文证据包（工单 L26）：对象/链接溯源、口径/版本与 tracePath。
+   * 普通 RAG 与图谱增强两条路径均返回；无证据或字段缺失时由 completeness/missingReason 显式标记。
+   */
+  readonly evidence?: ContextEvidencePack;
 }
 
 export interface KbSearchView {
@@ -288,8 +398,33 @@ export interface KbSearchCommand {
   readonly keyword: string;
   readonly docType?: DocType;
   readonly topK?: number;
-  /** 请求本体图谱增强检索；不可用时降级普通 RAG（本切片扩展点） */
+  /** 请求本体图谱增强检索；图存储不可用时降级普通 RAG */
   readonly graphEnhanced?: boolean;
+}
+
+export interface RunExtractionTaskCommand {
+  readonly extractionTaskId: string;
+}
+
+export interface RunVoidTaskCommand {
+  readonly voidTaskId: string;
+}
+
+/** Q-06 查询条件：yaml C01~C06 + V9 §5.2.6 增补 C07~C09 */
+export interface GraphQueryCommand extends PageCommand {
+  readonly kbCode?: string;
+  readonly modelCode?: string;
+  readonly objectTypeKey?: string;
+  readonly canonicalName?: string;
+  readonly objectStatus?: readonly ObjectStatus[];
+  readonly linkTypeKey?: string;
+  readonly linkStatus?: readonly LinkStatus[];
+  readonly sourceDocKeyword?: string;
+  readonly keyword?: string;
+}
+
+export interface GraphExportCommand extends GraphQueryCommand {
+  readonly format: Rep06ExportFormat;
 }
 
 export interface KnowledgeClientGateway {
@@ -298,6 +433,7 @@ export interface KnowledgeClientGateway {
   getKnowledgeBase(input: KbRefCommand): KnowledgeBaseView;
   saveKnowledgeBase(input: SaveKnowledgeBaseCommand): KnowledgeBaseView;
   toggleKnowledgeBase(input: ToggleKnowledgeBaseCommand): ToggleKnowledgeBaseView;
+  voidKnowledgeBase(input: KbRefCommand): VoidKnowledgeBaseView;
   listDataSources(input?: DataSourceListCommand): PagedView<KnowledgeDataSourceView>;
   saveDataSource(input: SaveDataSourceCommand): KnowledgeDataSourceView;
   toggleDataSource(input: ToggleDataSourceCommand): KnowledgeDataSourceView;
@@ -307,8 +443,13 @@ export interface KnowledgeClientGateway {
   uploadDocument(input: UploadDocumentCommand): UploadDocumentView;
   triggerParse(input: DocumentRefCommand): TriggerParseView;
   runParseTask(input: RunParseTaskCommand): ParseDocumentView;
+  voidKnowledgeDocument(input: DocumentRefCommand): VoidDocumentView;
+  runVoidTask(input: RunVoidTaskCommand): VoidDocumentResultView;
+  runExtractionTask(input: RunExtractionTaskCommand): ExtractionResultView;
   pushDocument(input: PushDocumentCommand): PushDocumentView;
   queryDocuments(input?: DocQueryCommand): DocQueryView;
   exportDocuments(input: DocExportCommand): DocExportView;
+  queryOntologyGraph(input?: GraphQueryCommand): GraphQueryView;
+  exportOntologyGraph(input: GraphExportCommand): GraphExportView;
   searchKnowledge(input: KbSearchCommand): KbSearchView;
 }

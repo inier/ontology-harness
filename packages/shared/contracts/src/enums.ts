@@ -83,3 +83,24 @@ export const DATA_SOURCE_ENABLED_DEFAULT: EnabledStatus = '启用';
 export const PARSE_TASK_STATUSES = ['待执行', '执行中', '成功', '失败'] as const;
 export type ParseTaskStatus = (typeof PARSE_TASK_STATUSES)[number];
 export const PARSE_TASK_STATUS_SOURCE_REF = '需求规格说明书-V9 §2.2.7 B-07';
+
+/* ===== D2 本体 ABox（AGG-ONTOLOGY-OBJECT-INSTANCE / AGG-ONTOLOGY-LINK-INSTANCE），逐字取自 yaml/m1-object-model.yaml ===== */
+
+/** OntologyObjectInstance.objectStatus / lifecycle */
+export const OBJECT_STATUSES = ['有效', '失效'] as const;
+export type ObjectStatus = (typeof OBJECT_STATUSES)[number];
+
+/** OntologyLinkInstance.linkStatus / lifecycle */
+export const LINK_STATUSES = ['有效', '失效'] as const;
+export type LinkStatus = (typeof LINK_STATUSES)[number];
+
+export const OBJECT_STATUS_DEFAULT: ObjectStatus = '有效';
+export const LINK_STATUS_DEFAULT: LinkStatus = '有效';
+
+/** 本体抽取任务（B-09/B-10）与作废清理任务（B-12）复用解析任务状态机，yaml 未建模 */
+export const EXTRACTION_TASK_STATUS_SOURCE_REF = '需求规格说明书-V9 §2.2.7 B-09/B-10';
+export const VOID_TASK_STATUS_SOURCE_REF = '需求规格说明书-V9 §2.2.7 B-12';
+
+/** 抽取/作废任务台账与解析任务同口径（待执行/执行中/成功/失败） */
+export const KNOWLEDGE_TASK_STATUSES = PARSE_TASK_STATUSES;
+export type KnowledgeTaskStatus = ParseTaskStatus;

@@ -122,7 +122,8 @@ describe('Client 浏览器 closure-factory 产物（GAP-03）', () => {
     try {
       // 查询串只用于绕开 ESM 模块缓存，fileURLToPath 会忽略它，故直接执行判定仍成立
       await import('../scripts/build-client.mjs?direct-invocation');
-      await vi.waitFor(() => expect(log).toHaveBeenCalled());
+      // 与同文件其他用例同取 60s：pnpm -r 并行时 esbuild 打包受 CPU 争用，默认 1s 等待会假失败
+      await vi.waitFor(() => expect(log).toHaveBeenCalled(), { timeout: 60000 });
       expect(String(log.mock.calls[0]?.[0])).toContain('client bundle:');
     } finally {
       process.argv = argv;

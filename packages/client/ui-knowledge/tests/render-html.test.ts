@@ -5,6 +5,12 @@ import {
   DOC_TYPES,
   ENABLED_STATUSES,
   KB_STATUSES,
+  LINK_STATUSES,
+  OBJECT_STATUSES,
+  REP06_COLUMN_LABELS,
+  REP06_PROVENANCE_COLUMN_LABELS,
+  REP06_RESULT_COLUMNS,
+  REP06_SUPPLEMENT_PROVENANCE_COLUMNS,
   SCREEN_LAYOUT_RULES,
   type ClientScreenSpec,
 } from '@ontology-harness/contracts';
@@ -14,6 +20,7 @@ import { KB_DATA_SOURCE_LIST_SCREEN } from '../src/screens/kb-data-source-list.j
 import { KB_DOCUMENT_LIST_SCREEN } from '../src/screens/kb-document-list.js';
 import { KB_DOC_QUERY_SCREEN } from '../src/screens/kb-doc-query.js';
 import { KB_SEARCH_TEST_SCREEN } from '../src/screens/kb-search-test.js';
+import { ONTOLOGY_GRAPH_QUERY_SCREEN } from '../src/screens/ontology-graph-query.js';
 import {
   escapeHtml,
   renderScreenHtml,
@@ -24,6 +31,9 @@ import { KB_FULL_PERMISSIONS } from './fake-gateway.js';
 
 const FULL: ScreenRenderState = { permissions: KB_FULL_PERMISSIONS };
 const NONE: ScreenRenderState = { permissions: [] };
+
+/** 只有 S08/S10 两个查询屏带顶部汇总，其余四屏不渲染汇总区 */
+const SUMMARY_SCREENS = ['frmKbDocQuery', 'frmOntologyGraphQuery'];
 
 function regionOrder(html: string): string[] {
   return [...html.matchAll(/data-region="([^"]+)"/g)].map((match) => match[1] ?? '');
@@ -83,8 +93,8 @@ describe('纯 TS HTML 渲染器（知识库域）', () => {
     expect(html).toContain('<h2>知识库维护</h2>');
   });
 
-  it('S08/S09 区域顺序取自 QUERY_LIST 布局规则，每行 3 控件且不走弹窗', () => {
-    for (const screen of [KB_DOC_QUERY_SCREEN, KB_SEARCH_TEST_SCREEN]) {
+  it('S08/S09/S10 区域顺序取自 QUERY_LIST 布局规则，每行 3 控件且不走弹窗', () => {
+    for (const screen of [KB_DOC_QUERY_SCREEN, KB_SEARCH_TEST_SCREEN, ONTOLOGY_GRAPH_QUERY_SCREEN]) {
       const html = renderScreenHtml(screen, FULL);
       expect(regionOrder(html)).toEqual(['conditions', 'grid', 'pagination']);
       expect(html).toContain('data-controls-per-row="3"');
@@ -169,16 +179,83 @@ describe('纯 TS HTML 渲染器（知识库域）', () => {
     expect(html).toContain('data-action-id="actKbToggle" data-row-index="1"');
   });
 
-  it('S09 结果表无行操作列，渲染三列命中摘要', () => {
+  it('S09 结果表无行操作列，渲染三列命中摘要与三列上下文证据（CR-02）', () => {
     const html = renderScreenHtml(KB_SEARCH_TEST_SCREEN, {
       ...FULL,
-      rows: [{ chunkSeq: 1, docName: '供应商准入制度', chunkSummary: '资质证明与质量承诺' }],
+      rows: [
+        {
+          chunkSeq: 1,
+          docName: '供应商准入制度',
+          chunkSummary: '资质证明与质量承诺',
+          provenanceCompleteness: '完整',
+          missingProvenanceFields: '',
+          evidenceTrace: 'OBJ-1（对象实例）KB:KB-1 → DOC:DOC-1',
+        },
+      ],
     });
     expect(html).toContain('<th>分块序号</th>');
     expect(html).toContain('<th>来源文档</th>');
     expect(html).toContain('<th>命中分块摘要</th>');
+    expect(html).toContain('<th>溯源完整性</th>');
+    expect(html).toContain('<th>缺失溯源字段</th>');
+    expect(html).toContain('<th>对象/链接溯源路径</th>');
     expect(html).not.toContain('<th>操作</th>');
     expect(html).toContain('资质证明与质量承诺');
+    expect(html).toContain('OBJ-1（对象实例）KB:KB-1 → DOC:DOC-1');
+  });
+
+  it('S05/S07 渲染作废确认只读输出区并带 FUNC-10/FUNC-29 溯源（S-06）', () => {
+    const message = '作废不可恢复：「供应商知识库」的全部知识文档与分块将级联作废';
+    const kbHtml = renderScreenHtml(KB_LIST_SCREEN, { ...FULL, values: { voidConfirmMessage: message } });
+    expect(kbHtml).toMatch(/id="txtaKbVoidConfirm"[^>]*data-control-type="TEXTAREA"/);
+    expect(kbHtml).toContain(message);
+    expect(kbHtml).toContain('data-supplement-ref="需求规格说明书-V9 FUNC-10 操作步骤3 / FUNC-29 操作步骤2（确认作废，L920/L932）"');
+    const docHtml = renderScreenHtml(KB_DOCUMENT_LIST_SCREEN, { ...FULL, values: { voidConfirmMessage: message } });
+    expect(docHtml).toMatch(/id="txtaDocVoidConfirm"[^>]*data-control-type="TEXTAREA"/);
+    expect(docHtml).toContain(message);
+  });
+
+  it('S10 渲染 REP-06 基准十一列 + 溯源增补列、两项汇总与 §5.2.6 增补条件，布局取 yaml 原文', () => {
+    const html = renderScreenHtml(ONTOLOGY_GRAPH_QUERY_SCREEN, {
+      ...FULL,
+      rows: [
+        {
+          kbName: '供应商知识库',
+          objectTypeKey: 'Supplier',
+          objectInstanceCode: 'OBJ-1',
+          canonicalName: 'ACME 供应商',
+          objectStatus: '有效',
+          validLinkCount: 1,
+          linkSummary: 'supplies→螺栓',
+        },
+      ],
+      total: 1,
+      page: 1,
+      pageSize: 20,
+      totalPages: 1,
+      summary: { objectInstanceCount: 2, validLinkInstanceCount: 1 },
+    });
+    expect(html).toContain('data-screen-id="frmOntologyGraphQuery"');
+    expect(html).toContain('data-prototype-ref="S10"');
+    expect(html).toContain('<h2>本体图谱查询</h2>');
+    for (const field of REP06_RESULT_COLUMNS) expect(html).toContain(`<th>${REP06_COLUMN_LABELS[field]}</th>`);
+    for (const field of REP06_SUPPLEMENT_PROVENANCE_COLUMNS) {
+      expect(html).toContain(`<th>${REP06_PROVENANCE_COLUMN_LABELS[field]}</th>`);
+    }
+    expect(html).not.toContain('<th>操作</th>');
+    expect(html).toContain('supplies→螺栓');
+    expect(html).toContain('data-summary-scope="FILTERED_ALL"');
+    expect(html).toContain('data-metric-id="objectInstanceCount"');
+    expect(html).toContain('data-metric-id="validLinkInstanceCount"');
+    expect(html).toContain('<span class="metric-value">2</span>');
+    expect(html).toContain('data-supplement-ref="需求规格说明书-V9 §5.2.6"');
+    for (const status of [...OBJECT_STATUSES, ...LINK_STATUSES]) expect(html).toContain(`<option value="${status}"`);
+    expect(html).toContain('<option value="XLSX">XLSX</option>');
+    expect(html).toContain('<option value="CSV">CSV</option>');
+    expect(html).toContain(ONTOLOGY_GRAPH_QUERY_SCREEN.layout);
+    expect(html).toContain('MU 布局原型（yaml/mu-ui-model.yaml L864~L875）');
+    expect(html).toContain('data-action-id="actGraphQuery"');
+    expect(html).toContain('data-behavior-ref="Q-06"');
   });
 
   it('分页渲染总条数、页码、上下页禁用态与每页条数候选', () => {
@@ -212,7 +289,7 @@ describe('纯 TS HTML 渲染器（知识库域）', () => {
     expect(html).toContain('作废中数');
     expect(html).toContain('<span class="metric-value">12</span>');
     expect(html).toContain('需求规格说明书-V9 §5.2.2');
-    for (const screen of KNOWLEDGE_SCREENS.filter((item) => item.screenId !== 'frmKbDocQuery')) {
+    for (const screen of KNOWLEDGE_SCREENS.filter((item) => !SUMMARY_SCREENS.includes(item.screenId))) {
       expect(renderScreenHtml(screen, FULL)).not.toContain('data-summary-scope');
     }
   });
@@ -288,7 +365,7 @@ describe('纯 TS HTML 渲染器（知识库域）', () => {
     expect(search).toMatch(/id="cboDocType"[^>]*data-control-type="COMBO"/);
   });
 
-  it('五屏工作台输出单文件离线 HTML', () => {
+  it('六屏工作台输出单文件离线 HTML', () => {
     const states = Object.fromEntries(KNOWLEDGE_SCREENS.map((screen) => [screen.screenId, { ...FULL, rows: [], total: 0 }]));
     const html = renderWorkspaceHtml(KNOWLEDGE_SCREENS, states);
     expect(html.startsWith('<!DOCTYPE html>')).toBe(true);

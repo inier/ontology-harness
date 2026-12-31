@@ -3,17 +3,27 @@ import { describe, expect, it } from 'vitest';
 import {
   ELEMENT_IOS,
   CONTROL_TYPES,
+  REP06_COLUMN_LABELS,
+  REP06_PROVENANCE_COLUMN_LABELS,
+  REP06_RESULT_COLUMNS,
+  REP06_SUMMARY_METRICS,
+  REP06_SUPPLEMENT_PROVENANCE_COLUMNS,
   SCREEN_TYPES,
   type ClientScreenSpec,
 } from '@ontology-harness/contracts';
 import { KNOWLEDGE_SCREENS } from '../src/client.js';
 import {
+  GRAPH_MODEL_FILTER_SOURCE_REF,
+  GRAPH_PROVENANCE_SOURCE_REF,
+  GRAPH_SUPPLEMENT_SOURCE_REF,
   KNOWLEDGE_SUPPLEMENT_SOURCE_REF,
+  SEARCH_EVIDENCE_SOURCE_REF,
   SEARCH_GRAPH_ENHANCED_SOURCE_REF,
+  VOID_CONFIRM_SOURCE_REF,
 } from '../src/screens/knowledge-ui-options.js';
 
 /**
- * MU 保真核对：直接重读 yaml/mu-ui-model.yaml，逐字段比对 S05~S09 的
+ * MU 保真核对：直接重读 yaml/mu-ui-model.yaml，逐字段比对 S05~S10 的
  * screenId/name/screenType/layout/elements/actions。
  * layout 是块标量，受限 YAML 编解码器不支持，故这里用行解析取出原文再逐字比对。
  */
@@ -166,6 +176,7 @@ const SCREEN_IDS = [
   'frmKbDocumentList',
   'frmKbDocQuery',
   'frmKbSearchTest',
+  'frmOntologyGraphQuery',
 ] as const;
 
 const PROTOTYPE_REFS: Readonly<Record<string, string>> = {
@@ -174,25 +185,35 @@ const PROTOTYPE_REFS: Readonly<Record<string, string>> = {
   frmKbDocumentList: 'S07',
   frmKbDocQuery: 'S08',
   frmKbSearchTest: 'S09',
+  frmOntologyGraphQuery: 'S10',
 };
 
-/** 增补元素只允许来自需求 §5.2.2（REP-02）与 FUNC-11 操作步骤 3 */
+/**
+ * 增补项只允许来自需求 §5.2.2（REP-02）、FUNC-11 操作步骤 3、§5.2.6（REP-06）、
+ * REP-06 C02 模型筛选（S-05）、FUNC-10/FUNC-29 作废确认（S-06）与工单上下文溯源增补（CR-02）。
+ */
 const ALLOWED_SUPPLEMENT_REFS: readonly string[] = [
   KNOWLEDGE_SUPPLEMENT_SOURCE_REF,
   SEARCH_GRAPH_ENHANCED_SOURCE_REF,
+  GRAPH_SUPPLEMENT_SOURCE_REF,
+  GRAPH_MODEL_FILTER_SOURCE_REF,
+  GRAPH_PROVENANCE_SOURCE_REF,
+  SEARCH_EVIDENCE_SOURCE_REF,
+  VOID_CONFIRM_SOURCE_REF,
 ];
 
 const EXPECTED_EXTRAS: Readonly<Record<string, readonly string[]>> = {
-  frmKbList: [],
+  frmKbList: ['txtaKbVoidConfirm'],
   frmKbDataSourceList: [],
-  frmKbDocumentList: [],
+  frmKbDocumentList: ['txtaDocVoidConfirm'],
   frmKbDocQuery: ['cboExportFormat', 'numFileSizeFrom', 'numFileSizeTo', 'txtKeyword'],
   frmKbSearchTest: ['chkGraphEnhanced'],
+  frmOntologyGraphQuery: ['cboExportFormat', 'pslModel', 'txtKeyword', 'txtSourceDocKeyword'],
 };
 
-describe('MU 界面模型保真（yaml/mu-ui-model.yaml S05~S09）', () => {
-  it('解析器取到五个知识库屏幕且元素/操作点非空', () => {
-    expect(yamlScreens.length).toBeGreaterThan(5);
+describe('MU 界面模型保真（yaml/mu-ui-model.yaml S05~S10）', () => {
+  it('解析器取到六个知识库屏幕且元素/操作点非空', () => {
+    expect(yamlScreens.length).toBeGreaterThan(6);
     for (const screenId of SCREEN_IDS) {
       const yaml = yamlById.get(screenId);
       expect(yaml, screenId).toBeDefined();
@@ -219,13 +240,14 @@ describe('MU 界面模型保真（yaml/mu-ui-model.yaml S05~S09）', () => {
     expect(spec.layoutSourceRef).toBe(`yaml/mu-ui-model.yaml L${yaml.layoutFrom}~L${yaml.layoutTo}`);
   });
 
-  it('五个 layout 的行号区间与需求分析记录一致', () => {
+  it('六个 layout 的行号区间与需求分析记录一致', () => {
     expect(SCREEN_IDS.map((screenId) => [yamlById.get(screenId)?.layoutFrom, yamlById.get(screenId)?.layoutTo])).toEqual([
       [462, 480],
       [558, 576],
       [654, 672],
       [744, 755],
       [817, 826],
+      [864, 875],
     ]);
   });
 
@@ -281,9 +303,60 @@ describe('MU 界面模型保真（yaml/mu-ui-model.yaml S05~S09）', () => {
     ).toEqual(yaml.actions);
   });
 
-  it('五屏合计 17 个行动点，与 yaml 建模数量一致', () => {
+  it('S10 的增补元素溯源到 §5.2.6，基准 11 列逐字取自 REP-06、溯源增补列追加其后', () => {
+    const spec = KNOWLEDGE_SCREENS.find((item) => item.screenId === 'frmOntologyGraphQuery') as ClientScreenSpec;
+    for (const elementId of ['txtKeyword', 'txtSourceDocKeyword', 'cboExportFormat']) {
+      const element = spec.elements.find((item) => item.id === elementId);
+      expect(element?.supplementRef, elementId).toBe(GRAPH_SUPPLEMENT_SOURCE_REF);
+    }
+    const grid = spec.grids[0];
+    const baseline = grid?.columns.slice(0, REP06_RESULT_COLUMNS.length) ?? [];
+    expect(baseline.map((column) => column.field)).toEqual([...REP06_RESULT_COLUMNS]);
+    expect(baseline.map((column) => column.label)).toEqual(
+      REP06_RESULT_COLUMNS.map((field) => REP06_COLUMN_LABELS[field]),
+    );
+    expect(baseline.every((column) => column.supplementRef === undefined)).toBe(true);
+    const supplement = grid?.columns.slice(REP06_RESULT_COLUMNS.length) ?? [];
+    expect(supplement.map((column) => column.field)).toEqual([...REP06_SUPPLEMENT_PROVENANCE_COLUMNS]);
+    expect(supplement.map((column) => column.label)).toEqual(
+      REP06_SUPPLEMENT_PROVENANCE_COLUMNS.map((field) => REP06_PROVENANCE_COLUMN_LABELS[field]),
+    );
+    expect(supplement.every((column) => column.supplementRef === GRAPH_PROVENANCE_SOURCE_REF)).toBe(true);
+    expect(spec.summary?.metrics).toEqual(
+      REP06_SUMMARY_METRICS.map((metric) => ({ id: metric.id, label: metric.label, sourceRef: metric.sourceRef })),
+    );
+    expect(spec.summary?.scope).toBe('FILTERED_ALL');
+  });
+
+  it('S05/S07 的作废确认输出元素溯源到 FUNC-10/FUNC-29，不新增行动点', () => {
+    for (const [screenId, elementId] of [
+      ['frmKbList', 'txtaKbVoidConfirm'],
+      ['frmKbDocumentList', 'txtaDocVoidConfirm'],
+    ] as const) {
+      const spec = KNOWLEDGE_SCREENS.find((item) => item.screenId === screenId) as ClientScreenSpec;
+      const element = spec.elements.find((item) => item.id === elementId);
+      expect(element?.type, elementId).toBe('TEXTAREA');
+      expect(element?.io, elementId).toBe('O');
+      expect(element?.supplementRef, elementId).toBe(VOID_CONFIRM_SOURCE_REF);
+    }
+  });
+
+  it('S09 命中项增补三列上下文证据，基准三列不改且不带增补溯源', () => {
+    const spec = KNOWLEDGE_SCREENS.find((item) => item.screenId === 'frmKbSearchTest') as ClientScreenSpec;
+    const columns = spec.grids[0]?.columns ?? [];
+    expect(columns.slice(0, 3).map((column) => column.field)).toEqual(['chunkSeq', 'docName', 'chunkSummary']);
+    expect(columns.slice(0, 3).every((column) => column.supplementRef === undefined)).toBe(true);
+    expect(columns.slice(3).map((column) => column.field)).toEqual([
+      'provenanceCompleteness',
+      'missingProvenanceFields',
+      'evidenceTrace',
+    ]);
+    expect(columns.slice(3).every((column) => column.supplementRef === SEARCH_EVIDENCE_SOURCE_REF)).toBe(true);
+  });
+
+  it('六屏合计 19 个行动点，与 yaml 建模数量一致', () => {
     const total = SCREEN_IDS.reduce((sum, screenId) => sum + (yamlById.get(screenId)?.actions.length ?? 0), 0);
-    expect(total).toBe(17);
-    expect(KNOWLEDGE_SCREENS.flatMap((screen) => screen.actions)).toHaveLength(17);
+    expect(total).toBe(19);
+    expect(KNOWLEDGE_SCREENS.flatMap((screen) => screen.actions)).toHaveLength(19);
   });
 });

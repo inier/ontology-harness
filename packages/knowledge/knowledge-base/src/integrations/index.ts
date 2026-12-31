@@ -6,3 +6,5 @@ export * from './local-index-provider.js';
 export * from './local-retrieval-provider.js';
 export * from './unavailable-graph-provider.js';
 export * from './local-data-source-provider.js';
+export * from './local-rule-extraction-provider.js';
+export * from './local-graph-store-provider.js';

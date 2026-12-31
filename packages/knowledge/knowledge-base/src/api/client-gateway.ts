@@ -9,6 +9,11 @@ import type {
   DocumentDetailView,
   DocumentListCommand,
   DocumentRefCommand,
+  ExtractionResultView,
+  GraphExportCommand,
+  GraphExportView,
+  GraphQueryCommand,
+  GraphQueryView,
   KnowledgeBaseView,
   KnowledgeClientGateway,
   KnowledgeDataSourceView,
@@ -21,7 +26,9 @@ import type {
   ParseDocumentView,
   PushDocumentCommand,
   PushDocumentView,
+  RunExtractionTaskCommand,
   RunParseTaskCommand,
+  RunVoidTaskCommand,
   SaveDataSourceCommand,
   SaveKnowledgeBaseCommand,
   SyncDataSourceView,
@@ -31,6 +38,9 @@ import type {
   TriggerParseView,
   UploadDocumentCommand,
   UploadDocumentView,
+  VoidDocumentResultView,
+  VoidDocumentView,
+  VoidKnowledgeBaseView,
 } from '@ontology-harness/contracts';
 import type { ActorContext } from '../dtos/index.js';
 import type { KnowledgeApi } from './knowledge-api.js';
@@ -56,6 +66,7 @@ export function createKnowledgeClientGateway(api: KnowledgeApi, actor: ActorCont
     saveKnowledgeBase: (input: SaveKnowledgeBaseCommand): KnowledgeBaseView => api.saveKnowledgeBase(actor, input),
     toggleKnowledgeBase: (input: ToggleKnowledgeBaseCommand): ToggleKnowledgeBaseView =>
       api.toggleKnowledgeBase(actor, input),
+    voidKnowledgeBase: (input: KbRefCommand): VoidKnowledgeBaseView => api.voidKnowledgeBase(actor, input),
     listDataSources: (input: DataSourceListCommand = {}): PagedView<KnowledgeDataSourceView> =>
       api.listDataSources(actor, input),
     saveDataSource: (input: SaveDataSourceCommand): KnowledgeDataSourceView => api.saveDataSource(actor, input),
@@ -67,9 +78,14 @@ export function createKnowledgeClientGateway(api: KnowledgeApi, actor: ActorCont
     uploadDocument: (input: UploadDocumentCommand): UploadDocumentView => api.uploadDocument(actor, input),
     triggerParse: (input: DocumentRefCommand): TriggerParseView => api.triggerParse(actor, input),
     runParseTask: (input: RunParseTaskCommand): ParseDocumentView => api.runParseTask(actor, input),
+    voidKnowledgeDocument: (input: DocumentRefCommand): VoidDocumentView => api.voidKnowledgeDocument(actor, input),
+    runVoidTask: (input: RunVoidTaskCommand): VoidDocumentResultView => api.runVoidTask(actor, input),
+    runExtractionTask: (input: RunExtractionTaskCommand): ExtractionResultView => api.runExtractionTask(actor, input),
     pushDocument: (input: PushDocumentCommand): PushDocumentView => api.pushDocument(actor, input),
     queryDocuments: (input: DocQueryCommand = {}): DocQueryView => api.queryDocuments(actor, input),
     exportDocuments: (input: DocExportCommand): DocExportView => api.exportDocuments(actor, input),
+    queryOntologyGraph: (input: GraphQueryCommand = {}): GraphQueryView => api.queryOntologyGraph(actor, input),
+    exportOntologyGraph: (input: GraphExportCommand): GraphExportView => api.exportOntologyGraph(actor, input),
     searchKnowledge: (input: KbSearchCommand): KbSearchView => api.searchKnowledge(actor, input),
   };
 }

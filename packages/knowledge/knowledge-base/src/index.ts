@@ -7,6 +7,8 @@ export * from './integrations/index.js';
 export * from './repository/index.js';
 export * from './services/index.js';
 export * from './workers/parse-worker.js';
+export * from './workers/extraction-worker.js';
+export * from './workers/void-worker.js';
 export * from './api/index.js';
 export * from './plugin.js';
 // cordis 行按包名解析到本入口，unwrapExports 取 default 作为插件对象

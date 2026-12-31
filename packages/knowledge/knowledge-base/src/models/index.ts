@@ -3,3 +3,7 @@ export * from './knowledge-data-source.js';
 export * from './knowledge-document.js';
 export * from './document-chunk.js';
 export * from './parse-task.js';
+export * from './ontology-object-instance.js';
+export * from './ontology-link-instance.js';
+export * from './extraction-task.js';
+export * from './void-task.js';

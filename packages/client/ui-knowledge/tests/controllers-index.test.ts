@@ -2,15 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { ERROR_CODES } from '@ontology-harness/contracts';
 import { createKnowledgeUiController } from '../src/controllers/index.js';
 import { KNOWLEDGE_SCREENS } from '../src/client.js';
-import { createFakeKnowledgeGateway, seedIndexedKnowledgeBase } from './fake-gateway.js';
+import { createFakeKnowledgeGateway, seedIndexedKnowledgeBase, seedOntologyInstances } from './fake-gateway.js';
 
-describe('五屏统一入口 createKnowledgeUiController', () => {
-  it('暴露五个屏幕控制器与规格，screenOf 按编号定位', () => {
+describe('六屏统一入口 createKnowledgeUiController', () => {
+  it('暴露六个屏幕控制器与规格，screenOf 按编号定位', () => {
     const fake = createFakeKnowledgeGateway();
     const ui = createKnowledgeUiController(fake.gateway);
     expect(ui.screens.map((screen) => screen.screenId)).toEqual(KNOWLEDGE_SCREENS.map((screen) => screen.screenId));
     expect(ui.screenOf('frmKbList')).toBe(ui.kbList.screen);
     expect(ui.screenOf('frmKbSearchTest')).toBe(ui.searchTest.screen);
+    expect(ui.screenOf('frmOntologyGraphQuery')).toBe(ui.ontologyGraphQuery.screen);
     expect(() => ui.screenOf('frmOntologyModelList')).toThrowError('界面不存在于知识库域');
   });
 
@@ -22,6 +23,7 @@ describe('五屏统一入口 createKnowledgeUiController', () => {
     expect(ui.invoke('frmKbDataSourceList', 'actDsAdd').ok).toBe(true);
     expect(ui.invoke('frmKbDocumentList', 'actDocUpload').ok).toBe(true);
     expect(ui.invoke('frmKbDocQuery', 'actDocQuery').ok).toBe(true);
+    expect(ui.invoke('frmOntologyGraphQuery', 'actGraphQuery').ok).toBe(true);
   });
 
   it('未知屏幕与未知行动点都转为可展示失败而不抛出', () => {
@@ -68,15 +70,40 @@ describe('五屏统一入口 createKnowledgeUiController', () => {
     expect(fake.chunks).toHaveLength(1);
   });
 
-  it('两个 Slice 4 行动点在统一入口同样被拒绝', () => {
+  it('跨屏作废链路：文档作废（B-12/B-11）→ 停用知识库 → 作废知识库（FUNC-10）', () => {
     const fake = createFakeKnowledgeGateway();
-    seedIndexedKnowledgeBase(fake);
+    const seeded = seedIndexedKnowledgeBase(fake);
+    seedOntologyInstances(fake, seeded.kb.kbCode, seeded.document.docCode);
     const ui = createKnowledgeUiController(fake.gateway);
-    ui.kbList.select('KB-1');
-    ui.documentList.select('DOC-1');
-    expect(ui.invoke('frmKbList', 'actKbVoid').message).toBe('「作废知识库」属 Slice 4 非目标，本切片未实现');
-    expect(ui.invoke('frmKbDocumentList', 'actDocVoid').message).toBe('「作废知识文档」属 Slice 4 非目标，本切片未实现');
-    expect(fake.knowledgeBases[0]?.kbStatus).toBe('已启用');
-    expect(fake.documents[0]?.docStatus).toBe('已索引');
+
+    ui.documentList.refresh();
+    ui.documentList.select(seeded.document.docCode);
+    expect(ui.invoke('frmKbDocumentList', 'actDocVoid').message).toContain('请再次点击「作废」确认');
+    const docVoid = ui.invoke('frmKbDocumentList', 'actDocVoid');
+    expect(docVoid.ok).toBe(true);
+    expect(docVoid.message).toContain('作废完成：供应商准入制度（已作废）');
+    expect(docVoid.message).toContain('失效对象实例 2 个、链接实例 1 个');
+    expect(ui.documentList.state().lastVoid).toMatchObject({ documentCount: 0, indexedDocumentCount: 0 });
+    expect(fake.objectInstances.every((item) => item.objectStatus === '失效')).toBe(true);
+    expect(fake.linkInstances[0]?.linkStatus).toBe('失效');
+
+    ui.kbList.refresh();
+    ui.kbList.select(seeded.kb.kbCode);
+    expect(ui.invoke('frmKbList', 'actKbToggle').message).toContain('知识库已停用');
+    expect(ui.invoke('frmKbList', 'actKbVoid').message).toContain('请再次点击「作废」确认');
+    const kbVoid = ui.invoke('frmKbList', 'actKbVoid');
+    expect(kbVoid.ok).toBe(true);
+    expect(kbVoid.message).toContain('知识库已作废：供应商知识库（已作废）');
+    expect(ui.kbList.state().lastVoid).toMatchObject({
+      kbStatus: '已作废',
+      voidedDocumentCount: 0,
+      convergedTaskCount: 1,
+      invalidatedObjectCount: 0,
+      invalidatedLinkCount: 0,
+    });
+    expect(fake.knowledgeBases[0]?.kbStatus).toBe('已作废');
+    expect(fake.calls).toContain('voidKnowledgeDocument');
+    expect(fake.calls).toContain('runVoidTask');
+    expect(fake.calls).toContain('voidKnowledgeBase');
   });
 });

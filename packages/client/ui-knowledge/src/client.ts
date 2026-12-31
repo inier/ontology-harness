@@ -10,6 +10,7 @@ import { KB_DOC_QUERY_SCREEN } from './screens/kb-doc-query.js';
 import { KB_DOCUMENT_LIST_SCREEN } from './screens/kb-document-list.js';
 import { KB_LIST_SCREEN } from './screens/kb-list.js';
 import { KB_SEARCH_TEST_SCREEN } from './screens/kb-search-test.js';
+import { ONTOLOGY_GRAPH_QUERY_SCREEN } from './screens/ontology-graph-query.js';
 
 export const KNOWLEDGE_UI_PLUGIN_ID = 'ui-knowledge';
 export const KNOWLEDGE_UI_SERVICE_KEY = 'knowledge-ui';
@@ -20,9 +21,10 @@ export const KNOWLEDGE_SCREENS: readonly ClientScreenSpec[] = [
   KB_DOCUMENT_LIST_SCREEN,
   KB_DOC_QUERY_SCREEN,
   KB_SEARCH_TEST_SCREEN,
+  ONTOLOGY_GRAPH_QUERY_SCREEN,
 ];
 
-/** Client 界面插件贡献清单：S05~S09 完整屏幕规格 + 17 个行动点（含 2 个 Slice 4 非目标占位） */
+/** Client 界面插件贡献清单：S05~S10 完整屏幕规格 + 19 个行动点（Slice 4 补齐 FUNC-10 / FUNC-29 / Q-06） */
 export const knowledgeClientManifest: ClientPluginManifest = {
   id: KNOWLEDGE_UI_PLUGIN_ID,
   platform: 'web',

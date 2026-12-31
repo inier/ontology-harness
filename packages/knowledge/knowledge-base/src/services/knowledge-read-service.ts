@@ -1,18 +1,22 @@
 import type {
   DocumentChunkView,
   DocumentDetailView,
+  ExtractionTaskView,
   KnowledgeDocumentView,
   PagedView,
   ParseTaskView,
+  VoidTaskView,
 } from '@ontology-harness/contracts';
 import type { DocumentListInput } from '../dtos/index.js';
 import type { DocumentChunkRecord } from '../models/document-chunk.js';
+import type { ExtractionTaskRecord } from '../models/extraction-task.js';
 import type { KnowledgeDocumentRecord } from '../models/knowledge-document.js';
 import type { ParseTaskRecord } from '../models/parse-task.js';
+import type { VoidTaskRecord } from '../models/void-task.js';
 import type { KnowledgeStore } from '../repository/repository.js';
 import { chunksOfDoc, normalizePage, paginate, requireDocument, requireParseTask } from './support.js';
 
-/** 文档与分块读接口（S07 列表、文档详情） */
+/** 文档、分块与异步任务台账读接口（S07 列表、文档详情、B-09/B-12 对账视图） */
 export class KnowledgeReadService {
   constructor(private readonly store: KnowledgeStore) {}
 
@@ -85,9 +89,42 @@ export class KnowledgeReadService {
       taskStatus: record.taskStatus,
       attemptCount: record.attemptCount,
       failureReason: record.failureReason,
+      skipReason: record.skipReason,
       startedAt: record.startedAt,
       finishedAt: record.finishedAt,
       indexDocId: record.indexDocId,
+    };
+  }
+
+  toExtractionTaskView(record: ExtractionTaskRecord): ExtractionTaskView {
+    return {
+      extractionTaskId: record.extractionTaskId,
+      docCode: record.docCode,
+      kbCode: record.kbCode,
+      modelCode: record.modelCode,
+      releaseCode: record.releaseCode,
+      taskStatus: record.taskStatus,
+      attemptCount: record.attemptCount,
+      objectCount: record.objectCount,
+      linkCount: record.linkCount,
+      failureReason: record.failureReason,
+      skipReason: record.skipReason,
+      startedAt: record.startedAt,
+      finishedAt: record.finishedAt,
+    };
+  }
+
+  toVoidTaskView(record: VoidTaskRecord): VoidTaskView {
+    return {
+      voidTaskId: record.voidTaskId,
+      docCode: record.docCode,
+      kbCode: record.kbCode,
+      taskStatus: record.taskStatus,
+      attemptCount: record.attemptCount,
+      failureReason: record.failureReason,
+      skipReason: record.skipReason,
+      startedAt: record.startedAt,
+      finishedAt: record.finishedAt,
     };
   }
 }

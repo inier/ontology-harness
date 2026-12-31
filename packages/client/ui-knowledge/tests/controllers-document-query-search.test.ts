@@ -1,16 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ABOX_PROVENANCE_VIEW_FIELDS,
+  CONTEXT_EVIDENCE_UNAVAILABLE_REASON,
   DomainError,
   ERROR_CODES,
   REP02_RESULT_COLUMNS,
+  REP06_MISSING_FIELDS_SEPARATOR,
+  type KbSearchHitView,
 } from '@ontology-harness/contracts';
 import { createDocQueryController } from '../src/controllers/doc-query.js';
 import { createDocumentListController } from '../src/controllers/document-list.js';
-import { createSearchTestController } from '../src/controllers/search-test.js';
+import { createSearchTestController, toSearchHitRow } from '../src/controllers/search-test.js';
 import {
   KB_GRAPH_PENDING_REASON,
   createFakeKnowledgeGateway,
   seedIndexedKnowledgeBase,
+  seedOntologyInstances,
 } from './fake-gateway.js';
 
 const CONTENT = '供应商准入要求包含资质证明与质量承诺。';
@@ -149,19 +154,86 @@ describe('S07 知识文档控制器', () => {
     expect(controller.state().lastDetail?.document.docCode).toBe('DOC-1');
   });
 
-  it('actDocVoid 属 Slice 4 非目标，如实拒绝且不改文档状态', () => {
+  it('actDocVoid 首次触发只提示不可恢复且不提交，二次触发才入队 FUNC-29 并驱动 B-12/B-11（S-06）', () => {
     const { fake, kb } = withKb();
     const controller = createDocumentListController(fake.gateway);
     uploadDoc(controller, kb.kbCode);
-    const before = fake.calls.length;
+    seedOntologyInstances(fake, kb.kbCode, 'DOC-1');
+    const pending = controller.invoke('actDocVoid');
+    expect(pending.ok).toBe(true);
+    expect(pending.data).toBeUndefined();
+    expect(pending.message).toBe(
+      '作废不可恢复：「供应商准入制度」的向量索引与分块将被清理，其来源的本体对象/链接实例同步失效。请再次点击「作废」确认（V9 FUNC-29 操作步骤2）',
+    );
+    expect(fake.calls).not.toContain('voidKnowledgeDocument');
+    expect(fake.voidTasks).toHaveLength(0);
+    expect(controller.state().rows[0]?.docStatus).toBe('待解析');
+    expect(controller.state().voidConfirmDocCode).toBe('DOC-1');
+    expect(controller.state().voidConfirmMessage).toBe(pending.message);
+
     const result = controller.invoke('actDocVoid');
-    expect(result).toMatchObject({
+    expect(result.ok).toBe(true);
+    expect(controller.state().voidConfirmDocCode).toBeUndefined();
+    expect(controller.state().voidConfirmMessage).toBeUndefined();
+    expect(result.message).toBe(
+      '作废完成：供应商准入制度（已作废），失效对象实例 2 个、链接实例 1 个；知识库文档 0 篇、已索引 0 篇',
+    );
+    const voidIndex = fake.calls.indexOf('voidKnowledgeDocument');
+    const runIndex = fake.calls.indexOf('runVoidTask');
+    expect(voidIndex).toBeGreaterThan(-1);
+    expect(runIndex).toBeGreaterThan(voidIndex);
+    expect(controller.state().lastVoid?.task).toMatchObject({ taskStatus: '成功', attemptCount: 1 });
+    expect(controller.state().rows[0]?.docStatus).toBe('已作废');
+    expect(fake.objectInstances.every((item) => item.objectStatus === '失效')).toBe(true);
+    expect(fake.linkInstances[0]?.linkStatus).toBe('失效');
+  });
+
+  it('B-12 清理失败时透出原因，文档回落解析失败且实例不失效', () => {
+    const fake = createFakeKnowledgeGateway({ vectorAvailable: false });
+    const kb = fake.gateway.saveKnowledgeBase({ kbName: '供应商知识库' });
+    const controller = createDocumentListController(fake.gateway);
+    uploadDoc(controller, kb.kbCode);
+    seedOntologyInstances(fake, kb.kbCode, 'DOC-1');
+    controller.invoke('actDocVoid');
+    const result = controller.invoke('actDocVoid');
+    expect(result.ok).toBe(true);
+    expect(result.message).toBe('作废失败：供应商准入制度，原因 向量索引服务不可用，无法清理文档索引');
+    expect(controller.state().lastVoid).toMatchObject({ invalidatedObjectCount: 0, invalidatedLinkCount: 0 });
+    expect(controller.state().rows[0]?.docStatus).toBe('解析失败');
+    expect(fake.objectInstances.every((item) => item.objectStatus === '有效')).toBe(true);
+  });
+
+  it('已作废文档不能重复作废，Host 中文前置条件原样透出', () => {
+    const { fake, kb } = withKb();
+    const controller = createDocumentListController(fake.gateway);
+    uploadDoc(controller, kb.kbCode);
+    controller.invoke('actDocVoid');
+    expect(controller.invoke('actDocVoid').ok).toBe(true);
+    controller.invoke('actDocVoid');
+    expect(controller.invoke('actDocVoid')).toMatchObject({
       ok: false,
       code: ERROR_CODES.PRECONDITION_FAILED,
-      message: '「作废知识文档」属 Slice 4 非目标，本切片未实现',
+      message: '仅待解析、已索引或解析失败的文档可作废',
     });
-    expect(fake.calls.length).toBe(before);
-    expect(fake.documents[0]?.docStatus).toBe('待解析');
+    expect(fake.voidTasks).toHaveLength(1);
+  });
+
+  it('切换选中行撤销文档作废待确认态（S-06）', () => {
+    const { fake, kb } = withKb();
+    const controller = createDocumentListController(fake.gateway);
+    uploadDoc(controller, kb.kbCode);
+    uploadDoc(controller, kb.kbCode, { fileSizeKb: 12, content: CONTENT }, '备件清单');
+    controller.select('DOC-1');
+    controller.invoke('actDocVoid');
+    controller.select('DOC-2');
+    expect(controller.state().voidConfirmDocCode).toBeUndefined();
+    const pending = controller.invoke('actDocVoid');
+    expect(pending.data).toBeUndefined();
+    expect(pending.message).toContain('「备件清单」');
+    expect(fake.calls).not.toContain('voidKnowledgeDocument');
+    controller.select(undefined);
+    expect(controller.state().voidConfirmMessage).toBeUndefined();
+    expect(controller.invoke('actDocVoid')).toMatchObject({ ok: false, message: '请先在列表中选择一行知识文档' });
   });
 
   it('权限不足、Host 错误透传与未知行动点', () => {
@@ -169,6 +241,7 @@ describe('S07 知识文档控制器', () => {
     const deniedController = createDocumentListController(denied.gateway);
     expect(deniedController.invoke('actDocUpload').message).toBe('缺少执行「上传/录入知识文档」所需的权限');
     expect(deniedController.invoke('actDocParse').message).toBe('缺少执行「触发文档解析与索引」所需的权限');
+    expect(deniedController.invoke('actDocVoid').message).toBe('缺少执行「作废知识文档」所需的权限');
 
     const { fake, kb } = withKb();
     const controller = createDocumentListController(fake.gateway);
@@ -345,6 +418,77 @@ describe('S09 知识检索测试控制器', () => {
     expect(controller.state().retrievalMode).toBe('普通 RAG');
     expect(controller.state().degraded).toBe(false);
     expect(controller.state().rows[0]?.docName).toBe('供应商准入制度');
+  });
+
+  it('命中分块无本体实例时三列证据显式标记缺失，不伪造溯源（CR-02）', () => {
+    const { controller } = searchable();
+    controller.invoke('actKbSearch');
+    const row = controller.state().rows[0];
+    expect(row?.provenanceCompleteness).toBe('缺失');
+    expect(row?.missingProvenanceFields).toBe(
+      ABOX_PROVENANCE_VIEW_FIELDS.join(REP06_MISSING_FIELDS_SEPARATOR),
+    );
+    expect(row?.evidenceTrace).toBe(CONTEXT_EVIDENCE_UNAVAILABLE_REASON);
+    expect(row?.evidence?.evidenceAvailable).toBe(false);
+  });
+
+  it('命中分块有本体实例时三列证据透出完整性与逐条溯源路径（CR-02）', () => {
+    const fake = createFakeKnowledgeGateway();
+    const seeded = seedIndexedKnowledgeBase(fake);
+    const instances = seedOntologyInstances(fake, seeded.kb.kbCode, seeded.document.docCode);
+    const controller = createSearchTestController(fake.gateway);
+    controller.setKb(seeded.kb.kbCode);
+    controller.setKeyword('供应商');
+    controller.invoke('actKbSearch');
+    const row = controller.state().rows[0];
+    expect(row?.provenanceCompleteness).toBe('完整');
+    expect(row?.missingProvenanceFields).toBe('');
+    expect(row?.evidence?.objects).toHaveLength(2);
+    expect(row?.evidence?.links).toHaveLength(1);
+    for (const object of instances.objects) {
+      expect(row?.evidenceTrace).toContain(`${object.objectInstanceCode}（对象实例）KB:${seeded.kb.kbCode}`);
+    }
+    expect(row?.evidenceTrace).toContain(`${instances.links[0]?.linkInstanceCode}（链接实例）`);
+    expect(row?.evidenceTrace).toContain(`EXT:${instances.task.extractionTaskId}`);
+  });
+
+  it('证据包缺省/部分缺失/溯源路径缺失时展示行按缺失口径回退（CR-02）', () => {
+    const hit: KbSearchHitView = {
+      chunkCode: 'CHK-1',
+      chunkSeq: 1,
+      docCode: 'DOC-1',
+      docName: '制度',
+      chunkSummary: '正文',
+      score: 1,
+    };
+    const bare = toSearchHitRow(hit);
+    expect(bare.provenanceCompleteness).toBe('缺失');
+    expect(bare.evidenceTrace).toBe(CONTEXT_EVIDENCE_UNAVAILABLE_REASON);
+    expect(bare.missingProvenanceFields).toBe('');
+
+    const partial = toSearchHitRow({
+      ...hit,
+      evidence: {
+        objects: [
+          {
+            evidenceKind: '对象实例',
+            instanceCode: 'OBJ-1',
+            kbCode: 'KB-1',
+            provenance: { typeKey: 'Supplier' },
+            completeness: '部分缺失',
+            missingProvenanceFields: ['tracePath'],
+          },
+        ],
+        links: [],
+        completeness: '部分缺失',
+        missingProvenanceFields: ['tracePath'],
+        evidenceAvailable: true,
+        missingReason: '溯源字段缺失：tracePath',
+      },
+    });
+    expect(partial.provenanceCompleteness).toBe('部分缺失');
+    expect(partial.missingProvenanceFields).toBe('tracePath');
+    expect(partial.evidenceTrace).toBe('OBJ-1（对象实例）溯源路径缺失');
   });
 
   it('请求图谱增强但图存储不可用时降级并提示原因', () => {

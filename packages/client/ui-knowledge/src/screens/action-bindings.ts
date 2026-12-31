@@ -43,6 +43,13 @@ export const SCREEN_ACTION_BINDINGS: Readonly<Record<string, ScreenActionBinding
     },
     localElementIds: ['btnExit'],
   },
+  frmOntologyGraphQuery: {
+    elementActionIds: {
+      btnQuery: 'actGraphQuery',
+      btnExport: 'actGraphQueryExport',
+    },
+    localElementIds: ['btnExit'],
+  },
 };
 
 export function actionIdOfElement(screenId: string, elementId: string): string | undefined {

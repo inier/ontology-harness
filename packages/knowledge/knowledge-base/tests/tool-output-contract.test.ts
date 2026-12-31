@@ -2,25 +2,46 @@ import { describe, expect, it } from 'vitest';
 import type {
   DocExportView,
   DocQueryView,
+  ExtractionResultView,
+  GraphExportView,
+  GraphQueryView,
   KbSearchView,
   KnowledgeBaseView,
   ToolDefinitionLike,
   UploadDocumentView,
+  VoidDocumentResultView,
+  VoidDocumentView,
 } from '@ontology-harness/contracts';
 import { adaptKnowledgeTool } from '../src/api/tool-adapter.js';
 import { createKnowledgeTools } from '../src/api/tools.js';
-import { ACTOR, createHarness, type Harness } from './helpers.js';
+import { LocalRuleExtractionProvider } from '../src/integrations/local-rule-extraction-provider.js';
+import { ExtractionWorker } from '../src/workers/extraction-worker.js';
+import {
+  REPARSE_CONTENT,
+  SCHEMA,
+  StubExtractionSchemaPort,
+  createOntologyKb,
+  createSlice4Harness,
+  parseIndexedDoc,
+} from './abox-helpers.js';
+import { ACTOR, INDEXER, createHarness, type Harness } from './helpers.js';
 
 const TOOL_NAMES = [
   'kb_save',
   'kb_toggle',
+  'kb_void',
   'kb_data_source_save',
   'kb_data_source_sync',
   'kb_document_upload',
   'kb_document_push',
   'kb_document_parse',
   'kb_parse_task_run',
+  'kb_document_void',
+  'kb_extraction_task_run',
+  'kb_void_task_run',
   'kb_document_query',
+  'kb_graph_query',
+  'kb_graph_export',
   'kb_search',
 ] as const;
 
@@ -49,6 +70,21 @@ function hasKey(value: unknown, key: string): boolean {
   return typeof value === 'object' && value !== null && Object.hasOwn(value, key);
 }
 
+function expectLossless(name: string, value: unknown): void {
+  expect(undefinedKeyPaths(value), `${name} 含 undefined 值键`).toEqual([]);
+  expect(isLosslessJsonValue(value), `${name} 不是 lossless JSON`).toBe(true);
+}
+
+function toolByName(tools: Map<string, ToolDefinitionLike>, name: string): ToolDefinitionLike {
+  const tool = tools.get(name);
+  if (!tool) throw new Error(`工具未注册：${name}`);
+  return tool;
+}
+
+function registryOf(harness: Harness): Map<string, ToolDefinitionLike> {
+  return new Map(createKnowledgeTools(harness.api, ACTOR).map((tool) => [tool.name, tool]));
+}
+
 interface Fixture {
   harness: Harness;
   tools: Map<string, ToolDefinitionLike>;
@@ -63,13 +99,15 @@ interface Fixture {
 
 /** 全部调用一律经 execute（宿主真实取用的出口），不走 handler，避免复制既有测试盲区 */
 async function seedFixture(): Promise<Fixture> {
-  const harness = createHarness();
-  const tools = new Map(createKnowledgeTools(harness.api, ACTOR).map((tool) => [tool.name, tool]));
+  // 装配抽取链，使 kb_extraction_task_run 走真实排空路径而非「未装配」前置失败
+  const harness = createHarness({
+    extractionSchemaPort: new StubExtractionSchemaPort(),
+    extractionProvider: new LocalRuleExtractionProvider(),
+  });
+  const tools = registryOf(harness);
   const outputs = new Map<string, unknown[]>();
   const run = async (name: string, input: Record<string, unknown> = {}): Promise<unknown> => {
-    const tool = tools.get(name);
-    if (!tool) throw new Error(`工具未注册：${name}`);
-    const value = await tool.execute(input);
+    const value = await toolByName(tools, name).execute(input);
     outputs.set(name, [...(outputs.get(name) ?? []), value]);
     return value;
   };
@@ -132,6 +170,17 @@ async function seedFixture(): Promise<Fixture> {
   await run('kb_search', { kbCode, keyword: '检索' });
   await run('kb_search', { kbCode, keyword: '检索', graphEnhanced: true });
   await run('kb_toggle', { kbCode, action: '停用' });
+  // Slice 4 入口：本体未启用的知识库查出空结果集，导出仍须产出真实字节
+  await run('kb_graph_query', { kbCode });
+  await run('kb_graph_query', { kbCode, objectTypeKey: 'Supplier', objectStatus: ['失效'] });
+  await run('kb_graph_export', { kbCode, format: 'CSV' });
+  await run('kb_graph_export', { kbCode, format: 'XLSX' });
+  await run('kb_extraction_task_run', {});
+  const voided = (await run('kb_document_void', { docCode: second.document.docCode })) as VoidDocumentView;
+  await run('kb_void_task_run', { voidTaskId: voided.task.voidTaskId });
+  await run('kb_void_task_run', {});
+  const voidKb = (await run('kb_save', { kbName: '待作废库' })) as KnowledgeBaseView;
+  await run('kb_void', { kbCode: voidKb.kbCode });
 
   return {
     harness,
@@ -147,9 +196,7 @@ async function seedFixture(): Promise<Fixture> {
 }
 
 function toolOf(fixture: Fixture, name: string): ToolDefinitionLike {
-  const tool = fixture.tools.get(name);
-  if (!tool) throw new Error(`工具未注册：${name}`);
-  return tool;
+  return toolByName(fixture.tools, name);
 }
 
 /** 文档详情视图不在 kb_* 工具台账内，用同一 seam 包裹真实读接口做契约夹具 */
@@ -164,22 +211,25 @@ function detailTool(harness: Harness, docCode: string): ToolDefinitionLike {
 }
 
 describe('kb_* 工具输出 lossless-JSON 契约（D2-OUT-01 / E2E V12）', () => {
-  it('S1 十个工具的 execute 返回值全部可被宿主无损序列化，且全树无 undefined 值键', async () => {
+  it('S1 十六个工具的 execute 返回值全部可被宿主无损序列化，且全树无 undefined 值键', async () => {
     const fixture = await seedFixture();
     expect([...fixture.outputs.keys()].sort()).toEqual([...TOOL_NAMES].sort());
     for (const name of TOOL_NAMES) {
       const values = fixture.outputs.get(name) ?? [];
       expect(values.length).toBeGreaterThan(0);
       for (const value of values) {
-        expect(undefinedKeyPaths(value), `${name} 含 undefined 值键`).toEqual([]);
-        expect(isLosslessJsonValue(value), `${name} 不是 lossless JSON`).toBe(true);
+        expectLossless(name, value);
       }
     }
     // 宿主可省略入参调用 execute，缺省入参路径同样必须产出合规输出
     const drained = await toolOf(fixture, 'kb_parse_task_run').execute(undefined);
     expect(drained).toEqual([]);
-    expect(isLosslessJsonValue(drained)).toBe(true);
-    expect(undefinedKeyPaths(drained)).toEqual([]);
+    expectLossless('kb_parse_task_run', drained);
+    for (const name of ['kb_extraction_task_run', 'kb_void_task_run'] as const) {
+      const empty = await toolOf(fixture, name).execute(undefined);
+      expect(empty).toEqual([]);
+      expectLossless(name, empty);
+    }
   });
 
   it('S2 草稿知识库 kb_save 省略未设置可选键且 kbCode 可用于后续上传', async () => {
@@ -318,5 +368,136 @@ describe('kb_* 工具输出 lossless-JSON 契约（D2-OUT-01 / E2E V12）', () =
     expect(searchTool.output.render({}, searchValue)).toEqual([
       { type: 'text', text: JSON.stringify(searchValue, null, 2) },
     ]);
+  });
+});
+
+describe('Slice 4 工具输出 lossless-JSON 契约（非空 ABox 与作废链）', () => {
+  /** Schema 暂不可用使解析只留终态跳过台账，恢复后再登记两个待执行抽取任务 */
+  function pendingExtraction() {
+    const harness = createSlice4Harness();
+    const kb = createOntologyKb(harness);
+    harness.schemaPort.setSchema(null);
+    const first = parseIndexedDoc(harness, kb.kbCode);
+    const second = parseIndexedDoc(harness, kb.kbCode, REPARSE_CONTENT, '备件清单.pdf');
+    harness.schemaPort.setSchema(SCHEMA);
+    const worker = new ExtractionWorker(
+      harness.store,
+      harness.schemaPort,
+      new LocalRuleExtractionProvider(),
+      harness.graph,
+    );
+    return {
+      harness,
+      executed: worker.enqueueAfterParse(INDEXER, first.document.docCode),
+      raw: worker.enqueueAfterParse(INDEXER, second.document.docCode),
+    };
+  }
+
+  it('S7 抽取任务非空输出：execute 剔除未设置键，handler 原始视图保留 undefined', async () => {
+    const fixture = pendingExtraction();
+    const tool = toolByName(registryOf(fixture.harness), 'kb_extraction_task_run');
+    const executed = (await tool.execute({
+      extractionTaskId: fixture.executed.extractionTaskId,
+    })) as ExtractionResultView;
+    expectLossless('kb_extraction_task_run', executed);
+    expect(executed.objectCount).toBe(2);
+    expect(executed.linkCount).toBe(1);
+    expect(executed.degraded).toBe(false);
+    expect(executed.task.taskStatus).toBe('成功');
+    expect(hasKey(executed, 'degradeReason')).toBe(false);
+    for (const key of ['skipReason', 'failureReason']) {
+      expect(hasKey(executed.task, key)).toBe(false);
+    }
+
+    const raw = tool.handler({ extractionTaskId: fixture.raw.extractionTaskId }) as ExtractionResultView;
+    expect(hasKey(raw, 'degradeReason')).toBe(true);
+    expect(raw.degradeReason).toBeUndefined();
+    expect(hasKey(raw.task, 'skipReason')).toBe(true);
+    expect(raw.task.skipReason).toBeUndefined();
+    expect(undefinedKeyPaths(raw).length).toBeGreaterThan(0);
+    expect(fixture.harness.store.extractionTasks.listAll().every((task) => task.taskStatus === '成功')).toBe(true);
+  });
+
+  it('S8 作废链非空输出：FUNC-29 登记、B-12 清理与 FUNC-10 级联计数逐字保留', async () => {
+    const harness = createSlice4Harness();
+    const tools = registryOf(harness);
+    const kb = createOntologyKb(harness);
+    const parsed = parseIndexedDoc(harness, kb.kbCode);
+    const voided = (await toolByName(tools, 'kb_document_void').execute({
+      docCode: parsed.document.docCode,
+    })) as VoidDocumentView;
+    expectLossless('kb_document_void', voided);
+    expect(voided.document.docStatus).toBe('作废中');
+    expect(voided.task.taskStatus).toBe('待执行');
+    expect(voided.task.attemptCount).toBe(0);
+    for (const key of ['startedAt', 'finishedAt', 'skipReason', 'failureReason']) {
+      expect(hasKey(voided.task, key)).toBe(false);
+    }
+
+    const cleaned = (await toolByName(tools, 'kb_void_task_run').execute({
+      voidTaskId: voided.task.voidTaskId,
+    })) as VoidDocumentResultView;
+    expectLossless('kb_void_task_run', cleaned);
+    expect(cleaned.document.docStatus).toBe('已作废');
+    expect(cleaned.invalidatedObjectCount).toBe(2);
+    expect(cleaned.invalidatedLinkCount).toBe(1);
+    expect(cleaned.documentCount).toBe(0);
+    expect(cleaned.indexedDocumentCount).toBe(0);
+    expect(hasKey(cleaned.document, 'indexDocId')).toBe(false);
+    expect(typeof cleaned.task.finishedAt).toBe('string');
+
+    await toolByName(tools, 'kb_toggle').execute({ kbCode: kb.kbCode, action: '停用' });
+    const kbVoided = await toolByName(tools, 'kb_void').execute({ kbCode: kb.kbCode });
+    expectLossless('kb_void', kbVoided);
+    // 文档已作废、实例已失效，级联与 B-11 均不重复计数
+    expect(kbVoided).toEqual({
+      kbCode: kb.kbCode,
+      kbStatus: '已作废',
+      voidedDocumentCount: 0,
+      convergedTaskCount: 0,
+      invalidatedObjectCount: 0,
+      invalidatedLinkCount: 0,
+    });
+  });
+
+  it('S9 REP-06 查询/导出口径与 render 文本不回退（双表字节转普通数组后逐字一致）', async () => {
+    const harness = createSlice4Harness();
+    const tools = registryOf(harness);
+    const kb = createOntologyKb(harness);
+    parseIndexedDoc(harness, kb.kbCode);
+    const queryTool = toolByName(tools, 'kb_graph_query');
+    const executedQuery = (await queryTool.execute({ kbCode: kb.kbCode })) as GraphQueryView;
+    const rawQuery = JSON.parse(JSON.stringify(queryTool.handler({ kbCode: kb.kbCode }))) as GraphQueryView;
+    expect(executedQuery).toEqual(rawQuery);
+    expectLossless('kb_graph_query', executedQuery);
+    expect(executedQuery.reportRef).toBe('REP-06');
+    expect(executedQuery.behaviorRef).toBe('Q-06');
+    expect(executedQuery.total).toBe(2);
+    expect(executedQuery.summary).toEqual({ objectInstanceCount: 2, validLinkInstanceCount: 1 });
+    expect(executedQuery.links).toHaveLength(1);
+
+    const exportTool = toolByName(tools, 'kb_graph_export');
+    for (const format of ['XLSX', 'CSV'] as const) {
+      const executed = (await exportTool.execute({ kbCode: kb.kbCode, format })) as {
+        content: number[];
+        fileName: string;
+        rowCount: number;
+        linkRowCount: number;
+        mimeType: string;
+      };
+      const raw = exportTool.handler({ kbCode: kb.kbCode, format }) as GraphExportView;
+      // 宿主拒绝非普通原型，故工具出口给普通数字数组；进程内 handler 仍是字节流，签名未变
+      expect(raw.content).toBeInstanceOf(Uint8Array);
+      expect(Array.isArray(executed.content)).toBe(true);
+      expect(executed.content).toEqual([...raw.content]);
+      expectLossless('kb_graph_export', executed);
+      expect(executed.fileName).toBe(raw.fileName);
+      expect(executed.mimeType).toBe(raw.mimeType);
+      expect(executed.rowCount).toBe(2);
+      expect(executed.linkRowCount).toBe(format === 'XLSX' ? 1 : 0);
+      expect(exportTool.output.render({}, executed)).toEqual([
+        { type: 'text', text: JSON.stringify(executed, null, 2) },
+      ]);
+    }
   });
 });

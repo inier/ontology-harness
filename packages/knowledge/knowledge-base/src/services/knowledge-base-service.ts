@@ -1,11 +1,19 @@
 import {
   DomainError,
   ERROR_CODES,
+  EmptyAgentAppBindingQueryPort,
   EventOnlyKnowledgeBaseBindingPort,
+  KB_VOID_CASCADE_SKIP_REASON,
+  KNOWLEDGE_BASE_VOIDED,
+  ONTOLOGY_INSTANCES_INVALIDATED,
   createBaseRecord,
+  markDeleted,
   touchRecord,
+  type AgentAppBindingQueryPort,
   type KnowledgeBaseView,
   type KbListCommand,
+  type KbRefCommand,
+  type KnowledgeDomainEventSink,
   type PagedView,
   type KnowledgeBaseBindingPort,
 } from '@ontology-harness/contracts';
@@ -14,15 +22,30 @@ import type {
   SaveKnowledgeBaseInput,
   ToggleKnowledgeBaseInput,
 } from '../dtos/index.js';
+import type { GraphStoreProvider } from '../contracts/graph-store-provider.js';
 import {
   assertKbTransition,
   type KnowledgeBaseRecord,
 } from '../models/knowledge-base.js';
 import type { KnowledgeStore } from '../repository/repository.js';
 import { checkInv07 } from '../rules/invariants.js';
+import { evaluateR01 } from '../rules/r01.js';
+import { convergePendingTasksOfDocument } from '../rules/task-convergence.js';
 import { checkRef04, checkRef05, checkRef06 } from '../rules/ref-rules.js';
 import { throwIfViolations } from '../rules/types.js';
-import { contextOf, normalizePage, nowOf, paginate, requireKb, requireNonEmpty, uniqueCode } from './support.js';
+import { OntologyInvalidationService } from './ontology-invalidation-service.js';
+import type { GraphProjectionOutcome } from './graph-projection.js';
+import {
+  contextOf,
+  dataSourcesOfKb,
+  documentsOfKb,
+  normalizePage,
+  nowOf,
+  paginate,
+  requireKb,
+  requireNonEmpty,
+  uniqueCode,
+} from './support.js';
 
 export interface ToggleKnowledgeBaseResult {
   kb: KnowledgeBaseRecord;
@@ -30,12 +53,39 @@ export interface ToggleKnowledgeBaseResult {
   markedAppCodes: readonly string[];
 }
 
-/** FUNC-06 新建/维护知识库、FUNC-09 启用/停用（停用同步触发 B-06 / LJ-07） */
+/** FUNC-10 作废知识库：同聚合级联 + 无条件同步 B-11（LJ-11），强一致失败整体回滚 */
+export interface VoidKnowledgeBaseResult {
+  kb: KnowledgeBaseRecord;
+  voidedDocumentCount: number;
+  /** 级联收敛的遗留待执行任务数（parse + void + extraction，CR-01 防队列毒化） */
+  convergedTaskCount: number;
+  invalidatedObjectCount: number;
+  invalidatedLinkCount: number;
+  graph: GraphProjectionOutcome;
+}
+
+/** FUNC-10 所需的跨域只读端口与投影/事件出口（缺省值保持零外部依赖） */
+export interface KnowledgeBaseServiceOptions {
+  readonly bindingQueryPort?: AgentAppBindingQueryPort;
+  readonly graphStore?: GraphStoreProvider;
+  readonly events?: KnowledgeDomainEventSink;
+}
+
+/** FUNC-06 新建/维护知识库、FUNC-09 启用/停用（停用同步触发 B-06 / LJ-07）、FUNC-10 作废 */
 export class KnowledgeBaseService {
+  private readonly bindingQueryPort: AgentAppBindingQueryPort;
+  private readonly graphStore: GraphStoreProvider | undefined;
+  private readonly events: KnowledgeDomainEventSink | undefined;
+
   constructor(
     private readonly store: KnowledgeStore,
     private readonly bindingPort: KnowledgeBaseBindingPort = new EventOnlyKnowledgeBaseBindingPort(),
-  ) {}
+    options: KnowledgeBaseServiceOptions = {},
+  ) {
+    this.bindingQueryPort = options.bindingQueryPort ?? new EmptyAgentAppBindingQueryPort();
+    this.graphStore = options.graphStore;
+    this.events = options.events;
+  }
 
   saveKnowledgeBase(actor: ActorContext, input: SaveKnowledgeBaseInput): KnowledgeBaseRecord {
     const kbName = requireNonEmpty(input.kbName, '知识库名称不能为空', 'kbName');
@@ -143,6 +193,106 @@ export class KnowledgeBaseService {
       kb: updated,
       invalidatedBindingCount: outcome.invalidatedBindingCount,
       markedAppCodes: outcome.markedAppCodes,
+    };
+  }
+
+  /**
+   * FUNC-10 作废知识库（yaml/m2 L176~L191，需求规格说明书-V9 L913~L924）。
+   * 前置：状态∈{草稿,已停用} 且 R-01 通过（无有效应用能力绑定引用）。
+   * 步骤 4 同聚合级联：知识文档置已作废、文档分块失效、数据源停用
+   * （KnowledgeDataSource 是 AGG-KNOWLEDGE-BASE 的 cascadeDelete 子实体）。
+   * 联动 B-11 无条件同事务执行（LJ-11）；任一步失败整体回滚（§4.1.6 强一致语义）。
+   */
+  voidKnowledgeBase(actor: ActorContext, input: KbRefCommand): VoidKnowledgeBaseResult {
+    const kb = requireKb(this.store, input.kbCode);
+    if (kb.kbStatus !== '草稿' && kb.kbStatus !== '已停用') {
+      throw new DomainError(ERROR_CODES.PRECONDITION_FAILED, '仅草稿或已停用的知识库可作废', {
+        behaviorRef: 'FUNC-10',
+        kbCode: kb.kbCode,
+        kbStatus: kb.kbStatus,
+      });
+    }
+    const r01 = evaluateR01(kb, this.bindingQueryPort.listKnowledgeBaseBindings(kb.kbCode));
+    if (!r01.passed) {
+      // 行为边界按技术方案以 PRECONDITION_FAILED 出口，规则自身保留 R01_NOT_PASSED 供判定侧区分
+      const violation = r01.violations[0];
+      throw new DomainError(
+        ERROR_CODES.PRECONDITION_FAILED,
+        violation?.message ?? '请先解除应用能力绑定或重新发布应用后再作废知识库',
+        { ...violation?.details, behaviorRef: 'FUNC-10', ruleRef: 'R-01', violations: r01.violations },
+      );
+    }
+    assertKbTransition(kb.kbStatus, '已作废', 'FUNC-10');
+
+    const ctx = contextOf(actor);
+    const now = nowOf(actor);
+    const voided = this.store.knowledgeBases.update(
+      touchRecord({ ...kb, kbStatus: '已作废' }, ctx),
+    );
+
+    let voidedDocumentCount = 0;
+    let convergedTaskCount = 0;
+    for (const document of documentsOfKb(this.store, kb.kbCode)) {
+      if (document.docStatus !== '已作废') {
+        // 解析中无到作废态的迁移边，此处是聚合级联而非单文档状态机迁移
+        this.store.documents.update(
+          touchRecord({ ...document, docStatus: '已作废', indexDocId: undefined }, ctx),
+        );
+        voidedDocumentCount += 1;
+      }
+      // 同事务收敛遗留待执行任务：否则任务永留 pending 队列，drain 每次必抛并回滚整批（CR-01）
+      const converged = convergePendingTasksOfDocument(
+        this.store,
+        ctx,
+        now,
+        document.docCode,
+        KB_VOID_CASCADE_SKIP_REASON,
+      );
+      convergedTaskCount +=
+        converged.parseTaskCount + converged.voidTaskCount + converged.extractionTaskCount;
+    }
+    for (const chunk of this.store.chunks.list().filter((item) => item.kbCode === kb.kbCode)) {
+      this.store.chunks.update(markDeleted(chunk, ctx));
+    }
+    for (const dataSource of dataSourcesOfKb(this.store, kb.kbCode)) {
+      if (dataSource.enabledStatus !== '启用') continue;
+      this.store.dataSources.update(touchRecord({ ...dataSource, enabledStatus: '停用' }, ctx));
+    }
+
+    const invalidated = new OntologyInvalidationService(this.store, this.graphStore)
+      .invalidateByKnowledgeBase(actor, kb.kbCode);
+
+    this.events?.publish({
+      eventName: ONTOLOGY_INSTANCES_INVALIDATED,
+      behaviorRef: 'B-11',
+      triggeredBy: 'FUNC-10',
+      linkageRef: 'LJ-11',
+      kbCode: voided.kbCode,
+      objectInstanceCodes: invalidated.objectInstanceCodes,
+      linkInstanceCodes: invalidated.linkInstanceCodes,
+      occurredAt: now,
+    });
+    this.events?.publish({
+      eventName: KNOWLEDGE_BASE_VOIDED,
+      behaviorRef: 'B-11',
+      triggeredBy: 'FUNC-10',
+      linkageRef: 'LJ-11',
+      kbCode: voided.kbCode,
+      kbName: voided.kbName,
+      kbStatus: voided.kbStatus,
+      voidedDocumentCount,
+      invalidatedObjectCount: invalidated.objectInstanceCodes.length,
+      invalidatedLinkCount: invalidated.linkInstanceCodes.length,
+      occurredAt: now,
+    });
+
+    return {
+      kb: voided,
+      voidedDocumentCount,
+      convergedTaskCount,
+      invalidatedObjectCount: invalidated.objectInstanceCodes.length,
+      invalidatedLinkCount: invalidated.linkInstanceCodes.length,
+      graph: invalidated.graph,
     };
   }
 

@@ -10,6 +10,9 @@ export default defineConfig({
       '@ontology-harness/knowledge-base': fileURLToPath(
         new URL('../../knowledge/knowledge-base/src/index.ts', import.meta.url),
       ),
+      '@ontology-harness/ontology-modeling': fileURLToPath(
+        new URL('../../ontology/modeling/src/index.ts', import.meta.url),
+      ),
       '@ontology-harness/ui-knowledge': fileURLToPath(
         new URL('../../client/ui-knowledge/src/index.ts', import.meta.url),
       ),

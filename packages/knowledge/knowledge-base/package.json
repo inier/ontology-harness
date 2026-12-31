@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "知识库域 Host 服务插件包：数据源接入、文档入库、多模态异步解析与状态机、分块向量索引、普通 RAG 检索与 REP-02 查询（D2 基础链路纵切）",
+  "description": "知识库域 Host 服务插件包：数据源接入、文档入库、多模态异步解析与状态机、分块向量索引、普通 RAG 与图谱增强检索、本体抽取建链（ABox）、作废与实例失效联动、REP-02/REP-06 查询导出",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -22,13 +22,19 @@
       "tools": [
         "kb_save",
         "kb_toggle",
+        "kb_void",
         "kb_data_source_save",
         "kb_data_source_sync",
         "kb_document_upload",
         "kb_document_push",
         "kb_document_parse",
         "kb_parse_task_run",
+        "kb_document_void",
+        "kb_extraction_task_run",
+        "kb_void_task_run",
         "kb_document_query",
+        "kb_graph_query",
+        "kb_graph_export",
         "kb_search"
       ]
     }

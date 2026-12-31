@@ -3,6 +3,7 @@ import {
   DomainError,
   ERROR_CODES,
   createBaseRecord,
+  markDeleted,
   touchRecord,
   type DocType,
 } from '@ontology-harness/contracts';
@@ -19,11 +20,13 @@ import {
 } from '../models/knowledge-base.js';
 import {
   PARSE_TRIGGERABLE_STATUSES,
+  VOID_TRIGGERABLE_STATUSES,
   assertDocTransition,
   type KnowledgeDocumentRecord,
 } from '../models/knowledge-document.js';
 import { SYNCABLE_ACCESS_TYPES } from '../models/knowledge-data-source.js';
 import type { ParseTaskRecord } from '../models/parse-task.js';
+import type { VoidTaskRecord } from '../models/void-task.js';
 import type { RemoteDocument } from '../contracts/data-source-provider.js';
 import type { CredentialCipher } from '../contracts/credential-cipher.js';
 import type { KnowledgeStore } from '../repository/repository.js';
@@ -51,10 +54,17 @@ export interface TriggerParseResult {
   task: ParseTaskRecord;
 }
 
+/** FUNC-29 作废知识文档：置作废中 + 同聚合失效分块 + 登记 B-12 清理任务 */
+export interface VoidDocumentResult {
+  document: KnowledgeDocumentRecord;
+  task: VoidTaskRecord;
+}
+
 /** 重算知识库统计（系统统计字段只读，由文档变化驱动） */
 export function recomputeKbCounts(store: KnowledgeStore, kbCode: string): KnowledgeBaseRecord {
   const kb = requireKb(store, kbCode);
-  const documents = documentsOfKb(store, kbCode);
+  // B-12 后置「按有效文档重算」：已作废文档保留历史（flag=0）但不计入统计
+  const documents = documentsOfKb(store, kbCode).filter((item) => item.docStatus !== '已作废');
   const documentCount = documents.length;
   const indexedDocumentCount = documents.filter((item) => item.docStatus === '已索引').length;
   throwIfViolations([
@@ -263,6 +273,50 @@ export class DocumentService {
         { ...document, docStatus: '解析中', parseTaskId: task.parseTaskId, parseFailureReason: undefined },
         ctx,
       ),
+    );
+    return { document: updated, task };
+  }
+
+  /**
+   * FUNC-29 作废知识文档（yaml/m2 L192~L205，需求规格说明书-V9 L925~L936）。
+   * 前置：文档状态∈{待解析,已索引,解析失败} 且所属知识库≠已作废。
+   * 步骤 3 置「作废中」，步骤 4 同聚合失效文档分块并登记 B-12 清理任务（LJ-12 异步）。
+   * 向量索引与 indexDocId 由 B-12 清理，本步不动；知识库统计在 B-12 完成后重算。
+   */
+  voidDocument(actor: ActorContext, input: DocumentRefInput): VoidDocumentResult {
+    const document = requireDocument(this.store, input.docCode);
+    if (!VOID_TRIGGERABLE_STATUSES.includes(document.docStatus)) {
+      throw new DomainError(ERROR_CODES.PRECONDITION_FAILED, '仅待解析、已索引或解析失败的文档可作废', {
+        behaviorRef: 'FUNC-29',
+        docCode: document.docCode,
+        docStatus: document.docStatus,
+      });
+    }
+    const kb = requireKb(this.store, document.kbCode);
+    if (kb.kbStatus === '已作废') {
+      throw new DomainError(ERROR_CODES.PRECONDITION_FAILED, '所属知识库已作废，不能作废文档', {
+        behaviorRef: 'FUNC-29',
+        kbCode: kb.kbCode,
+      });
+    }
+    assertDocTransition(document.docStatus, '作废中', 'FUNC-29');
+    const ctx = contextOf(actor);
+    for (const chunk of chunksOfDoc(this.store, document.docCode)) {
+      this.store.chunks.update(markDeleted(chunk, ctx));
+    }
+    const previousAttempts = this.store.voidTasks
+      .listAll()
+      .filter((task) => task.docCode === document.docCode).length;
+    const task: VoidTaskRecord = this.store.voidTasks.insert({
+      ...createBaseRecord(ctx, 'voidtask'),
+      voidTaskId: uniqueCode('VOID', this.store.voidTasks.listAll().map((item) => item.voidTaskId)),
+      docCode: document.docCode,
+      kbCode: document.kbCode,
+      taskStatus: '待执行',
+      attemptCount: previousAttempts,
+    });
+    const updated = this.store.documents.update(
+      touchRecord({ ...document, docStatus: '作废中' }, ctx),
     );
     return { document: updated, task };
   }

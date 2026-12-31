@@ -23,9 +23,9 @@ export interface RetrievalProvider {
 }
 
 /**
- * 本体图谱增强检索扩展点（Slice 4 落地）。
- * 本切片只提供接口与「不可用」默认实现，用于验证降级开关：
- * 不可用时降级普通 RAG，不阻塞检索（需求 Q-3-01）。
+ * 本体图谱增强检索扩展点。
+ * 不可用时降级普通 RAG，不阻塞检索（需求 Q-3-01）；
+ * 缺省实现为 UnavailableGraphRetrievalProvider，装配 LocalGraphStoreProvider 后启用增强。
  */
 export interface GraphRetrievalProvider {
   readonly name: string;

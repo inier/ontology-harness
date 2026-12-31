@@ -29,4 +29,8 @@ export class LocalVectorIndexProvider implements IndexProvider {
     );
     return { indexDocId, indexRefs };
   }
+
+  removeDocument(docCode: string): void {
+    this.store.removeDocument(docCode);
+  }
 }
