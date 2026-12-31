@@ -18,6 +18,7 @@ import {
   buildTracePath,
   type AgentAppBindingQueryPort,
   type DocExportView,
+  type DocType,
   type DocQueryView,
   type GraphExportView,
   type GraphQueryView,
@@ -275,7 +276,7 @@ type LocalRecorder = (
 
 /** 文档类型查表：检索 provider 与图存储共用同一口径（S-04 提取 A/B 重复装配段） */
 function docTypeLookup(store: ReturnType<typeof createMemoryKnowledgeStore>) {
-  return (docCode: string): string | undefined =>
+  return (docCode: string): DocType | undefined =>
     store.documents.list().find((doc) => doc.docCode === docCode)?.docType;
 }
 
