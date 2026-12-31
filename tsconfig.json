@@ -7,6 +7,9 @@
     { "path": "packages/bundle/ontology-harness" },
     { "path": "packages/knowledge/knowledge-base" },
     { "path": "packages/client/ui-knowledge" },
-    { "path": "packages/bundle/knowledge-base" }
+    { "path": "packages/bundle/knowledge-base" },
+    { "path": "packages/skill/management" },
+    { "path": "packages/client/ui-skill" },
+    { "path": "packages/bundle/skill-management" }
   ]
 }

@@ -1,0 +1,46 @@
+{
+  "name": "@ontology-harness/skill-management-bundle",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "技能管理域 DSH 组合包：挂载技能管理 Host 插件与技能管理 Client 界面插件，不修改 DSH 核心",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "files": ["dist", "cordis.patch.yml", "README.md"],
+  "dsh": {
+    "bundle": {
+      "id": "skill-management",
+      "patch": "./cordis.patch.yml",
+      "plugins": [
+        {
+          "package": "@ontology-harness/skill-management",
+          "runtime": "host",
+          "version": "0.1.0"
+        },
+        {
+          "package": "@ontology-harness/ui-skill",
+          "runtime": "client",
+          "version": "0.1.0"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b",
+    "test": "vitest run",
+    "demo:skill": "node scripts/e2e.mjs"
+  },
+  "dependencies": {
+    "@ontology-harness/contracts": "workspace:*",
+    "@ontology-harness/skill-management": "workspace:*",
+    "@ontology-harness/ui-skill": "workspace:*"
+  }
+}

@@ -13,6 +13,7 @@ import {
   verifyDumpConfig,
   verifyIndexPage,
   verifyPluginErrors,
+  verifySkillProvider,
   verifyStartupLog,
   verifyToolRegistration,
 } from '../lib/verify.mjs';
@@ -21,6 +22,7 @@ import { RUNTIME_VERSION } from '../lib/env.mjs';
 const CLIENTS = RUNTIME_VERSION.clientPackages;
 const CLIENT = CLIENTS[0];
 const CLIENT_KB = CLIENTS[1];
+const CLIENT_SKILL = CLIENTS[2];
 const boot = {
   rev: 'rev-1',
   entries: [
@@ -42,7 +44,11 @@ const comboBody = comboBodyFor(CLIENT);
 const toolLine = [
   `ontology-modeling: registered tools: ${RUNTIME_VERSION.expectedTools.filter((name) => name.startsWith('ontology_')).join(', ')}`,
   `knowledge-base: registered tools: ${RUNTIME_VERSION.expectedTools.filter((name) => name.startsWith('kb_')).join(', ')}`,
+  `skill-management: registered tools: ${RUNTIME_VERSION.expectedTools.filter((name) => name.startsWith('skill_')).join(', ')}`,
 ].join('\n');
+const providerLine = RUNTIME_VERSION.expectedSkillProviders
+  .map((name) => `skill-management: registered skill provider: ${name}`)
+  .join('\n');
 const dump = [...RUNTIME_VERSION.hostRowIds, ...RUNTIME_VERSION.clientRowIds]
   .map((row) => `- id: ${row}`)
   .join('\n');
@@ -77,7 +83,7 @@ const okRoutes = {
   combo: { status: 200 },
 };
 const okFiles = {
-  '/logs/out.log': toolLine,
+  '/logs/out.log': `${toolLine}\n${providerLine}`,
   '/logs/err.log': 'dsh web: listening on 127.0.0.1 over plain HTTP',
   '/logs/dump.yml': dump,
 };
@@ -111,7 +117,7 @@ describe('单项断言', () => {
     expect(verifyIndexPage({ status: 200, html: 'not html' }).ok).toBe(false);
   });
 
-  it('启动图必须含全部 Client 包（D1+D2）', () => {
+  it('启动图必须含全部 Client 包（D1+D2+D3）', () => {
     expect(verifyBootGraph(boot).ok).toBe(true);
     expect(verifyBootGraph(undefined).detail).toContain('__DSH_BOOT__');
     const without = { entries: [{ id: 'other' }] };
@@ -120,6 +126,7 @@ describe('单项断言', () => {
     const onlyOntology = verifyBootGraph({ entries: [{ id: CLIENT }] });
     expect(onlyOntology.ok).toBe(false);
     expect(onlyOntology.detail).toContain(CLIENT_KB);
+    expect(onlyOntology.detail).toContain(CLIENT_SKILL);
   });
 
   it('combo 产物必须可取回且按加载器契约注册', () => {
@@ -189,24 +196,47 @@ describe('单项断言', () => {
     }
   });
 
-  it('工具清单缺项即失败（ontology_* 与 kb_* 都要齐）', () => {
+  it('工具清单缺项即失败（ontology_* / kb_* / skill_* 都要齐）', () => {
     expect(verifyToolRegistration(toolLine).ok).toBe(true);
     const partial = verifyToolRegistration('ontology_model_save');
     expect(partial.ok).toBe(false);
     expect(partial.detail).toContain('ontology_asset_query');
     expect(partial.detail).toContain('kb_search');
+    expect(partial.detail).toContain('skill_catalog_export');
     const ontologyOnly = verifyToolRegistration(toolLine.split('\n')[0]);
     expect(ontologyOnly.ok).toBe(false);
     expect(ontologyOnly.detail).toContain('kb_save');
+    expect(ontologyOnly.detail).toContain('skill_import');
+    expect(verifyToolRegistration(toolLine).detail).toContain(String(RUNTIME_VERSION.expectedTools.length));
   });
 
-  it('组合树必须含 D1+D2 四条挂载行', () => {
+  it('工具齐备但 provider 注册回执缺失时，skill-provider 仍判失败', () => {
+    expect(verifySkillProvider(providerLine).ok).toBe(true);
+    expect(verifySkillProvider(providerLine).detail).toContain(RUNTIME_VERSION.expectedSkillProviders[0]);
+    const toolsOnly = verifySkillProvider(toolLine);
+    expect(toolsOnly.ok).toBe(false);
+    expect(toolsOnly.detail).toContain('ontology-harness-skills');
+    expect(verifySkillProvider('skill-management: registered skill provider: other').ok).toBe(false);
+    expect(verifySkillProvider('').ok).toBe(false);
+  });
+
+  it('组合树必须含 D1+D2+D3 六条挂载行', () => {
     expect(verifyDumpConfig(dump).ok).toBe(true);
     expect(verifyDumpConfig('- id: ontology-modeling').detail).toContain('ui-ontology');
     const d1Only = verifyDumpConfig(['- id: ontology-modeling', '- id: ui-ontology'].join('\n'));
     expect(d1Only.ok).toBe(false);
     expect(d1Only.detail).toContain('knowledge-base');
     expect(d1Only.detail).toContain('ui-knowledge');
+    expect(d1Only.detail).toContain('skill-management');
+    expect(d1Only.detail).toContain('ui-skill');
+    const withoutSkill = verifyDumpConfig(
+      [...RUNTIME_VERSION.hostRowIds, ...RUNTIME_VERSION.clientRowIds]
+        .filter((row) => row !== 'skill-management' && row !== 'ui-skill')
+        .map((row) => `- id: ${row}`)
+        .join('\n'),
+    );
+    expect(withoutSkill.ok).toBe(false);
+    expect(withoutSkill.detail).toBe('组合树缺少挂载行：skill-management, ui-skill');
   });
 });
 
@@ -227,11 +257,12 @@ describe('smoke 编排', () => {
       'no-skipped-bundles',
       'no-plugin-errors',
       'host-tools',
+      'skill-provider',
       'cordis-rows',
     ]);
   });
 
-  it('两个 Client 入口各自取回 combo 产物', async () => {
+  it('三个 Client 入口各自取回 combo 产物', async () => {
     const impl = fetcher(okRoutes);
     const report = await runSmoke({
       baseUrl: 'http://127.0.0.1:3080/',
@@ -297,7 +328,20 @@ describe('smoke 编排', () => {
     expect(report.ok).toBe(false);
     expect(report.checks.find((item) => item.name === 'http-index')?.ok).toBe(false);
     expect(report.checks.find((item) => item.name === 'host-tools')?.ok).toBe(false);
+    expect(report.checks.find((item) => item.name === 'skill-provider')?.ok).toBe(false);
     expect(report.checks.find((item) => item.name === 'cordis-rows')?.ok).toBe(false);
+  });
+
+  it('ctx.skills 供料静默失效时 smoke 整体失败（工具断言仍通过）', async () => {
+    const report = await runSmoke({
+      baseUrl: 'http://127.0.0.1:3080/',
+      platformEnv,
+      fetchImpl: fetcher(okRoutes),
+      read: reader({ ...okFiles, '/logs/out.log': toolLine }),
+    });
+    expect(report.ok).toBe(false);
+    expect(report.checks.find((item) => item.name === 'host-tools')?.ok).toBe(true);
+    expect(report.checks.find((item) => item.name === 'skill-provider')?.ok).toBe(false);
   });
 
   it('skippedBundles 存在即整体失败', async () => {

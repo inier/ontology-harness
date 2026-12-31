@@ -48,6 +48,18 @@ importers:
         specifier: workspace:*
         version: link:../../client/ui-ontology
 
+  packages/bundle/skill-management:
+    dependencies:
+      '@ontology-harness/contracts':
+        specifier: workspace:*
+        version: link:../../shared/contracts
+      '@ontology-harness/skill-management':
+        specifier: workspace:*
+        version: link:../../skill/management
+      '@ontology-harness/ui-skill':
+        specifier: workspace:*
+        version: link:../../client/ui-skill
+
   packages/client/ui-knowledge:
     dependencies:
       '@ontology-harness/contracts':
@@ -59,6 +71,16 @@ importers:
         version: 0.28.2
 
   packages/client/ui-ontology:
+    dependencies:
+      '@ontology-harness/contracts':
+        specifier: workspace:*
+        version: link:../../shared/contracts
+    devDependencies:
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+
+  packages/client/ui-skill:
     dependencies:
       '@ontology-harness/contracts':
         specifier: workspace:*
@@ -81,6 +103,12 @@ importers:
         version: link:../../shared/contracts
 
   packages/shared/contracts: {}
+
+  packages/skill/management:
+    dependencies:
+      '@ontology-harness/contracts':
+        specifier: workspace:*
+        version: link:../../shared/contracts
 
 packages:
 

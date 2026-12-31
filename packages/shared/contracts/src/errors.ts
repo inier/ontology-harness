@@ -30,6 +30,11 @@ export const ERROR_CODES = {
   INV_19: 'INV_19_VIOLATION',
   R06: 'R06_NOT_PASSED',
   R01: 'R01_NOT_PASSED',
+  R02: 'R02_NOT_PASSED',
+  REF_10: 'REF_10_VIOLATION',
+  REF_11: 'REF_11_VIOLATION',
+  INV_11: 'INV_11_VIOLATION',
+  INV_12: 'INV_12_VIOLATION',
   R05: 'R05_NOT_PASSED',
   INVALID_STATE_TRANSITION: 'INVALID_STATE_TRANSITION',
   PRECONDITION_FAILED: 'PRECONDITION_FAILED',
@@ -47,6 +52,12 @@ export const ERROR_CODES = {
   INGEST_KEY_INVALID: 'INGEST_KEY_INVALID',
   /** 不支持的接入方式（FUNC-34 仅支持 API 拉取/对象存储） */
   ACCESS_TYPE_UNSUPPORTED: 'ACCESS_TYPE_UNSUPPORTED',
+  /** 技能标识不符合 DSH kebab-case 语法（ctx.skills 名称语法） */
+  SKILL_NAME_INVALID: 'SKILL_NAME_INVALID',
+  /** 技能描述超出 DSH 目录描述长度上限（catalogDescriptionMaxLength，默认 500） */
+  SKILL_DESCRIPTION_TOO_LONG: 'SKILL_DESCRIPTION_TOO_LONG',
+  /** 技能包内容不符合 DSH 技能格式（<name>/SKILL.md 或 <name>.md 的 frontmatter + 正文） */
+  INVALID_SKILL_FORMAT: 'INVALID_SKILL_FORMAT',
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

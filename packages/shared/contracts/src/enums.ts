@@ -104,3 +104,27 @@ export const VOID_TASK_STATUS_SOURCE_REF = '需求规格说明书-V9 §2.2.7 B-1
 /** 抽取/作废任务台账与解析任务同口径（待执行/执行中/成功/失败） */
 export const KNOWLEDGE_TASK_STATUSES = PARSE_TASK_STATUSES;
 export type KnowledgeTaskStatus = ParseTaskStatus;
+
+/* ===== D3 技能管理域（AGG-SKILL / AGG-SKILL-SOURCE），逐字取自 yaml/m1-object-model.yaml ===== */
+
+/** Skill.skillStatus / lifecycle */
+export const SKILL_STATUSES = ['已登记', '已启用', '已停用', '已下架'] as const;
+export type SkillStatus = (typeof SKILL_STATUSES)[number];
+
+/** Skill.invocationPolicy */
+export const INVOCATION_POLICIES = [
+  '模型与用户均可调用',
+  '仅模型调用',
+  '仅用户调用',
+  '均不可调用',
+] as const;
+export type InvocationPolicy = (typeof INVOCATION_POLICIES)[number];
+
+/** SkillSource.sourceType */
+export const SKILL_SOURCE_TYPES = ['项目目录', '用户目录', '自定义目录', '内置', '远程仓库'] as const;
+export type SkillSourceType = (typeof SKILL_SOURCE_TYPES)[number];
+
+/** SkillSource.sourceStatus / lifecycle 复用 ENABLED_STATUSES（启用/停用） */
+export const SKILL_STATUS_DEFAULT: SkillStatus = '已登记';
+export const SKILL_SOURCE_STATUS_DEFAULT: EnabledStatus = '启用';
+export const SKILL_VERSION_CURRENT_DEFAULT = false;
