@@ -3,6 +3,7 @@ export * from './ontology-model-service.js';
 export * from './ontology-schema-compiler.js';
 export * from './validation-service.js';
 export * from './ontology-release-service.js';
+export * from './ontology-extraction-schema-adapter.js';
 export * from './ontology-yaml-codec.js';
 export * from './ontology-yaml-document.js';
 export * from './ontology-yaml-service.js';
