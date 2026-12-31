@@ -8,7 +8,9 @@ import {
   LINK_STATUSES,
   OBJECT_STATUSES,
   REP06_COLUMN_LABELS,
+  REP06_PROVENANCE_COLUMN_LABELS,
   REP06_RESULT_COLUMNS,
+  REP06_SUPPLEMENT_PROVENANCE_COLUMNS,
   SCREEN_LAYOUT_RULES,
   type ClientScreenSpec,
 } from '@ontology-harness/contracts';
@@ -177,19 +179,43 @@ describe('纯 TS HTML 渲染器（知识库域）', () => {
     expect(html).toContain('data-action-id="actKbToggle" data-row-index="1"');
   });
 
-  it('S09 结果表无行操作列，渲染三列命中摘要', () => {
+  it('S09 结果表无行操作列，渲染三列命中摘要与三列上下文证据（CR-02）', () => {
     const html = renderScreenHtml(KB_SEARCH_TEST_SCREEN, {
       ...FULL,
-      rows: [{ chunkSeq: 1, docName: '供应商准入制度', chunkSummary: '资质证明与质量承诺' }],
+      rows: [
+        {
+          chunkSeq: 1,
+          docName: '供应商准入制度',
+          chunkSummary: '资质证明与质量承诺',
+          provenanceCompleteness: '完整',
+          missingProvenanceFields: '',
+          evidenceTrace: 'OBJ-1（对象实例）KB:KB-1 → DOC:DOC-1',
+        },
+      ],
     });
     expect(html).toContain('<th>分块序号</th>');
     expect(html).toContain('<th>来源文档</th>');
     expect(html).toContain('<th>命中分块摘要</th>');
+    expect(html).toContain('<th>溯源完整性</th>');
+    expect(html).toContain('<th>缺失溯源字段</th>');
+    expect(html).toContain('<th>对象/链接溯源路径</th>');
     expect(html).not.toContain('<th>操作</th>');
     expect(html).toContain('资质证明与质量承诺');
+    expect(html).toContain('OBJ-1（对象实例）KB:KB-1 → DOC:DOC-1');
   });
 
-  it('S10 渲染 REP-06 十一列、两项汇总与 §5.2.6 增补条件，布局取 yaml 原文', () => {
+  it('S05/S07 渲染作废确认只读输出区并带 FUNC-10/FUNC-29 溯源（S-06）', () => {
+    const message = '作废不可恢复：「供应商知识库」的全部知识文档与分块将级联作废';
+    const kbHtml = renderScreenHtml(KB_LIST_SCREEN, { ...FULL, values: { voidConfirmMessage: message } });
+    expect(kbHtml).toMatch(/id="txtaKbVoidConfirm"[^>]*data-control-type="TEXTAREA"/);
+    expect(kbHtml).toContain(message);
+    expect(kbHtml).toContain('data-supplement-ref="需求规格说明书-V9 FUNC-10 操作步骤3 / FUNC-29 操作步骤2（确认作废，L920/L932）"');
+    const docHtml = renderScreenHtml(KB_DOCUMENT_LIST_SCREEN, { ...FULL, values: { voidConfirmMessage: message } });
+    expect(docHtml).toMatch(/id="txtaDocVoidConfirm"[^>]*data-control-type="TEXTAREA"/);
+    expect(docHtml).toContain(message);
+  });
+
+  it('S10 渲染 REP-06 基准十一列 + 溯源增补列、两项汇总与 §5.2.6 增补条件，布局取 yaml 原文', () => {
     const html = renderScreenHtml(ONTOLOGY_GRAPH_QUERY_SCREEN, {
       ...FULL,
       rows: [
@@ -213,6 +239,9 @@ describe('纯 TS HTML 渲染器（知识库域）', () => {
     expect(html).toContain('data-prototype-ref="S10"');
     expect(html).toContain('<h2>本体图谱查询</h2>');
     for (const field of REP06_RESULT_COLUMNS) expect(html).toContain(`<th>${REP06_COLUMN_LABELS[field]}</th>`);
+    for (const field of REP06_SUPPLEMENT_PROVENANCE_COLUMNS) {
+      expect(html).toContain(`<th>${REP06_PROVENANCE_COLUMN_LABELS[field]}</th>`);
+    }
     expect(html).not.toContain('<th>操作</th>');
     expect(html).toContain('supplies→螺栓');
     expect(html).toContain('data-summary-scope="FILTERED_ALL"');

@@ -18,8 +18,10 @@ import {
   REP06_COLUMN_LABELS,
   REP06_PAGINATION,
   REP06_PAGE_SIZE_OPTIONS,
+  REP06_PROVENANCE_COLUMN_LABELS,
   REP06_RESULT_COLUMNS,
   REP06_SUMMARY_METRICS,
+  REP06_SUPPLEMENT_PROVENANCE_COLUMNS,
   SCREEN_LAYOUT_RULES,
   type ClientScreenSpec,
   type ControlType,
@@ -32,6 +34,8 @@ import {
 } from '../src/screens/action-bindings.js';
 import {
   GRAPH_EXPORT_FORMATS,
+  GRAPH_MODEL_FILTER_SOURCE_REF,
+  GRAPH_PROVENANCE_SOURCE_REF,
   GRAPH_QUERY_PAGINATION,
   GRAPH_SUPPLEMENT_SOURCE_REF,
   KNOWLEDGE_EXPORT_FORMATS,
@@ -40,6 +44,7 @@ import {
   KNOWLEDGE_SUPPLEMENT_SOURCE_REF,
   LINK_STATUS_VALUES,
   OBJECT_STATUS_VALUES,
+  SEARCH_EVIDENCE_SOURCE_REF,
 } from '../src/screens/knowledge-ui-options.js';
 
 const ENUM_VALUES: Readonly<Record<string, readonly string[]>> = { ENABLED_STATUSES };
@@ -209,13 +214,19 @@ describe('UI 原型布局与控件映射契约（S05~S10）', () => {
     }
   });
 
-  it('S10 结果 11 列与顶部两项汇总逐字取自 REP-06，增补条件带 §5.2.6 溯源', () => {
+  it('S10 基准 11 列与两项汇总逐字取自 REP-06，溯源增补列追加其后且带增补溯源', () => {
     const screen = screenOf('frmOntologyGraphQuery');
-    expect(screen.grids[0]?.columns.map((column) => column.field)).toEqual([...REP06_RESULT_COLUMNS]);
-    expect(screen.grids[0]?.columns.map((column) => column.label)).toEqual(
+    const columns = screen.grids[0]?.columns ?? [];
+    expect(columns).toHaveLength(REP06_RESULT_COLUMNS.length + REP06_SUPPLEMENT_PROVENANCE_COLUMNS.length);
+    expect(columns.slice(0, 11).map((column) => column.field)).toEqual([...REP06_RESULT_COLUMNS]);
+    expect(columns.slice(0, 11).map((column) => column.label)).toEqual(
       REP06_RESULT_COLUMNS.map((field) => REP06_COLUMN_LABELS[field]),
     );
-    expect(screen.grids[0]?.columns).toHaveLength(11);
+    expect(columns.slice(11).map((column) => column.field)).toEqual([...REP06_SUPPLEMENT_PROVENANCE_COLUMNS]);
+    expect(columns.slice(11).map((column) => column.label)).toEqual(
+      REP06_SUPPLEMENT_PROVENANCE_COLUMNS.map((field) => REP06_PROVENANCE_COLUMN_LABELS[field]),
+    );
+    expect(columns.slice(11).every((column) => column.supplementRef === GRAPH_PROVENANCE_SOURCE_REF)).toBe(true);
     expect(screen.summary?.scope).toBe('FILTERED_ALL');
     expect(screen.summary?.metrics).toEqual(
       REP06_SUMMARY_METRICS.map((metric) => ({ id: metric.id, label: metric.label, sourceRef: metric.sourceRef })),
@@ -235,6 +246,9 @@ describe('UI 原型布局与控件映射契约（S05~S10）', () => {
       OBJECT_STATUSES,
     );
     expect(screen.grids[0]?.columns.find((column) => column.field === 'validLinkCount')?.controlType).toBe('NUMBER');
+    expect(byId.get('pslModel')?.type).toBe('POPUP_SELECT');
+    expect(byId.get('pslModel')?.dataBinding).toBe('modelCode');
+    expect(byId.get('pslModel')?.supplementRef).toBe(GRAPH_MODEL_FILTER_SOURCE_REF);
   });
 
   it('S08 增补条件与导出格式带 §5.2.2 溯源，控件类型与 REP-02 参数类型对齐', () => {
@@ -252,13 +266,20 @@ describe('UI 原型布局与控件映射契约（S05~S10）', () => {
     expect(byId.get('cboDocStatus')?.optionValues).toEqual(DOC_STATUSES);
   });
 
-  it('S09 结果三列与 UI 原型一致，图谱增强开关是唯一增补项', () => {
+  it('S09 基准三列与 UI 原型一致，证据三列与增强开关是全部增补项', () => {
     const screen = screenOf('frmKbSearchTest');
-    expect(screen.grids[0]?.columns.map((column) => [column.field, column.label])).toEqual([
+    const columns = screen.grids[0]?.columns ?? [];
+    expect(columns.slice(0, 3).map((column) => [column.field, column.label])).toEqual([
       ['chunkSeq', '分块序号'],
       ['docName', '来源文档'],
       ['chunkSummary', '命中分块摘要'],
     ]);
+    expect(columns.slice(3).map((column) => [column.field, column.label])).toEqual([
+      ['provenanceCompleteness', '溯源完整性'],
+      ['missingProvenanceFields', '缺失溯源字段'],
+      ['evidenceTrace', '对象/链接溯源路径'],
+    ]);
+    expect(columns.slice(3).every((column) => column.supplementRef === SEARCH_EVIDENCE_SOURCE_REF)).toBe(true);
     expect(screen.elements.filter((element) => element.supplementRef !== undefined).map((element) => element.id)).toEqual([
       'chkGraphEnhanced',
     ]);

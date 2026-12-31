@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DomainError, ERROR_CODES, ONTOLOGY_ENABLED_DEFAULT } from '@ontology-harness/contracts';
+import {
+  DomainError,
+  ERROR_CODES,
+  KB_VOID_CASCADE_SKIP_REASON,
+  ONTOLOGY_ENABLED_DEFAULT,
+} from '@ontology-harness/contracts';
 import { createDataSourceListController } from '../src/controllers/data-source-list.js';
 import { createKbListController } from '../src/controllers/kb-list.js';
 import { createFakeKnowledgeGateway, seedIndexedKnowledgeBase, seedOntologyInstances } from './fake-gateway.js';
@@ -159,11 +164,22 @@ describe('S05 知识库维护控制器', () => {
     expect(fake.calls).toContain('getKnowledgeBase');
   });
 
-  it('actKbVoid 接通 FUNC-10，草稿知识库可直接作废并透出级联计数', () => {
+  it('actKbVoid 首次触发只提示不可恢复且不提交，二次触发才接通 FUNC-10（S-06）', () => {
     const fake = createFakeKnowledgeGateway();
     const controller = createKbListController(fake.gateway);
     savedKb(controller);
     controller.select('KB-1');
+    const pending = controller.invoke('actKbVoid');
+    expect(pending.ok).toBe(true);
+    expect(pending.data).toBeUndefined();
+    expect(pending.message).toBe(
+      '作废不可恢复：「供应商知识库」的全部知识文档与分块将级联作废，其本体对象/链接实例同步失效。请再次点击「作废」确认（V9 FUNC-10 操作步骤3）',
+    );
+    expect(fake.calls).not.toContain('voidKnowledgeBase');
+    expect(fake.knowledgeBases[0]?.kbStatus).toBe('草稿');
+    expect(controller.state().voidConfirmKbCode).toBe('KB-1');
+    expect(controller.state().voidConfirmMessage).toBe(pending.message);
+
     const result = controller.invoke('actKbVoid');
     expect(result.ok).toBe(true);
     expect(result.message).toBe(
@@ -173,11 +189,55 @@ describe('S05 知识库维护控制器', () => {
       kbCode: 'KB-1',
       kbStatus: '已作废',
       voidedDocumentCount: 0,
+      convergedTaskCount: 0,
       invalidatedObjectCount: 0,
       invalidatedLinkCount: 0,
     });
     expect(fake.calls).toContain('voidKnowledgeBase');
     expect(fake.knowledgeBases[0]?.kbStatus).toBe('已作废');
+    expect(controller.state().voidConfirmKbCode).toBeUndefined();
+    expect(controller.state().voidConfirmMessage).toBeUndefined();
+  });
+
+  it('切换选中行撤销待确认态，确认不会漂移到另一行（S-06）', () => {
+    const fake = createFakeKnowledgeGateway();
+    const controller = createKbListController(fake.gateway);
+    savedKb(controller);
+    savedKb(controller, '备件知识库');
+    controller.select('KB-1');
+    controller.invoke('actKbVoid');
+    controller.select('KB-2');
+    expect(controller.state().voidConfirmKbCode).toBeUndefined();
+    const pending = controller.invoke('actKbVoid');
+    expect(pending.data).toBeUndefined();
+    expect(pending.message).toContain('「备件知识库」');
+    expect(fake.calls).not.toContain('voidKnowledgeBase');
+    controller.select(undefined);
+    expect(controller.state().voidConfirmMessage).toBeUndefined();
+    expect(controller.invoke('actKbVoid')).toMatchObject({ ok: false, message: '请先在列表中选择一行知识库' });
+  });
+
+  it('级联作废同事务收敛遗留待执行任务并透出 convergedTaskCount（CR-01）', () => {
+    const fake = createFakeKnowledgeGateway();
+    const seeded = seedIndexedKnowledgeBase(fake);
+    const instances = seedOntologyInstances(fake, seeded.kb.kbCode, seeded.document.docCode);
+    fake.gateway.triggerParse({ docCode: seeded.document.docCode });
+    const controller = createKbListController(fake.gateway);
+    controller.select(seeded.kb.kbCode);
+    controller.invoke('actKbToggle');
+    controller.invoke('actKbVoid');
+    const result = controller.invoke('actKbVoid');
+    expect(result.ok).toBe(true);
+    expect(controller.state().lastVoid?.convergedTaskCount).toBe(2);
+    const parseTask = fake.tasks.find((task) => task.taskStatus === '成功' && task.skipReason !== undefined);
+    expect(parseTask?.skipReason).toBe(KB_VOID_CASCADE_SKIP_REASON);
+    expect(parseTask?.failureReason).toBeUndefined();
+    expect(fake.extractionTasks.find((task) => task.extractionTaskId === instances.task.extractionTaskId)).toMatchObject({
+      taskStatus: '成功',
+      skipReason: KB_VOID_CASCADE_SKIP_REASON,
+    });
+    expect(fake.tasks.some((task) => task.taskStatus === '待执行')).toBe(false);
+    expect(fake.extractionTasks.some((task) => task.taskStatus === '待执行')).toBe(false);
   });
 
   it('actKbVoid 级联作废已索引文档并失效 B-11 实例（FUNC-10 → B-11）', () => {
@@ -188,6 +248,7 @@ describe('S05 知识库维护控制器', () => {
     controller.select(seeded.kb.kbCode);
     expect(controller.invoke('actKbToggle').message).toContain('知识库已停用');
 
+    controller.invoke('actKbVoid');
     const result = controller.invoke('actKbVoid');
     expect(result.ok).toBe(true);
     expect(result.message).toContain('级联作废文档 1 篇，失效对象实例 2 个、链接实例 1 个');
@@ -202,6 +263,7 @@ describe('S05 知识库维护控制器', () => {
     const seeded = seedIndexedKnowledgeBase(fake);
     const controller = createKbListController(fake.gateway);
     controller.select(seeded.kb.kbCode);
+    controller.invoke('actKbVoid');
     const result = controller.invoke('actKbVoid');
     expect(result).toMatchObject({
       ok: false,
@@ -225,6 +287,7 @@ describe('S05 知识库维护控制器', () => {
         kbCode: 'KB-1',
       }),
     );
+    controller.invoke('actKbVoid');
     const result = controller.invoke('actKbVoid');
     expect(result).toMatchObject({
       ok: false,

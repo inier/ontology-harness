@@ -1,7 +1,38 @@
 import { describe, expect, it } from 'vitest';
-import { DomainError, ERROR_CODES, REP06_RESULT_COLUMNS } from '@ontology-harness/contracts';
+import {
+  ABOX_CONFIDENCE_DETERMINISTIC,
+  ABOX_SOURCE_CALIBER_RULE,
+  DomainError,
+  ERROR_CODES,
+  REP06_RESULT_COLUMNS,
+  REP06_SUPPLEMENT_PROVENANCE_COLUMNS,
+  type Rep06LinkRow,
+  type Rep06ProvenanceCells,
+  type Rep06Row,
+} from '@ontology-harness/contracts';
 import { createOntologyGraphQueryController } from '../src/controllers/ontology-graph-query.js';
 import { createFakeKnowledgeGateway, seedIndexedKnowledgeBase, seedOntologyInstances } from './fake-gateway.js';
+
+/** 基准 11 列与溯源增补列分开断言：基准列逐字锁死，增补列按新口径显式核对（CR-02） */
+function baselineOf(row: Rep06Row | Rep06LinkRow): Record<string, unknown> {
+  const cells: Record<string, unknown> = { ...row };
+  for (const field of REP06_SUPPLEMENT_PROVENANCE_COLUMNS) delete cells[field];
+  return cells;
+}
+
+const SEEDED_PROVENANCE: Rep06ProvenanceCells = {
+  ontologyReleaseId: 'REL-1',
+  ontologyReleaseVersionNo: 'v1.0',
+  schemaDigest: 'fake-schema-digest',
+  sourceCaliber: ABOX_SOURCE_CALIBER_RULE,
+  sourceVersion: '2026-01-01T00:00:00.000Z',
+  extractedAt: '2026-01-01T00:00:00.000Z',
+  confidence: ABOX_CONFIDENCE_DETERMINISTIC,
+  extractionTaskId: 'ETASK-1',
+  tracePath: 'KB:KB-1 → DOC:DOC-1 → CHUNK:DOC-1-C1 → EXT:ETASK-1 → OBJ:OBJ-1',
+  provenanceCompleteness: '完整',
+  missingProvenanceFields: null,
+};
 
 describe('S10 本体图谱查询控制器', () => {
   function seeded() {
@@ -16,6 +47,7 @@ describe('S10 本体图谱查询控制器', () => {
     const { controller } = seeded();
     expect(controller.screen.screenId).toBe('frmOntologyGraphQuery');
     expect(controller.state().columns).toEqual(REP06_RESULT_COLUMNS);
+    expect(controller.state().supplementColumns).toEqual(REP06_SUPPLEMENT_PROVENANCE_COLUMNS);
     expect(controller.state().summary).toEqual({ objectInstanceCount: 0, validLinkInstanceCount: 0 });
     expect(controller.state().rows).toEqual([]);
     expect(controller.state().links).toEqual([]);
@@ -30,7 +62,7 @@ describe('S10 本体图谱查询控制器', () => {
     expect(result.ok).toBe(true);
     expect(result.message).toBe('查询完成：共 2 条，第 1/1 页；对象实例数 2、有效链接实例数 1');
     expect(controller.state().rows.map((row) => row.objectInstanceCode)).toEqual(['OBJ-2', 'OBJ-1']);
-    expect(controller.state().rows[1]).toEqual({
+    expect(baselineOf(controller.state().rows[1] as Rep06Row)).toEqual({
       kbName: '供应商知识库',
       modelName: '供应链本体',
       objectTypeKey: 'Supplier',
@@ -44,7 +76,7 @@ describe('S10 本体图谱查询控制器', () => {
       linkSummary: 'supplies→螺栓',
     });
     expect(controller.state().rows[0]?.linkSummary).toBeNull();
-    expect(controller.state().links).toEqual([
+    expect(controller.state().links.map(baselineOf)).toEqual([
       {
         linkInstanceCode: 'LNK-1',
         linkTypeKey: 'supplies',
@@ -58,6 +90,62 @@ describe('S10 本体图谱查询控制器', () => {
       },
     ]);
     expect(controller.state().summary).toEqual({ objectInstanceCount: 2, validLinkInstanceCount: 1 });
+  });
+
+  it('结果行与链接明细都带 11 项溯源增补列，完整性显式成列（CR-02）', () => {
+    const { controller, kbCode, docCode } = seeded();
+    const result = controller.invoke('actGraphQuery');
+    expect(result.ok).toBe(true);
+    expect(controller.state().supplementColumns).toEqual(REP06_SUPPLEMENT_PROVENANCE_COLUMNS);
+    const supplier = controller.state().rows.find((row) => row.objectInstanceCode === 'OBJ-1');
+    expect(supplier).toMatchObject(SEEDED_PROVENANCE);
+    expect(supplier?.tracePath).toBe(`KB:${kbCode} → DOC:${docCode} → CHUNK:DOC-1-C1 → EXT:ETASK-1 → OBJ:OBJ-1`);
+    const link = controller.state().links[0];
+    expect(link).toMatchObject({
+      ...SEEDED_PROVENANCE,
+      tracePath: `KB:${kbCode} → DOC:${docCode} → CHUNK:DOC-1-C1 → EXT:ETASK-1 → LINK:LNK-1`,
+    });
+    for (const row of [...controller.state().rows, ...controller.state().links]) {
+      expect(row.provenanceCompleteness).toBe('完整');
+      expect(row.missingProvenanceFields).toBeNull();
+      expect(row.confidence).toBe(ABOX_CONFIDENCE_DETERMINISTIC);
+      expect(row.sourceCaliber).toBe(ABOX_SOURCE_CALIBER_RULE);
+    }
+  });
+
+  it('增补前落库的旧实例按缺失显式标记，不回填不伪造（CR-02）', () => {
+    const fake = createFakeKnowledgeGateway();
+    const base = seedIndexedKnowledgeBase(fake);
+    const seededInstances = seedOntologyInstances(fake, base.kb.kbCode, base.document.docCode);
+    const legacy = fake.objectInstances[0];
+    if (legacy) {
+      for (const field of [
+        'ontologyReleaseId',
+        'ontologyReleaseVersionNo',
+        'schemaDigest',
+        'chunkOrdinal',
+        'sourceCaliber',
+        'sourceVersion',
+        'extractedAt',
+        'confidence',
+        'extractionTaskId',
+        'tracePath',
+      ] as const) {
+        delete legacy[field];
+      }
+      legacy.sourceChunkCode = undefined;
+    }
+    const controller = createOntologyGraphQueryController(fake.gateway);
+    controller.invoke('actGraphQuery');
+    const row = controller.state().rows.find((item) => item.objectInstanceCode === seededInstances.objects[0]?.objectInstanceCode);
+    expect(row?.provenanceCompleteness).toBe('部分缺失');
+    expect(row?.missingProvenanceFields).toContain('schemaDigest');
+    expect(row?.missingProvenanceFields).toContain('tracePath');
+    expect(row?.missingProvenanceFields).toContain('sourceChunkId');
+    expect(row?.ontologyReleaseId).toBeNull();
+    expect(row?.confidence).toBeNull();
+    expect(row?.tracePath).toBeNull();
+    expect(controller.state().rows.find((item) => item.objectInstanceCode === 'OBJ-2')?.provenanceCompleteness).toBe('完整');
   });
 
   it('查询条件：知识库、模型、对象类型、规范名称与对象状态单值/多值', () => {

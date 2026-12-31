@@ -1,6 +1,10 @@
 import type { ClientScreenSpec } from '@ontology-harness/contracts';
 import { S05_LAYOUT } from './layouts.js';
-import { KB_STATUS_VALUES, KNOWLEDGE_LIST_PAGINATION } from './knowledge-ui-options.js';
+import {
+  KB_STATUS_VALUES,
+  KNOWLEDGE_LIST_PAGINATION,
+  VOID_CONFIRM_SOURCE_REF,
+} from './knowledge-ui-options.js';
 
 /**
  * S05 frmKbList：10 个元素 + 5 个操作点，逐字取自 yaml/mu-ui-model.yaml L458~L553。
@@ -25,6 +29,8 @@ export const KB_LIST_SCREEN: ClientScreenSpec = {
     { id: 'btnSaveKb', type: 'BUTTON', label: '保存' },
     { id: 'btnCancel', type: 'BUTTON', label: '取消' },
     { id: 'btnExit', type: 'BUTTON', label: '界面操作' },
+    // 作废确认提示（S-06）：只读输出，承载控制器待确认态文案，二次触发才提交 FUNC-10
+    { id: 'txtaKbVoidConfirm', type: 'TEXTAREA', label: '作废确认', io: 'O', required: false, dataBinding: 'voidConfirmMessage', supplementRef: VOID_CONFIRM_SOURCE_REF },
   ],
   grids: [
     {

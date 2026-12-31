@@ -78,6 +78,7 @@ describe('六屏统一入口 createKnowledgeUiController', () => {
 
     ui.documentList.refresh();
     ui.documentList.select(seeded.document.docCode);
+    expect(ui.invoke('frmKbDocumentList', 'actDocVoid').message).toContain('请再次点击「作废」确认');
     const docVoid = ui.invoke('frmKbDocumentList', 'actDocVoid');
     expect(docVoid.ok).toBe(true);
     expect(docVoid.message).toContain('作废完成：供应商准入制度（已作废）');
@@ -89,12 +90,14 @@ describe('六屏统一入口 createKnowledgeUiController', () => {
     ui.kbList.refresh();
     ui.kbList.select(seeded.kb.kbCode);
     expect(ui.invoke('frmKbList', 'actKbToggle').message).toContain('知识库已停用');
+    expect(ui.invoke('frmKbList', 'actKbVoid').message).toContain('请再次点击「作废」确认');
     const kbVoid = ui.invoke('frmKbList', 'actKbVoid');
     expect(kbVoid.ok).toBe(true);
     expect(kbVoid.message).toContain('知识库已作废：供应商知识库（已作废）');
     expect(ui.kbList.state().lastVoid).toMatchObject({
       kbStatus: '已作废',
       voidedDocumentCount: 0,
+      convergedTaskCount: 1,
       invalidatedObjectCount: 0,
       invalidatedLinkCount: 0,
     });

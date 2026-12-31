@@ -1,12 +1,16 @@
 import {
   REP06_COLUMN_LABELS,
+  REP06_PROVENANCE_COLUMN_LABELS,
   REP06_RESULT_COLUMNS,
   REP06_SUMMARY_METRICS,
+  REP06_SUPPLEMENT_PROVENANCE_COLUMNS,
   type ClientScreenSpec,
 } from '@ontology-harness/contracts';
 import { S10_LAYOUT } from './layouts.js';
 import {
   GRAPH_EXPORT_FORMATS,
+  GRAPH_MODEL_FILTER_SOURCE_REF,
+  GRAPH_PROVENANCE_SOURCE_REF,
   GRAPH_QUERY_PAGINATION,
   GRAPH_SUPPLEMENT_SOURCE_REF,
   LINK_STATUS_VALUES,
@@ -17,8 +21,9 @@ import {
  * S10 frmOntologyGraphQuery：10 个 yaml 元素 + 2 个操作点（yaml/mu-ui-model.yaml L860~L932），
  * 另按需求 §5.2.6 增补关键词（C06 双字段 OR）、来源文档（C09）与导出格式，
  * 增补项一律带 supplementRef 溯源，不冒充 yaml 建模内容。
- * 结果 11 列、顶部两项汇总与分页口径逐字取自 REP-06；链接实例明细不进主表列，
+ * 结果 yaml 基准 11 列、顶部两项汇总与分页口径逐字取自 REP-06；链接实例明细不进主表列，
  * 由控制器 state().links 承载（XLSX 第二工作表数据源）。
+ * 另按工单 M7 L19 在基准列之后追加溯源增补列，并补 C02「本体模型」筛选元素（S-05）。
  */
 export const ONTOLOGY_GRAPH_QUERY_SCREEN: ClientScreenSpec = {
   screenId: 'frmOntologyGraphQuery',
@@ -57,6 +62,15 @@ export const ONTOLOGY_GRAPH_QUERY_SCREEN: ClientScreenSpec = {
       supplementRef: GRAPH_SUPPLEMENT_SOURCE_REF,
     },
     {
+      id: 'pslModel',
+      type: 'POPUP_SELECT',
+      label: '本体模型',
+      io: 'I',
+      required: false,
+      dataBinding: 'modelCode',
+      supplementRef: GRAPH_MODEL_FILTER_SOURCE_REF,
+    },
+    {
       id: 'cboExportFormat',
       type: 'COMBO',
       label: '导出格式',
@@ -70,12 +84,20 @@ export const ONTOLOGY_GRAPH_QUERY_SCREEN: ClientScreenSpec = {
   grids: [
     {
       elementId: 'grdResult',
-      columns: REP06_RESULT_COLUMNS.map((field) => ({
-        field,
-        label: REP06_COLUMN_LABELS[field],
-        ...(field === 'sourceChunkSeq' || field === 'validLinkCount' ? { controlType: 'NUMBER' as const } : {}),
-        ...(field === 'objectStatus' ? { optionValues: OBJECT_STATUS_VALUES } : {}),
-      })),
+      columns: [
+        ...REP06_RESULT_COLUMNS.map((field) => ({
+          field,
+          label: REP06_COLUMN_LABELS[field],
+          ...(field === 'sourceChunkSeq' || field === 'validLinkCount' ? { controlType: 'NUMBER' as const } : {}),
+          ...(field === 'objectStatus' ? { optionValues: OBJECT_STATUS_VALUES } : {}),
+        })),
+        ...REP06_SUPPLEMENT_PROVENANCE_COLUMNS.map((field) => ({
+          field,
+          label: REP06_PROVENANCE_COLUMN_LABELS[field],
+          ...(field === 'confidence' ? { controlType: 'NUMBER' as const } : {}),
+          supplementRef: GRAPH_PROVENANCE_SOURCE_REF,
+        })),
+      ],
       rowActionIds: [],
       inlineEditable: false,
     },

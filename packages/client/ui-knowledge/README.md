@@ -85,6 +85,19 @@ Slice 3 的「Slice 4 非目标」拦截（`assertImplementedInSlice` / `DEFERRE
   （`KB_STATUSES` / `DOC_STATUSES` / `DOC_TYPES` / `ACCESS_TYPES` / `OBJECT_STATUSES` / `LINK_STATUSES`）
   未纳入 `OPTION_SETS`，走 `optionValues` 这条可选加性字段，不改写既有 `OptionSetRef` 联合类型。
 - S06 的编辑/同步/启停取当前列表页选中行（网关无 `getDataSource`）；选中行不在当前页时提示先翻页或刷新。
+- **作废二次确认（S-06）**：V9 FUNC-10 操作步骤3 / FUNC-29 操作步骤2 要求「确认作废」。
+  `actKbVoid` / `actDocVoid` 首次触发只登记确认态并回显 `txtaKbVoidConfirm` / `txtaDocVoidConfirm`
+  提示文案，**不调用 Host**；同一选中行再次触发才真正提交。切换选中行即撤销待确认态，
+  避免误作废上一行。确认步不新增行动点，MU 19 个行动点覆盖集不变。
+- **S09 上下文证据列（CR-02）**：命中列表在既有 3 列之后追加「溯源完整性」「缺失溯源字段」
+  「对象/链接溯源路径」三列，取值来自 Host `hit.evidence`；无实例证据时完整性为 `缺失` 并显示
+  `该命中分块暂无本体实例证据`，部分缺失时列出缺失字段，不在界面侧补算或伪造。
+- **S10 溯源增补列与模型筛选（CR-02 / S-05）**：结果表在 yaml 基准 11 列之后追加
+  `supplementColumns` 的 11 列（发布版本标识/版本号、Schema 摘要、抽取口径、来源文档版本、
+  抽取时间、置信度、抽取任务标识、溯源路径、溯源完整性、缺失溯源字段）；
+  导出列序与 Host `REP06_EXPORT_COLUMNS` 一致。C02 本体模型筛选补齐 `pslModel` 元素
+  （`POPUP_SELECT`，`dataBinding=modelCode`，与 S05 `pslOntologyModel` 同范式：候选由宿主弹窗提供，
+  本包不内置模型列表），查询条件 `modelCode` 原样透传 Host C02。
 
 ## DSH 声明
 

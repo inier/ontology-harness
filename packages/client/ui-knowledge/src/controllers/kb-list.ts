@@ -32,6 +32,9 @@ export interface KbListState {
   readonly dialog?: KbDialogState;
   readonly lastToggle?: ToggleKnowledgeBaseView;
   readonly lastVoid?: VoidKnowledgeBaseView;
+  /** 待确认作废的知识库编码：首次触发只登记，二次触发同一行才提交（V9 FUNC-10 步骤3，S-06） */
+  readonly voidConfirmKbCode?: string;
+  readonly voidConfirmMessage?: string;
 }
 
 /** S05 知识库维护：5 个行动点（FUNC-06 新增/编辑/保存、FUNC-09 启停、FUNC-10 作废） */
@@ -78,7 +81,13 @@ export function createKbListController(gateway: KnowledgeClientGateway) {
       refresh(1, pageSize);
     },
     select(kbCode: string | undefined): void {
-      state = { ...state, selectedKbCode: kbCode };
+      // 换行即撤销待确认态，避免确认态跟着选择漂移到另一行
+      state = {
+        ...state,
+        selectedKbCode: kbCode,
+        voidConfirmKbCode: undefined,
+        voidConfirmMessage: undefined,
+      };
     },
     setDialogValue(field: string, value: string): void {
       const dialog = dialogValues();
@@ -143,8 +152,18 @@ export function createKbListController(gateway: KnowledgeClientGateway) {
             const kbCode = selectedKb();
             const current =
               state.rows.find((row) => row.kbCode === kbCode) ?? gateway.getKnowledgeBase({ kbCode });
+            if (state.voidConfirmKbCode !== kbCode) {
+              const message = `作废不可恢复：「${current.kbName}」的全部知识文档与分块将级联作废，其本体对象/链接实例同步失效。请再次点击「作废」确认（V9 FUNC-10 操作步骤3）`;
+              state = { ...state, voidConfirmKbCode: kbCode, voidConfirmMessage: message };
+              return { message };
+            }
             const voided = gateway.voidKnowledgeBase({ kbCode });
-            state = { ...state, lastVoid: voided };
+            state = {
+              ...state,
+              lastVoid: voided,
+              voidConfirmKbCode: undefined,
+              voidConfirmMessage: undefined,
+            };
             refresh();
             return {
               message: `知识库已作废：${current.kbName}（${voided.kbStatus}），级联作废文档 ${voided.voidedDocumentCount} 篇，失效对象实例 ${voided.invalidatedObjectCount} 个、链接实例 ${voided.invalidatedLinkCount} 个`,

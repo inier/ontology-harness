@@ -33,6 +33,9 @@ export interface DocumentListState {
   readonly lastParse?: ParseDocumentView;
   readonly lastDetail?: DocumentDetailView;
   readonly lastVoid?: VoidDocumentResultView;
+  /** 待确认作废的文档编码：首次触发只登记，二次触发同一行才提交（V9 FUNC-29 步骤2，S-06） */
+  readonly voidConfirmDocCode?: string;
+  readonly voidConfirmMessage?: string;
 }
 
 /**
@@ -81,7 +84,13 @@ export function createDocumentListController(gateway: KnowledgeClientGateway) {
       refresh(1, pageSize);
     },
     select(docCode: string | undefined): void {
-      state = { ...state, selectedDocCode: docCode };
+      // 换行即撤销待确认态，避免确认态跟着选择漂移到另一行
+      state = {
+        ...state,
+        selectedDocCode: docCode,
+        voidConfirmDocCode: undefined,
+        voidConfirmMessage: undefined,
+      };
     },
     setDialogValue(field: string, value: string): void {
       const dialog = dialogValues();
@@ -150,9 +159,22 @@ export function createDocumentListController(gateway: KnowledgeClientGateway) {
           }
           case 'actDocVoid': {
             const docCode = selectedDoc();
+            if (state.voidConfirmDocCode !== docCode) {
+              const current =
+                state.rows.find((row) => row.docCode === docCode) ??
+                gateway.getDocumentDetail({ docCode }).document;
+              const message = `作废不可恢复：「${current.docName}」的向量索引与分块将被清理，其来源的本体对象/链接实例同步失效。请再次点击「作废」确认（V9 FUNC-29 操作步骤2）`;
+              state = { ...state, voidConfirmDocCode: docCode, voidConfirmMessage: message };
+              return { message };
+            }
             const queued = gateway.voidKnowledgeDocument({ docCode });
             const cleaned = gateway.runVoidTask({ voidTaskId: queued.task.voidTaskId });
-            state = { ...state, lastVoid: cleaned };
+            state = {
+              ...state,
+              lastVoid: cleaned,
+              voidConfirmDocCode: undefined,
+              voidConfirmMessage: undefined,
+            };
             refresh();
             if (cleaned.task.taskStatus === '失败') {
               return {

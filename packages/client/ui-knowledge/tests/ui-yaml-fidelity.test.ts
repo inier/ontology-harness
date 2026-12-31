@@ -4,16 +4,22 @@ import {
   ELEMENT_IOS,
   CONTROL_TYPES,
   REP06_COLUMN_LABELS,
+  REP06_PROVENANCE_COLUMN_LABELS,
   REP06_RESULT_COLUMNS,
   REP06_SUMMARY_METRICS,
+  REP06_SUPPLEMENT_PROVENANCE_COLUMNS,
   SCREEN_TYPES,
   type ClientScreenSpec,
 } from '@ontology-harness/contracts';
 import { KNOWLEDGE_SCREENS } from '../src/client.js';
 import {
+  GRAPH_MODEL_FILTER_SOURCE_REF,
+  GRAPH_PROVENANCE_SOURCE_REF,
   GRAPH_SUPPLEMENT_SOURCE_REF,
   KNOWLEDGE_SUPPLEMENT_SOURCE_REF,
+  SEARCH_EVIDENCE_SOURCE_REF,
   SEARCH_GRAPH_ENHANCED_SOURCE_REF,
+  VOID_CONFIRM_SOURCE_REF,
 } from '../src/screens/knowledge-ui-options.js';
 
 /**
@@ -182,20 +188,27 @@ const PROTOTYPE_REFS: Readonly<Record<string, string>> = {
   frmOntologyGraphQuery: 'S10',
 };
 
-/** 增补元素只允许来自需求 §5.2.2（REP-02）、FUNC-11 操作步骤 3 与 §5.2.6（REP-06） */
+/**
+ * 增补项只允许来自需求 §5.2.2（REP-02）、FUNC-11 操作步骤 3、§5.2.6（REP-06）、
+ * REP-06 C02 模型筛选（S-05）、FUNC-10/FUNC-29 作废确认（S-06）与工单上下文溯源增补（CR-02）。
+ */
 const ALLOWED_SUPPLEMENT_REFS: readonly string[] = [
   KNOWLEDGE_SUPPLEMENT_SOURCE_REF,
   SEARCH_GRAPH_ENHANCED_SOURCE_REF,
   GRAPH_SUPPLEMENT_SOURCE_REF,
+  GRAPH_MODEL_FILTER_SOURCE_REF,
+  GRAPH_PROVENANCE_SOURCE_REF,
+  SEARCH_EVIDENCE_SOURCE_REF,
+  VOID_CONFIRM_SOURCE_REF,
 ];
 
 const EXPECTED_EXTRAS: Readonly<Record<string, readonly string[]>> = {
-  frmKbList: [],
+  frmKbList: ['txtaKbVoidConfirm'],
   frmKbDataSourceList: [],
-  frmKbDocumentList: [],
+  frmKbDocumentList: ['txtaDocVoidConfirm'],
   frmKbDocQuery: ['cboExportFormat', 'numFileSizeFrom', 'numFileSizeTo', 'txtKeyword'],
   frmKbSearchTest: ['chkGraphEnhanced'],
-  frmOntologyGraphQuery: ['cboExportFormat', 'txtKeyword', 'txtSourceDocKeyword'],
+  frmOntologyGraphQuery: ['cboExportFormat', 'pslModel', 'txtKeyword', 'txtSourceDocKeyword'],
 };
 
 describe('MU 界面模型保真（yaml/mu-ui-model.yaml S05~S10）', () => {
@@ -290,21 +303,55 @@ describe('MU 界面模型保真（yaml/mu-ui-model.yaml S05~S10）', () => {
     ).toEqual(yaml.actions);
   });
 
-  it('S10 的增补元素溯源到 §5.2.6，结果列与汇总逐字取自 REP-06', () => {
+  it('S10 的增补元素溯源到 §5.2.6，基准 11 列逐字取自 REP-06、溯源增补列追加其后', () => {
     const spec = KNOWLEDGE_SCREENS.find((item) => item.screenId === 'frmOntologyGraphQuery') as ClientScreenSpec;
     for (const elementId of ['txtKeyword', 'txtSourceDocKeyword', 'cboExportFormat']) {
       const element = spec.elements.find((item) => item.id === elementId);
       expect(element?.supplementRef, elementId).toBe(GRAPH_SUPPLEMENT_SOURCE_REF);
     }
     const grid = spec.grids[0];
-    expect(grid?.columns.map((column) => column.field)).toEqual([...REP06_RESULT_COLUMNS]);
-    expect(grid?.columns.map((column) => column.label)).toEqual(
+    const baseline = grid?.columns.slice(0, REP06_RESULT_COLUMNS.length) ?? [];
+    expect(baseline.map((column) => column.field)).toEqual([...REP06_RESULT_COLUMNS]);
+    expect(baseline.map((column) => column.label)).toEqual(
       REP06_RESULT_COLUMNS.map((field) => REP06_COLUMN_LABELS[field]),
     );
+    expect(baseline.every((column) => column.supplementRef === undefined)).toBe(true);
+    const supplement = grid?.columns.slice(REP06_RESULT_COLUMNS.length) ?? [];
+    expect(supplement.map((column) => column.field)).toEqual([...REP06_SUPPLEMENT_PROVENANCE_COLUMNS]);
+    expect(supplement.map((column) => column.label)).toEqual(
+      REP06_SUPPLEMENT_PROVENANCE_COLUMNS.map((field) => REP06_PROVENANCE_COLUMN_LABELS[field]),
+    );
+    expect(supplement.every((column) => column.supplementRef === GRAPH_PROVENANCE_SOURCE_REF)).toBe(true);
     expect(spec.summary?.metrics).toEqual(
       REP06_SUMMARY_METRICS.map((metric) => ({ id: metric.id, label: metric.label, sourceRef: metric.sourceRef })),
     );
     expect(spec.summary?.scope).toBe('FILTERED_ALL');
+  });
+
+  it('S05/S07 的作废确认输出元素溯源到 FUNC-10/FUNC-29，不新增行动点', () => {
+    for (const [screenId, elementId] of [
+      ['frmKbList', 'txtaKbVoidConfirm'],
+      ['frmKbDocumentList', 'txtaDocVoidConfirm'],
+    ] as const) {
+      const spec = KNOWLEDGE_SCREENS.find((item) => item.screenId === screenId) as ClientScreenSpec;
+      const element = spec.elements.find((item) => item.id === elementId);
+      expect(element?.type, elementId).toBe('TEXTAREA');
+      expect(element?.io, elementId).toBe('O');
+      expect(element?.supplementRef, elementId).toBe(VOID_CONFIRM_SOURCE_REF);
+    }
+  });
+
+  it('S09 命中项增补三列上下文证据，基准三列不改且不带增补溯源', () => {
+    const spec = KNOWLEDGE_SCREENS.find((item) => item.screenId === 'frmKbSearchTest') as ClientScreenSpec;
+    const columns = spec.grids[0]?.columns ?? [];
+    expect(columns.slice(0, 3).map((column) => column.field)).toEqual(['chunkSeq', 'docName', 'chunkSummary']);
+    expect(columns.slice(0, 3).every((column) => column.supplementRef === undefined)).toBe(true);
+    expect(columns.slice(3).map((column) => column.field)).toEqual([
+      'provenanceCompleteness',
+      'missingProvenanceFields',
+      'evidenceTrace',
+    ]);
+    expect(columns.slice(3).every((column) => column.supplementRef === SEARCH_EVIDENCE_SOURCE_REF)).toBe(true);
   });
 
   it('六屏合计 19 个行动点，与 yaml 建模数量一致', () => {

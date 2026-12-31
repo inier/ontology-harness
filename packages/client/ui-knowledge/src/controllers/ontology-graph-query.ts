@@ -3,6 +3,7 @@ import {
   OBJECT_STATUSES,
   REP06_EXPORT_FORMATS,
   REP06_RESULT_COLUMNS,
+  REP06_SUPPLEMENT_PROVENANCE_COLUMNS,
   type GraphExportView,
   type GraphQueryCommand,
   type GraphQueryView,
@@ -11,6 +12,7 @@ import {
   type ObjectStatus,
   type Rep06ExportFormat,
   type Rep06LinkRow,
+  type Rep06ProvenanceColumn,
   type Rep06ResultColumn,
   type Rep06Row,
   type Rep06Summary,
@@ -40,6 +42,8 @@ export interface GraphQueryConditions {
 export interface GraphQueryState {
   readonly conditions: GraphQueryConditions;
   readonly columns: readonly Rep06ResultColumn[];
+  /** 溯源增补列（追加在基准列之后，S10 展示与导出同源） */
+  readonly supplementColumns: readonly Rep06ProvenanceColumn[];
   readonly rows: readonly Rep06Row[];
   /** 过滤后全量链接实例明细：XLSX 第二工作表数据源，不进主表列 */
   readonly links: readonly Rep06LinkRow[];
@@ -72,6 +76,7 @@ export function createOntologyGraphQueryController(gateway: KnowledgeClientGatew
   let state: GraphQueryState = {
     conditions: {},
     columns: REP06_RESULT_COLUMNS,
+    supplementColumns: REP06_SUPPLEMENT_PROVENANCE_COLUMNS,
     rows: [],
     links: [],
     total: 0,
@@ -90,6 +95,7 @@ export function createOntologyGraphQueryController(gateway: KnowledgeClientGatew
     state = {
       ...state,
       columns: view.columns,
+      supplementColumns: view.supplementColumns,
       rows: view.rows,
       links: view.links,
       total: view.total,

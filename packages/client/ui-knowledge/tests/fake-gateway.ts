@@ -1,6 +1,9 @@
 import {
+  ABOX_CONFIDENCE_DETERMINISTIC,
+  ABOX_SOURCE_CALIBER_RULE,
   DomainError,
   ERROR_CODES,
+  KB_VOID_CASCADE_SKIP_REASON,
   ONTOLOGY_ENABLED_DEFAULT,
   REP02_EXPORT_FORMATS,
   REP02_RESULT_COLUMNS,
@@ -8,6 +11,10 @@ import {
   REP06_LINK_SUMMARY_ARROW,
   REP06_LINK_SUMMARY_SEPARATOR,
   REP06_RESULT_COLUMNS,
+  REP06_SUPPLEMENT_PROVENANCE_COLUMNS,
+  REP06_MISSING_FIELDS_SEPARATOR,
+  assessProvenance,
+  summarizeEvidencePack,
   permissionsOfRoles,
   type DataSourceListCommand,
   type DataSourceRefCommand,
@@ -43,7 +50,11 @@ import {
   type Rep02KbGroupSummary,
   type Rep02Row,
   type Rep02Summary,
+  type AboxContextEvidence,
+  type AboxProvenance,
+  type AboxProvenanceView,
   type Rep06LinkRow,
+  type Rep06ProvenanceCells,
   type Rep06Row,
   type Rep06Summary,
   type RunExtractionTaskCommand,
@@ -81,7 +92,7 @@ export interface FakeKnowledgeGatewayOptions {
 }
 
 /** ABox 对象实例的视图化替身：只保留 REP-06 取数与 B-11 失效需要的字段 */
-export interface FakeObjectInstance {
+export interface FakeObjectInstance extends AboxProvenance {
   objectInstanceCode: string;
   kbCode: string;
   modelCode: string;
@@ -91,11 +102,12 @@ export interface FakeObjectInstance {
   objectStatus: ObjectStatus;
   attributeValues?: string;
   sourceDocCode?: string;
+  sourceChunkCode?: string;
   sourceChunkSeq?: number;
 }
 
 /** ABox 链接实例的视图化替身 */
-export interface FakeLinkInstance {
+export interface FakeLinkInstance extends AboxProvenance {
   linkInstanceCode: string;
   kbCode: string;
   linkTypeKey: string;
@@ -103,6 +115,7 @@ export interface FakeLinkInstance {
   tgtObjectInstanceCode: string;
   linkStatus: LinkStatus;
   sourceDocCode?: string;
+  sourceChunkCode?: string;
   sourceChunkSeq?: number;
 }
 
@@ -254,6 +267,27 @@ export function createFakeKnowledgeGateway(
   function replaceExtractionTask(next: ExtractionTaskView): ExtractionTaskView {
     extractionTasks[extractionTasks.findIndex((task) => task.extractionTaskId === next.extractionTaskId)] = next;
     return next;
+  }
+
+  /** 与 Host convergePendingTasksOfDocument 同口径：待执行任务收敛为「成功 + skipReason」（CR-01） */
+  function convergePendingTasks(docCode: string, skipReason: string): number {
+    let converged = 0;
+    for (const task of tasks) {
+      if (task.docCode !== docCode || task.taskStatus !== '待执行') continue;
+      replaceTask({ ...task, taskStatus: '成功', finishedAt: now, failureReason: undefined, skipReason });
+      converged += 1;
+    }
+    for (const task of voidTasks) {
+      if (task.docCode !== docCode || task.taskStatus !== '待执行') continue;
+      replaceVoidTask({ ...task, taskStatus: '成功', finishedAt: now, failureReason: undefined, skipReason });
+      converged += 1;
+    }
+    for (const task of extractionTasks) {
+      if (task.docCode !== docCode || task.taskStatus !== '待执行') continue;
+      replaceExtractionTask({ ...task, taskStatus: '成功', finishedAt: now, failureReason: undefined, skipReason });
+      converged += 1;
+    }
+    return converged;
   }
 
   /** B-11 口径：先失效范围内有效链接，再失效不再被任何有效链接引用的对象实例 */
@@ -413,6 +447,84 @@ export function createFakeKnowledgeGateway(
     return input.linkStatus === undefined || input.linkStatus.includes(link.linkStatus);
   }
 
+  /** 溯源视图 → 增补列单元格（与 Host provenanceCells 同口径：缺失落 null，完整性显式成列） */
+  function provenanceCellsOf(view: AboxProvenanceView): Rep06ProvenanceCells {
+    const assessment = assessProvenance(view);
+    return {
+      ontologyReleaseId: view.ontologyReleaseId ?? null,
+      ontologyReleaseVersionNo: view.ontologyReleaseVersionNo ?? null,
+      schemaDigest: view.schemaDigest ?? null,
+      sourceCaliber: view.sourceCaliber ?? null,
+      sourceVersion: view.sourceVersion ?? null,
+      extractedAt: view.extractedAt ?? null,
+      confidence: view.confidence ?? null,
+      extractionTaskId: view.extractionTaskId ?? null,
+      tracePath: view.tracePath ?? null,
+      provenanceCompleteness: assessment.completeness,
+      missingProvenanceFields:
+        assessment.missingProvenanceFields.length === 0
+          ? null
+          : assessment.missingProvenanceFields.join(REP06_MISSING_FIELDS_SEPARATOR),
+    };
+  }
+
+  function objectView(object: FakeObjectInstance): AboxProvenanceView {
+    return {
+      ontologyReleaseId: object.ontologyReleaseId,
+      ontologyReleaseVersionNo: object.ontologyReleaseVersionNo,
+      schemaDigest: object.schemaDigest,
+      typeKey: object.objectTypeKey,
+      canonicalName: object.canonicalName,
+      sourceDocId: object.sourceDocCode,
+      sourceChunkId: object.sourceChunkCode,
+      chunkOrdinal: object.chunkOrdinal ?? object.sourceChunkSeq,
+      sourceCaliber: object.sourceCaliber,
+      sourceVersion: object.sourceVersion,
+      extractedAt: object.extractedAt,
+      confidence: object.confidence,
+      extractionTaskId: object.extractionTaskId,
+      tracePath: object.tracePath,
+    };
+  }
+
+  function linkView(link: FakeLinkInstance): AboxProvenanceView {
+    const src = objectNameOf(link.srcObjectInstanceCode);
+    const tgt = objectNameOf(link.tgtObjectInstanceCode);
+    return {
+      ontologyReleaseId: link.ontologyReleaseId,
+      ontologyReleaseVersionNo: link.ontologyReleaseVersionNo,
+      schemaDigest: link.schemaDigest,
+      typeKey: link.linkTypeKey,
+      canonicalName: src === null || tgt === null ? undefined : `${src}${REP06_LINK_SUMMARY_ARROW}${tgt}`,
+      sourceDocId: link.sourceDocCode,
+      sourceChunkId: link.sourceChunkCode,
+      chunkOrdinal: link.chunkOrdinal ?? link.sourceChunkSeq,
+      sourceCaliber: link.sourceCaliber,
+      sourceVersion: link.sourceVersion,
+      extractedAt: link.extractedAt,
+      confidence: link.confidence,
+      extractionTaskId: link.extractionTaskId,
+      tracePath: link.tracePath,
+    };
+  }
+
+  function evidenceOf(
+    kind: '对象实例' | '链接实例',
+    instanceCode: string,
+    kbCode: string,
+    view: AboxProvenanceView,
+  ): AboxContextEvidence {
+    const assessment = assessProvenance(view);
+    return {
+      evidenceKind: kind,
+      instanceCode,
+      kbCode,
+      provenance: view,
+      completeness: assessment.completeness,
+      missingProvenanceFields: assessment.missingProvenanceFields,
+    };
+  }
+
   /** REP-06 取数：主行 obj + 链接预聚合，口径与 Host OntologyGraphQueryService 一致 */
   function joinedGraph(input: GraphQueryCommand): { rows: Rep06Row[]; links: Rep06LinkRow[] } {
     const kbCode = optionalText(input.kbCode);
@@ -477,6 +589,7 @@ export function createFakeKnowledgeGateway(
         sourceChunkSeq: object.sourceChunkSeq ?? null,
         validLinkCount: new Set(valid.map((link) => link.linkInstanceCode)).size,
         linkSummary: texts.length === 0 ? null : texts.join(REP06_LINK_SUMMARY_SEPARATOR),
+        ...provenanceCellsOf(objectView(object)),
       });
       const detail = own
         .filter((link) => matchesLinkFilters(link, input))
@@ -495,6 +608,7 @@ export function createFakeKnowledgeGateway(
           linkStatus: link.linkStatus,
           sourceDocName: docNameOf(link.sourceDocCode) ?? null,
           sourceChunkSeq: link.sourceChunkSeq ?? null,
+          ...provenanceCellsOf(linkView(link)),
         });
       }
     }
@@ -598,10 +712,13 @@ export function createFakeKnowledgeGateway(
           });
         }
         let voidedDocumentCount = 0;
+        let convergedTaskCount = 0;
         for (const doc of documents.filter((item) => item.kbCode === current.kbCode)) {
-          if (doc.docStatus === '已作废') continue;
-          replaceDocument({ ...doc, docStatus: '已作废', indexDocId: undefined });
-          voidedDocumentCount += 1;
+          if (doc.docStatus !== '已作废') {
+            replaceDocument({ ...doc, docStatus: '已作废', indexDocId: undefined });
+            voidedDocumentCount += 1;
+          }
+          convergedTaskCount += convergePendingTasks(doc.docCode, KB_VOID_CASCADE_SKIP_REASON);
         }
         dropChunks(current.kbCode);
         for (const source of dataSources.filter((item) => item.kbCode === current.kbCode)) {
@@ -614,6 +731,7 @@ export function createFakeKnowledgeGateway(
           kbCode: current.kbCode,
           kbStatus: '已作废',
           voidedDocumentCount,
+          convergedTaskCount,
           invalidatedObjectCount: invalidated.objectCount,
           invalidatedLinkCount: invalidated.linkCount,
         };
@@ -994,6 +1112,7 @@ export function createFakeKnowledgeGateway(
           reportRef: 'REP-06',
           behaviorRef: 'Q-06',
           columns: REP06_RESULT_COLUMNS,
+          supplementColumns: REP06_SUPPLEMENT_PROVENANCE_COLUMNS,
           summary: graphSummary(joined.rows),
           links: joined.links,
         };
@@ -1046,6 +1165,26 @@ export function createFakeKnowledgeGateway(
               chunkSummary: chunk.chunkContent,
               score: 1,
               ...(chunk.indexRef === undefined ? {} : { indexRef: chunk.indexRef }),
+              evidence: summarizeEvidencePack(
+                objectInstances
+                  .filter(
+                    (object) =>
+                      object.kbCode === kb.kbCode &&
+                      object.objectStatus === '有效' &&
+                      object.sourceChunkCode === chunk.chunkCode,
+                  )
+                  .map((object) =>
+                    evidenceOf('对象实例', object.objectInstanceCode, object.kbCode, objectView(object)),
+                  ),
+                linkInstances
+                  .filter(
+                    (link) =>
+                      link.kbCode === kb.kbCode &&
+                      link.linkStatus === '有效' &&
+                      link.sourceChunkCode === chunk.chunkCode,
+                  )
+                  .map((link) => evidenceOf('链接实例', link.linkInstanceCode, link.kbCode, linkView(link))),
+              ),
             };
           });
         const graphEnhanced = input.graphEnhanced === true;
@@ -1116,6 +1255,20 @@ export function seedOntologyInstances(fake: FakeKnowledgeGateway, kbCode: string
   const modelCode = kb?.ontologyModelCode ?? 'MDL-1';
   const srcCode = `OBJ-${fake.objectInstances.length + 1}`;
   const tgtCode = `OBJ-${fake.objectInstances.length + 2}`;
+  const chunkCode = fake.chunks.find((chunk) => chunk.docCode === docCode)?.chunkCode;
+  const taskId = `ETASK-${fake.extractionTasks.length + 1}`;
+  const provenanceOf = (kind: 'OBJ' | 'LINK', code: string): AboxProvenance => ({
+    ontologyReleaseId: 'REL-1',
+    ontologyReleaseVersionNo: 'v1.0',
+    schemaDigest: 'fake-schema-digest',
+    chunkOrdinal: 1,
+    sourceCaliber: ABOX_SOURCE_CALIBER_RULE,
+    sourceVersion: NOW,
+    extractedAt: NOW,
+    confidence: ABOX_CONFIDENCE_DETERMINISTIC,
+    extractionTaskId: taskId,
+    tracePath: `KB:${kbCode} → DOC:${docCode} → CHUNK:${chunkCode ?? '未记录'} → EXT:${taskId} → ${kind}:${code}`,
+  });
   const supplier: FakeObjectInstance = {
     objectInstanceCode: srcCode,
     kbCode,
@@ -1126,7 +1279,9 @@ export function seedOntologyInstances(fake: FakeKnowledgeGateway, kbCode: string
     objectStatus: '有效',
     attributeValues: '资质等级=A级；合作年限=5',
     sourceDocCode: docCode,
+    sourceChunkCode: chunkCode,
     sourceChunkSeq: 1,
+    ...provenanceOf('OBJ', srcCode),
   };
   const material: FakeObjectInstance = {
     objectInstanceCode: tgtCode,
@@ -1138,7 +1293,9 @@ export function seedOntologyInstances(fake: FakeKnowledgeGateway, kbCode: string
     objectStatus: '有效',
     attributeValues: '规格=M8；材质=碳钢',
     sourceDocCode: docCode,
+    sourceChunkCode: chunkCode,
     sourceChunkSeq: 1,
+    ...provenanceOf('OBJ', tgtCode),
   };
   const link: FakeLinkInstance = {
     linkInstanceCode: `LNK-${fake.linkInstances.length + 1}`,
@@ -1148,12 +1305,14 @@ export function seedOntologyInstances(fake: FakeKnowledgeGateway, kbCode: string
     tgtObjectInstanceCode: tgtCode,
     linkStatus: '有效',
     sourceDocCode: docCode,
+    sourceChunkCode: chunkCode,
     sourceChunkSeq: 1,
+    ...provenanceOf('LINK', `LNK-${fake.linkInstances.length + 1}`),
   };
   fake.objectInstances.push(supplier, material);
   fake.linkInstances.push(link);
   const task: ExtractionTaskView = {
-    extractionTaskId: `ETASK-${fake.extractionTasks.length + 1}`,
+    extractionTaskId: taskId,
     docCode,
     kbCode,
     modelCode,
