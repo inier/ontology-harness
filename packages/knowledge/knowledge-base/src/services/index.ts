@@ -9,4 +9,5 @@ export * from './knowledge-search-service.js';
 export * from './graph-projection.js';
 export * from './ontology-extraction-service.js';
 export * from './ontology-invalidation-service.js';
+export * from './ontology-graph-query-service.js';
 export * from './export/index.js';

@@ -13,6 +13,8 @@ export type {
   DocQueryCommand as DocQueryInput,
   DocumentListCommand as DocumentListInput,
   DocumentRefCommand as DocumentRefInput,
+  GraphExportCommand as GraphExportInput,
+  GraphQueryCommand as GraphQueryInput,
   KbListCommand as KbListInput,
   KbRefCommand as KbRefInput,
   KbSearchCommand as KbSearchInput,

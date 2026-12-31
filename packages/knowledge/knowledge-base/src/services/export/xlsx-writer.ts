@@ -59,12 +59,23 @@ function sheetXml(sheet: XlsxSheet): string {
 }
 
 export function buildXlsx(sheet: XlsxSheet): Uint8Array {
+  return buildXlsxWorkbook([sheet]);
+}
+
+/** 多工作表工作簿（REP-06 导出「对象实例」「链接实例」两个工作表） */
+export function buildXlsxWorkbook(sheets: readonly XlsxSheet[]): Uint8Array {
+  const sheetOverrides = sheets
+    .map(
+      (_, index) =>
+        `<Override PartName="/xl/worksheets/sheet${index + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`,
+    )
+    .join('');
   const contentTypes =
     `${XML_DECL}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
     '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
     '<Default Extension="xml" ContentType="application/xml"/>' +
     '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
-    '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+    sheetOverrides +
     '</Types>';
   const rootRels =
     `${XML_DECL}<Relationships xmlns="${PKG_REL_NS}">` +
@@ -72,11 +83,21 @@ export function buildXlsx(sheet: XlsxSheet): Uint8Array {
     '</Relationships>';
   const workbook =
     `${XML_DECL}<workbook xmlns="${MAIN_NS}" xmlns:r="${REL_NS}">` +
-    `<sheets><sheet name="${escapeXml(sheet.name)}" sheetId="1" r:id="rId1"/></sheets>` +
+    `<sheets>${sheets
+      .map(
+        (sheet, index) =>
+          `<sheet name="${escapeXml(sheet.name)}" sheetId="${index + 1}" r:id="rId${index + 1}"/>`,
+      )
+      .join('')}</sheets>` +
     '</workbook>';
   const workbookRels =
     `${XML_DECL}<Relationships xmlns="${PKG_REL_NS}">` +
-    `<Relationship Id="rId1" Type="${REL_NS}/worksheet" Target="worksheets/sheet1.xml"/>` +
+    sheets
+      .map(
+        (_, index) =>
+          `<Relationship Id="rId${index + 1}" Type="${REL_NS}/worksheet" Target="worksheets/sheet${index + 1}.xml"/>`,
+      )
+      .join('') +
     '</Relationships>';
 
   return createZip([
@@ -84,6 +105,9 @@ export function buildXlsx(sheet: XlsxSheet): Uint8Array {
     { name: '_rels/.rels', content: new Uint8Array(Buffer.from(rootRels, 'utf8')) },
     { name: 'xl/workbook.xml', content: new Uint8Array(Buffer.from(workbook, 'utf8')) },
     { name: 'xl/_rels/workbook.xml.rels', content: new Uint8Array(Buffer.from(workbookRels, 'utf8')) },
-    { name: 'xl/worksheets/sheet1.xml', content: new Uint8Array(Buffer.from(sheetXml(sheet), 'utf8')) },
+    ...sheets.map((sheet, index) => ({
+      name: `xl/worksheets/sheet${index + 1}.xml`,
+      content: new Uint8Array(Buffer.from(sheetXml(sheet), 'utf8')),
+    })),
   ]);
 }

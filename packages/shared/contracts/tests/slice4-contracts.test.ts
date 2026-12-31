@@ -5,6 +5,7 @@ import {
   BINDING_STATUSES,
   BINDING_TYPES,
   EmptyAgentAppBindingQueryPort,
+  EmptyOntologyModelQueryPort,
   ERROR_CODES,
   EXTRACTION_TASK_STATUS_SOURCE_REF,
   InMemoryKnowledgeEventSink,
@@ -263,6 +264,12 @@ describe('Slice 4 跨域端口默认实现不阻塞主链路', () => {
   it('D4 未装配时绑定查询端口返回空列表（R-01 恒通过）', () => {
     const port = new EmptyAgentAppBindingQueryPort();
     expect(port.listKnowledgeBaseBindings('KB_1')).toEqual([]);
+  });
+
+  it('D1 未装配时模型名称端口返回 undefined（REP-06 J02 落 null）', () => {
+    const port = new EmptyOntologyModelQueryPort();
+    expect(port.findModelName('MDL_1')).toBeUndefined();
+    expect(port.findModelName('')).toBeUndefined();
   });
 
   it('Schema 快照只含参与抽取的实体类型与关系类型', () => {
