@@ -1,0 +1,51 @@
+{
+  "name": "@ontology-harness/ui-skill",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "技能管理域 Client 界面插件包：MU 菜单、S11~S13 完整屏幕规格、13 个行动点控制器与纯 TS 自包含 HTML 渲染器",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "import": "./dist/client.js",
+      "default": "./lib/client.js"
+    }
+  },
+  "files": ["dist", "lib", "README.md"],
+  "dsh": {
+    "client": {
+      "id": "ui-skill",
+      "platform": "web",
+      "runtime": "client",
+      "entry": "./dist/client.js",
+      "menus": ["menu-skill"],
+      "screens": ["frmSkillSourceList", "frmSkillList", "frmSkillQuery"]
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh": "*"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "build": "tsc -b && node scripts/build-client.mjs",
+    "build:client": "node scripts/build-client.mjs",
+    "typecheck": "tsc -b",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ontology-harness/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}
