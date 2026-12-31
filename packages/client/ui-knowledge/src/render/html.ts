@@ -286,6 +286,27 @@ function toolbarButtons(spec: ClientScreenSpec): readonly ClientElementContribut
   );
 }
 
+/**
+ * 作废确认只读输出区（S-06）：列表维护屏的布局规则只有工具栏/表格/分页三区，
+ * 不属弹窗也不属表格的输出元素（txtaKbVoidConfirm / txtaDocVoidConfirm）否则不会被渲染。
+ * 该区带 supplementRef 增补标记，不占用 data-region，保持 MU 三区顺序不变。
+ */
+function confirmOutputHtml(spec: ClientScreenSpec, state: ScreenRenderState): string {
+  const rule = SCREEN_LAYOUT_RULES[spec.screenType];
+  if (rule.regions.includes('conditions') || rule.regions.includes('master')) return '';
+  const dialogElementIds = new Set(spec.dialogs.flatMap((dialog) => dialog.elementIds));
+  const fields = spec.elements.filter(
+    (element) =>
+      element.io === 'O' &&
+      element.type !== 'GRID' &&
+      element.type !== 'BUTTON' &&
+      !dialogElementIds.has(element.id),
+  );
+  if (fields.length === 0) return '';
+  const controls = fields.map((element) => labelledFieldHtml(element, state)).join('');
+  return `<section class="confirm-output" data-confirm-output="true"><div class="fields" style="--controls-per-row:${rule.controlsPerRow}">${controls}</div></section>`;
+}
+
 function regionHtml(
   spec: ClientScreenSpec,
   region: string,
@@ -349,6 +370,8 @@ tr[data-selected="true"]{background:#ecf5ff}
 .dialog{border:1px solid #dcdfe6;border-radius:6px;padding:12px;margin-top:12px;background:#fcfcfd}
 .supplement{font-size:11px;color:#b88230}
 .message{padding:8px 12px;border-radius:4px;background:#f0f9eb;border:1px solid #e1f3d8;margin-bottom:12px}
+.confirm-output{margin-bottom:12px}
+.confirm-output textarea{width:100%;background:#fdf6ec;border-color:#f5dab1;color:#8a6d3b}
 .layout-source{white-space:pre;font-family:ui-monospace,Consolas,monospace;font-size:11px;color:#909399;background:#fafafa;border:1px dashed #ebeef5;padding:8px;overflow:auto}
 details.layout{margin-top:12px}`;
 
@@ -361,8 +384,9 @@ export function renderScreenHtml(spec: ClientScreenSpec, state: ScreenRenderStat
   const message = state.message
     ? `<p class="message" data-message="true">${escapeHtml(state.message)}</p>`
     : '';
+  const confirm = confirmOutputHtml(spec, state);
   const layout = `<details class="layout"><summary>MU 布局原型（${escapeHtml(spec.layoutSourceRef)}）</summary><pre class="layout-source">${escapeHtml(spec.layout)}</pre></details>`;
-  return `<section class="screen" data-screen-id="${escapeHtml(spec.screenId)}" data-screen-type="${escapeHtml(spec.screenType)}" data-prototype-ref="${escapeHtml(spec.prototypeRef)}" data-controls-per-row="${rule.controlsPerRow}" data-edit-via-dialog="${rule.editViaDialog}"><header><h2>${escapeHtml(spec.name)}</h2>${exit ? buttonHtml(spec, exit, state) : ''}</header>${message}${summary}${regions}${dialogHtml(spec, state)}${layout}</section>`;
+  return `<section class="screen" data-screen-id="${escapeHtml(spec.screenId)}" data-screen-type="${escapeHtml(spec.screenType)}" data-prototype-ref="${escapeHtml(spec.prototypeRef)}" data-controls-per-row="${rule.controlsPerRow}" data-edit-via-dialog="${rule.editViaDialog}"><header><h2>${escapeHtml(spec.name)}</h2>${exit ? buttonHtml(spec, exit, state) : ''}</header>${message}${confirm}${summary}${regions}${dialogHtml(spec, state)}${layout}</section>`;
 }
 
 /** 渲染六屏工作台：单文件离线 HTML，供 e2e 演示与人工核对 */
