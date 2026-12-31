@@ -98,10 +98,59 @@ describe('知识库端到端演示（Client 控制器驱动真实 Host 服务）
       '作废完成：远端扫描件（已作废），失效对象实例 0 个、链接实例 0 个；知识库文档 2 篇、已索引 2 篇',
     );
     expect(step('S05 作废提示逐字核对').message).toBe(
-      '知识库已作废：供应商知识库（已作废），级联作废文档 2 篇，失效对象实例 0 个、链接实例 0 个',
+      '知识库已作废：供应商知识库（已作废），级联作废文档 3 篇，失效对象实例 0 个、链接实例 0 个',
     );
     expect(step('S07 B-12 清理索引并重算计数').passed).toBe(true);
     expect(step('S05 级联作废文档并停用数据源').passed).toBe(true);
+  });
+
+  it('S-06 每次作废都先经确认态：首次不提交、二次才进 Host', () => {
+    const confirms = report.steps.filter((item) => item.name.endsWith(' · 未确认不提交'));
+    expect(confirms).toHaveLength(10);
+    expect(confirms.every((item) => item.passed)).toBe(true);
+    expect([...new Set(confirms.map((item) => item.actionId))].sort()).toEqual([
+      'txtaDocVoidConfirm',
+      'txtaKbVoidConfirm',
+    ]);
+    expect(step('S05 作废已停用知识库（FUNC-10 + LJ-11） · 未确认不提交').message).toBe(
+      '作废不可恢复：「供应商知识库」的全部知识文档与分块将级联作废，其本体对象/链接实例同步失效。请再次点击「作废」确认（V9 FUNC-10 操作步骤3）',
+    );
+    expect(step('S07 作废解析失败文档（FUNC-29 + B-12） · 未确认不提交').message).toContain('请再次点击「作废」确认');
+  });
+
+  it('CR-01 级联作废同事务收敛遗留任务，作废后 drain 不再毒化整批', () => {
+    expect(step('CR-01 作废前解析任务处于待执行').message).toBe('taskStatus=待执行 docStatus=解析中');
+    expect(step('CR-01 级联作废同事务收敛遗留任务').message).toBe(
+      'converged=1 taskStatus=成功 skipReason=文档已随知识库作废，任务无需执行',
+    );
+    expect(step('CR-01 作废后 drain 不再毒化整批').message).toBe('parse=0 void=0');
+    for (const name of [
+      'CR-01 作废前解析任务处于待执行',
+      'CR-01 级联作废同事务收敛遗留任务',
+      'CR-01 作废后 drain 不再毒化整批',
+    ]) {
+      expect(step(name).passed).toBe(true);
+    }
+  });
+
+  it('CR-02 溯源全链路：写入 13 要素 → FUNC-11 证据包 → REP-06 增补列与导出', () => {
+    for (const name of [
+      'CR-02 对象/链接实例落齐 13 项溯源要素',
+      'CR-02 溯源取自冻结快照/任务/分块事实',
+      'CR-02 溯源路径贯通 KB→DOC→CHUNK→EXT→实例',
+      'CR-02 FUNC-11 命中项返回上下文证据包',
+      'CR-02 溯源缺失显式标记不伪造',
+      'CR-02 增强路径同样返回证据包',
+      'CR-02 REP-06 溯源增补列追加在基准列之后',
+      'CR-02 导出表头含溯源增补列',
+    ]) {
+      expect(step(name).passed).toBe(true);
+    }
+    expect(step('CR-02 对象/链接实例落齐 13 项溯源要素').message).toBe('views=3 complete=3');
+    expect(step('CR-02 FUNC-11 命中项返回上下文证据包').message).toBe('objects=2 links=1 completeness=完整');
+    expect(step('CR-02 溯源缺失显式标记不伪造').message).toBe('completeness=缺失 missing=14');
+    expect(step('CR-02 REP-06 溯源增补列追加在基准列之后').message).toBe('columns=11 supplement=11');
+    expect(step('CR-02 溯源路径贯通 KB→DOC→CHUNK→EXT→实例').message).toContain(' → EXT:');
   });
 
   it('图谱增强降级原因与 Host 扩展点逐字一致', () => {

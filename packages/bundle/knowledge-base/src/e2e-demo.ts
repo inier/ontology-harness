@@ -1,14 +1,21 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+  ABOX_CONFIDENCE_DETERMINISTIC,
+  ABOX_SOURCE_CALIBER_RULE,
+  CONTEXT_EVIDENCE_UNAVAILABLE_REASON,
   ERROR_CODES,
   EventOnlyKnowledgeBaseBindingPort,
   InMemoryKnowledgeEventSink,
   KNOWLEDGE_BASE_DISABLED,
   KNOWLEDGE_BASE_VOIDED,
+  KB_VOID_CASCADE_SKIP_REASON,
   KNOWLEDGE_DOCUMENT_VOIDED,
   ONTOLOGY_EXTRACTION_DEGRADED,
   ONTOLOGY_INSTANCES_INVALIDATED,
+  REP06_SUPPLEMENT_PROVENANCE_COLUMNS,
+  assessProvenance,
+  buildTracePath,
   type AgentAppBindingQueryPort,
   type DocExportView,
   type DocQueryView,
@@ -40,6 +47,8 @@ import {
   UnavailableGraphRetrievalProvider,
   createKnowledgeClientGateway,
   createMemoryKnowledgeStore,
+  linkProvenanceView,
+  objectProvenanceView,
   type ActorContext,
 } from '@ontology-harness/knowledge-base';
 import {
@@ -190,7 +199,7 @@ function workspaceStates(
       totalPages: kbState.totalPages,
       selectedKey: kbState.selectedKbCode,
       dialogOpen: kbState.dialog !== undefined,
-      values: kbState.dialog?.values ?? {},
+      values: { ...(kbState.dialog?.values ?? {}), voidConfirmMessage: kbState.voidConfirmMessage ?? '' },
       message: messages[S05],
     },
     [S06]: {
@@ -214,7 +223,7 @@ function workspaceStates(
       totalPages: docState.totalPages,
       selectedKey: docState.selectedDocCode,
       dialogOpen: docState.dialog !== undefined,
-      values: docState.dialog?.values ?? {},
+      values: { ...(docState.dialog?.values ?? {}), voidConfirmMessage: docState.voidConfirmMessage ?? '' },
       message: messages[S07],
     },
     [S08]: {
@@ -253,6 +262,77 @@ function workspaceStates(
       values: { ...graph.conditions, format: graph.exportFormat },
       message: messages[S10],
     },
+  };
+}
+
+type LocalRecorder = (
+  name: string,
+  screenId: string,
+  elementId: string,
+  passed: boolean,
+  detail: string,
+) => void;
+
+/** 文档类型查表：检索 provider 与图存储共用同一口径（S-04 提取 A/B 重复装配段） */
+function docTypeLookup(store: ReturnType<typeof createMemoryKnowledgeStore>) {
+  return (docCode: string): string | undefined =>
+    store.documents.list().find((doc) => doc.docCode === docCode)?.docType;
+}
+
+/** A/B 两套组合共用的基础 provider 装配；差异项（图存储/抽取链/事件）由调用方追加 */
+function baseProviders(
+  store: ReturnType<typeof createMemoryKnowledgeStore>,
+  indexStore: LocalIndexStore,
+  chunkSize: number,
+) {
+  const docType = docTypeLookup(store);
+  return {
+    cipher: new LocalCredentialCipher(),
+    parseProvider: new LocalParseProvider(),
+    indexProvider: new LocalVectorIndexProvider(indexStore),
+    dataSourceProvider: new LocalDataSourceProvider(),
+    retrievalProvider: new LocalRetrievalProvider(indexStore, docType),
+    chunkOptions: { chunkSize },
+  };
+}
+
+/** Client 三件套装配：网关 → 控制器 → 台账执行器（A/B 同口径，组合根各自独立 store） */
+function composeClient(api: KnowledgeApi, actor: ActorContext, record: StepRecorder) {
+  const gateway = createKnowledgeClientGateway(api, actor);
+  const ui = createKnowledgeUiController(gateway);
+  return { gateway, ui, act: makeAct(ui, record) };
+}
+
+/**
+ * 作废行动点执行器（S-06）：V9 FUNC-10 步骤3 / FUNC-29 步骤2 要求「确认作废」。
+ * 首次触发只登记确认态、不进 Host，二次触发才提交；确认步以界面元素入台账，
+ * 故行动点覆盖集与作废步骤断言仍只统计真实提交。
+ */
+function makeVoidAct(
+  ui: KnowledgeUiController,
+  act: ReturnType<typeof makeAct>,
+  local: LocalRecorder,
+) {
+  return (
+    name: string,
+    screenId: string,
+    actionId: string,
+    expect: Expectation = { ok: true },
+  ): UiActionResult => {
+    // 重选当前行撤销残留确认态（上一轮提交被守卫拒绝时会保留），保证每次提交都经过一次显式确认
+    if (screenId === S05) ui.kbList.select(ui.kbList.state().selectedKbCode);
+    else ui.documentList.select(ui.documentList.state().selectedDocCode);
+    const pending = ui.invoke(screenId, actionId);
+    const message =
+      screenId === S05 ? ui.kbList.state().voidConfirmMessage : ui.documentList.state().voidConfirmMessage;
+    local(
+      `${name} · 未确认不提交`,
+      screenId,
+      screenId === S05 ? 'txtaKbVoidConfirm' : 'txtaDocVoidConfirm',
+      pending.ok && pending.data === undefined && message !== undefined,
+      message ?? pending.message,
+    );
+    return act(name, screenId, actionId, {}, expect);
   };
 }
 
@@ -335,20 +415,12 @@ export function runKbDemo(outDir: string): KbDemoReport {
   const indexStore = new LocalIndexStore();
   const actor: ActorContext = { actorId: 'kb-demo', roles: ['ROLE-02', 'ROLE-AUTO-02'] };
   const api = new KnowledgeApi(store, {
-    cipher: new LocalCredentialCipher(),
-    parseProvider: new LocalParseProvider(),
-    indexProvider: new LocalVectorIndexProvider(indexStore),
-    dataSourceProvider: new LocalDataSourceProvider(),
-    retrievalProvider: new LocalRetrievalProvider(indexStore, (docCode) =>
-      store.documents.list().find((doc) => doc.docCode === docCode)?.docType,
-    ),
+    ...baseProviders(store, indexStore, 20),
     graphProvider: new UnavailableGraphRetrievalProvider(),
     bindingPort: new EventOnlyKnowledgeBaseBindingPort(events),
-    chunkOptions: { chunkSize: 20 },
   });
-  const gateway = createKnowledgeClientGateway(api, actor);
-  const ui = createKnowledgeUiController(gateway);
-  const act = makeAct(ui, record);
+  const { gateway, ui, act } = composeClient(api, actor, record);
+  const voidAct = makeVoidAct(ui, act, local);
 
   // ---- S05 知识库维护（5 个行动点）----
   act('S05 打开新增对话框', S05, 'actKbAdd');
@@ -377,7 +449,7 @@ export function runKbDemo(outDir: string): KbDemoReport {
   ui.kbList.select(kbCode);
   const enabled = act('S05 启用知识库', S05, 'actKbToggle').data as ToggleKnowledgeBaseView;
   local('S05 启用回填启用时间且无联动', S05, 'grdList', enabled.kbStatus === '已启用' && enabled.enabledAt !== undefined && enabled.invalidatedBindingCount === 0, `kbStatus=${enabled.kbStatus} invalidated=${enabled.invalidatedBindingCount}`);
-  act('S05 已启用知识库不可作废', S05, 'actKbVoid', {}, { ok: false, code: ERROR_CODES.PRECONDITION_FAILED, message: '仅草稿或已停用的知识库可作废' });
+  voidAct('S05 已启用知识库不可作废', S05, 'actKbVoid', { ok: false, code: ERROR_CODES.PRECONDITION_FAILED, message: '仅草稿或已停用的知识库可作废' });
   local('S05 作废被拒后状态不变', S05, 'grdList', ui.kbList.state().rows.find((row) => row.kbCode === kbCode)?.kbStatus === '已启用', `kbStatus=${ui.kbList.state().rows.find((row) => row.kbCode === kbCode)?.kbStatus ?? 'null'}`);
 
   // ---- S06 知识数据源（5 个行动点）----
@@ -575,22 +647,37 @@ export function runKbDemo(outDir: string): KbDemoReport {
   // ---- FUNC-29 / FUNC-10 作废链路（组合 A 未装配抽取链，B-11 失效计数为 0）----
   ui.documentList.refresh();
   ui.documentList.select(failedDocCode);
-  const voidedFailedResult = act('S07 作废解析失败文档（FUNC-29 + B-12）', S07, 'actDocVoid');
+  const voidedFailedResult = voidAct('S07 作废解析失败文档（FUNC-29 + B-12）', S07, 'actDocVoid');
   const voidedFailed = voidedFailedResult.data as VoidDocumentResultView;
   local('S07 作废完成提示逐字核对', S07, 'grdList', voidedFailedResult.message === '作废完成：远端扫描件（已作废），失效对象实例 0 个、链接实例 0 个；知识库文档 2 篇、已索引 2 篇', voidedFailedResult.message);
   local('S07 B-12 清理索引并重算计数', S07, 'grdList', voidedFailed.document.docStatus === '已作废' && voidedFailed.document.indexDocId === undefined && voidedFailed.task.taskStatus === '成功' && voidedFailed.documentCount === 2 && voidedFailed.indexedDocumentCount === 2, `docStatus=${voidedFailed.document.docStatus} documentCount=${voidedFailed.documentCount} indexed=${voidedFailed.indexedDocumentCount}`);
   local('S07 未装配图存储时记录跳过原因', S07, 'grdList', voidedFailed.task.skipReason === GRAPH_STORE_NOT_CONFIGURED_REASON, `skipReason=${voidedFailed.task.skipReason ?? 'null'}`);
-  act('S07 已作废文档不可重复作废', S07, 'actDocVoid', {}, { ok: false, code: ERROR_CODES.PRECONDITION_FAILED, message: '仅待解析、已索引或解析失败的文档可作废' });
+  voidAct('S07 已作废文档不可重复作废', S07, 'actDocVoid', { ok: false, code: ERROR_CODES.PRECONDITION_FAILED, message: '仅待解析、已索引或解析失败的文档可作废' });
+
+  // ---- CR-01：作废前留一篇待解析文档与其待执行解析任务，核对级联同事务收敛与 drain 可用性 ----
+  act('S07 打开上传对话框（遗留待解析文档）', S07, 'actDocUpload');
+  ui.documentList.setDialogValue('kbCode', kbCode);
+  ui.documentList.setDialogValue('docName', '待解析遗留件');
+  ui.documentList.setDialogValue('docType', 'MARKDOWN');
+  ui.documentList.setDialogValue('fileSource', 'manual://pending.md');
+  const pendingDoc = act('S07 录入待解析文档（暂不解析）', S07, 'actDocSave', { fileSizeKb: 4, content: QUALITY_TEXT }).data as UploadDocumentView;
+  const pendingParse = gateway.triggerParse({ docCode: pendingDoc.document.docCode });
+  local('CR-01 作废前解析任务处于待执行', S07, 'grdList', pendingParse.task.taskStatus === '待执行' && pendingParse.document.docStatus === '解析中', `taskStatus=${pendingParse.task.taskStatus} docStatus=${pendingParse.document.docStatus}`);
 
   ui.kbList.select(kbCode);
-  const voidedKbResult = act('S05 作废已停用知识库（FUNC-10 + LJ-11）', S05, 'actKbVoid');
+  const voidedKbResult = voidAct('S05 作废已停用知识库（FUNC-10 + LJ-11）', S05, 'actKbVoid');
   const voidedKb = voidedKbResult.data as VoidKnowledgeBaseView;
-  local('S05 作废提示逐字核对', S05, 'grdList', voidedKbResult.message === '知识库已作废：供应商知识库（已作废），级联作废文档 2 篇，失效对象实例 0 个、链接实例 0 个', voidedKbResult.message);
-  local('S05 级联作废文档并停用数据源', S05, 'grdList', voidedKb.kbStatus === '已作废' && voidedKb.voidedDocumentCount === 2 && store.documents.list().every((doc) => doc.docStatus === '已作废') && store.dataSources.list().every((ds) => ds.enabledStatus === '停用'), `voidedDocuments=${voidedKb.voidedDocumentCount}`);
+  local('S05 作废提示逐字核对', S05, 'grdList', voidedKbResult.message === '知识库已作废：供应商知识库（已作废），级联作废文档 3 篇，失效对象实例 0 个、链接实例 0 个', voidedKbResult.message);
+  local('S05 级联作废文档并停用数据源', S05, 'grdList', voidedKb.kbStatus === '已作废' && voidedKb.voidedDocumentCount === 3 && store.documents.list().every((doc) => doc.docStatus === '已作废') && store.dataSources.list().every((ds) => ds.enabledStatus === '停用'), `voidedDocuments=${voidedKb.voidedDocumentCount}`);
+  const convergedParseTask = store.parseTasks.list().find((task) => task.parseTaskId === pendingParse.task.parseTaskId);
+  local('CR-01 级联作废同事务收敛遗留任务', S05, 'grdList', voidedKb.convergedTaskCount === 1 && convergedParseTask?.taskStatus === '成功' && convergedParseTask.skipReason === KB_VOID_CASCADE_SKIP_REASON && convergedParseTask.failureReason === undefined, `converged=${voidedKb.convergedTaskCount} taskStatus=${convergedParseTask?.taskStatus ?? 'null'} skipReason=${convergedParseTask?.skipReason ?? 'null'}`);
+  const drainedAfterVoid = api.drainParseTasks(actor);
+  const voidDrainedAfterVoid = api.drainVoidTasks(actor);
+  local('CR-01 作废后 drain 不再毒化整批', S07, 'grdList', drainedAfterVoid.length === 0 && voidDrainedAfterVoid.length === 0 && api.drainParseTasks(actor).length === 0, `parse=${drainedAfterVoid.length} void=${voidDrainedAfterVoid.length}`);
   ui.documentList.refresh();
   ui.documentList.select(syncedDocCode);
   // FUNC-10 已级联把文档置「已作废」，故 FUNC-29 先命中文档状态守卫（yaml 前置顺序）；知识库守卫由 void-document 单测覆盖
-  act('S07 知识库级联作废后文档不可再作废', S07, 'actDocVoid', {}, { ok: false, code: ERROR_CODES.PRECONDITION_FAILED, message: '仅待解析、已索引或解析失败的文档可作废' });
+  voidAct('S07 知识库级联作废后文档不可再作废', S07, 'actDocVoid', { ok: false, code: ERROR_CODES.PRECONDITION_FAILED, message: '仅待解析、已索引或解析失败的文档可作废' });
 
   // ---- S10 本体图谱查询（组合 A 无抽取链：空结果仍走完整 REP-06 契约）----
   const emptyGraph = act('S10 无抽取链时图谱查询为空', S10, 'actGraphQuery').data as GraphQueryView;
@@ -608,16 +695,10 @@ export function runKbDemo(outDir: string): KbDemoReport {
   const aboxStore = createMemoryKnowledgeStore();
   const aboxEvents = new InMemoryKnowledgeEventSink();
   const aboxIndexStore = new LocalIndexStore();
-  const aboxDocType = (docCode: string) =>
-    aboxStore.documents.list().find((doc) => doc.docCode === docCode)?.docType;
-  const graphStore = new LocalGraphStoreProvider(aboxIndexStore, aboxDocType);
+  const graphStore = new LocalGraphStoreProvider(aboxIndexStore, docTypeLookup(aboxStore));
   const bindingQuery = new DemoBindingQueryPort();
   const aboxApi = new KnowledgeApi(aboxStore, {
-    cipher: new LocalCredentialCipher(),
-    parseProvider: new LocalParseProvider(),
-    indexProvider: new LocalVectorIndexProvider(aboxIndexStore),
-    dataSourceProvider: new LocalDataSourceProvider(),
-    retrievalProvider: new LocalRetrievalProvider(aboxIndexStore, aboxDocType),
+    ...baseProviders(aboxStore, aboxIndexStore, ABOX_CHUNK_SIZE),
     graphProvider: graphStore,
     graphStore,
     bindingPort: new EventOnlyKnowledgeBaseBindingPort(aboxEvents),
@@ -626,11 +707,9 @@ export function runKbDemo(outDir: string): KbDemoReport {
     extractionSchemaPort: schemaPort,
     extractionProvider: new LocalRuleExtractionProvider(),
     events: aboxEvents,
-    chunkOptions: { chunkSize: ABOX_CHUNK_SIZE },
   });
-  const gatewayB = createKnowledgeClientGateway(aboxApi, actor);
-  const uiB = createKnowledgeUiController(gatewayB);
-  const actB = makeAct(uiB, recordB);
+  const { gateway: gatewayB, ui: uiB, act: actB } = composeClient(aboxApi, actor, recordB);
+  const voidActB = makeVoidAct(uiB, actB, localB);
 
   const model = ontologyApi.createModel(modelActor, {
     modelName: ONTOLOGY_MODEL_NAME,
@@ -686,6 +765,19 @@ export function runKbDemo(outDir: string): KbDemoReport {
   const extractedObjects = aboxStore.objectInstances.list();
   const extractedLinks = aboxStore.linkInstances.list();
   localB('INV-18 规范名称归一化后落库', S07, 'grdList', extractedObjects.length === 2 && extractedObjects.map((item) => item.canonicalName).sort().join(',') === 'acme 供应商,螺栓' && extractedObjects.every((item) => item.objectStatus === '有效') && extractedLinks.length === 1 && extractedLinks[0]?.linkStatus === '有效', `canonicalNames=${extractedObjects.map((item) => item.canonicalName).sort().join(',')}`);
+  // ---- CR-02：写入侧 13 项溯源要素与来源事实一致 ----
+  const provenanceObjects = aboxStore.objectInstances.list();
+  const provenanceLinks = aboxStore.linkInstances.list();
+  const provenanceObjectByCode = new Map(provenanceObjects.map((item) => [item.objectInstanceCode, item]));
+  const chunkSeqByCode = new Map(aboxStore.chunks.list().map((chunk) => [chunk.chunkCode, chunk.chunkSeq]));
+  const provenanceViews = [
+    ...provenanceObjects.map((item) => objectProvenanceView(item)),
+    ...provenanceLinks.map((item) => linkProvenanceView(item, provenanceObjectByCode)),
+  ];
+  localB('CR-02 对象/链接实例落齐 13 项溯源要素', S07, 'grdList', provenanceViews.length === 3 && provenanceViews.every((view) => assessProvenance(view).completeness === '完整'), `views=${provenanceViews.length} complete=${provenanceViews.filter((view) => assessProvenance(view).completeness === '完整').length}`);
+  localB('CR-02 溯源取自冻结快照/任务/分块事实', S07, 'grdList', provenanceObjects.every((item) => item.ontologyReleaseId === published.release.releaseCode && item.ontologyReleaseVersionNo === 'v1.0' && item.schemaDigest === schema?.schemaDigest && item.extractionTaskId === extractionTask?.extractionTaskId && item.chunkOrdinal === chunkSeqByCode.get(item.sourceChunkCode ?? '') && item.sourceCaliber === ABOX_SOURCE_CALIBER_RULE && item.confidence === ABOX_CONFIDENCE_DETERMINISTIC && item.sourceVersion !== undefined), `digest=${schema?.schemaDigest.slice(0, 12) ?? 'null'} taskId=${extractionTask?.extractionTaskId ?? 'null'}`);
+  localB('CR-02 溯源路径贯通 KB→DOC→CHUNK→EXT→实例', S07, 'grdResult', provenanceObjects.every((item) => item.tracePath === buildTracePath([`KB:${aboxKbCode}`, `DOC:${item.sourceDocCode}`, `CHUNK:${item.sourceChunkCode}`, `EXT:${item.extractionTaskId}`, `OBJ:${item.objectInstanceCode}`])) && provenanceLinks.every((item) => item.tracePath?.endsWith(`LINK:${item.linkInstanceCode}`) === true), `tracePath=${provenanceObjects[0]?.tracePath ?? 'null'}`);
+
   localB('B-09 步骤 4 图谱投影镜像权威记录', S07, 'grdResult', graphStore.listObjects(aboxKbCode).length === 2 && graphStore.listLinks(aboxKbCode).length === 1 && graphStore.listObjects(aboxKbCode).every((node) => node.objectStatus === '有效'), `nodes=${graphStore.listObjects(aboxKbCode).length} edges=${graphStore.listLinks(aboxKbCode).length}`);
 
   graphStore.setAvailable(false);
@@ -714,12 +806,21 @@ export function runKbDemo(outDir: string): KbDemoReport {
   uiB.searchTest.setKeyword('ACME');
   actB('S09 普通 RAG 只命中标注文档', S09, 'actKbSearch');
   localB('S09 普通 RAG 命中 1 条', S09, 'grdResult', uiB.searchTest.state().total === 1 && uiB.searchTest.state().retrievalMode === '普通 RAG' && uiB.searchTest.state().degraded === false && uiB.searchTest.state().hits[0]?.docCode === aboxDocCode, `total=${uiB.searchTest.state().total}`);
+  const ragEvidence = uiB.searchTest.state().hits[0]?.evidence;
+  localB('CR-02 FUNC-11 命中项返回上下文证据包', S09, 'grdResult', ragEvidence?.evidenceAvailable === true && ragEvidence.completeness === '完整' && ragEvidence.objects.length === 2 && ragEvidence.links.length === 1 && ragEvidence.objects.every((item) => item.provenance.sourceChunkId === uiB.searchTest.state().hits[0]?.chunkCode && item.provenance.schemaDigest === schema?.schemaDigest), `objects=${ragEvidence?.objects.length ?? 0} links=${ragEvidence?.links.length ?? 0} completeness=${ragEvidence?.completeness ?? 'null'}`);
+  uiB.searchTest.setKeyword('前置校验');
+  actB('S09 无实例分块检索（发布前文档）', S09, 'actKbSearch');
+  const bareEvidence = uiB.searchTest.state().hits[0]?.evidence;
+  localB('CR-02 溯源缺失显式标记不伪造', S09, 'grdResult', bareEvidence?.evidenceAvailable === false && bareEvidence.completeness === '缺失' && bareEvidence.missingReason === CONTEXT_EVIDENCE_UNAVAILABLE_REASON && bareEvidence.missingProvenanceFields.length === 14 && bareEvidence.objects.length === 0, `completeness=${bareEvidence?.completeness ?? 'null'} missing=${bareEvidence?.missingProvenanceFields.length ?? 0}`);
+  uiB.searchTest.setKeyword('ACME');
   uiB.searchTest.setGraphEnhanced(true);
   const enhanced = actB('S09 图谱增强沿有效链接一跳扩展', S09, 'actKbSearch');
   localB('S09 增强只增不减且未降级', S09, 'chkGraphEnhanced', enhanced.message === '检索完成：ACME，命中 2 条（本体图谱增强）' && uiB.searchTest.state().degraded === false && uiB.searchTest.state().hits.some((hit) => hit.docCode === outageDocCode), enhanced.message);
+  localB('CR-02 增强路径同样返回证据包', S09, 'grdResult', uiB.searchTest.state().hits.every((hit) => hit.evidence !== undefined) && uiB.searchTest.state().hits.some((hit) => (hit.evidence?.objects.length ?? 0) > 0), `hits=${uiB.searchTest.state().hits.length}`);
 
   const graphAll = actB('S10 查询对象实例与链接实例', S10, 'actGraphQuery').data as GraphQueryView;
   localB('S10 汇总为过滤后全量口径', S10, 'grdResult', graphAll.total === 3 && graphAll.summary.objectInstanceCount === 3 && graphAll.summary.validLinkInstanceCount === 1 && graphAll.links.length === 1 && graphAll.columns.length === 11, `total=${graphAll.total} summary=${graphAll.summary.objectInstanceCount}/${graphAll.summary.validLinkInstanceCount}`);
+  localB('CR-02 REP-06 溯源增补列追加在基准列之后', S10, 'grdResult', graphAll.columns.length === 11 && graphAll.supplementColumns.length === REP06_SUPPLEMENT_PROVENANCE_COLUMNS.length && graphAll.rows.every((row) => row.provenanceCompleteness === '完整' && row.schemaDigest === schema?.schemaDigest && row.tracePath !== null) && graphAll.links.every((row) => row.provenanceCompleteness === '完整'), `columns=${graphAll.columns.length} supplement=${graphAll.supplementColumns.length}`);
   localB('REP-06 行取 D1 模型名与来源文档', S10, 'grdResult', graphAll.rows.map((row) => row.canonicalName).sort().join(',') === 'acme 供应商,宏远供应商,螺栓' && graphAll.rows.every((row) => row.modelName === ONTOLOGY_MODEL_NAME && row.kbName === KB_NAME) && graphAll.links[0]?.linkTypeKey === 'supplies', `canonicalNames=${graphAll.rows.map((row) => row.canonicalName).sort().join(',')}`);
   uiB.ontologyGraphQuery.setCondition('objectTypeKey', 'Supplier');
   const byType = actB('S10 按对象类型过滤', S10, 'actGraphQuery').data as GraphQueryView;
@@ -741,11 +842,13 @@ export function runKbDemo(outDir: string): KbDemoReport {
   uiB.ontologyGraphQuery.setExportFormat('CSV');
   const graphCsv = actB('S10 导出 REP-06 CSV 仅主表', S10, 'actGraphQueryExport').data as GraphExportView;
   actB('S10 非法导出格式拒绝', S10, 'actGraphQueryExport', { format: 'PDF' }, { ok: false, code: ERROR_CODES.REQUIRED_FIELD_MISSING, message: '导出格式仅支持 XLSX 与 CSV' });
+  const csvHeader = Buffer.from(graphCsv.content).toString('utf8').split('\n')[0] ?? '';
+  localB('CR-02 导出表头含溯源增补列', S10, 'cboExportFormat', csvHeader.includes('本体发布版本标识') && csvHeader.includes('Schema 摘要') && csvHeader.includes('溯源完整性') && csvHeader.includes('缺失溯源字段'), `header=${csvHeader.slice(0, 60)}`);
   localB('S10 导出行数为过滤后全量', S10, 'cboExportFormat', graphXlsx.rowCount === 3 && graphXlsx.linkRowCount === 1 && graphCsv.rowCount === 3 && graphCsv.linkRowCount === 0 && graphXlsx.fileName === `${GRAPH_EXPORT_BASE_NAME}.xlsx` && graphCsv.fileName === `${GRAPH_EXPORT_BASE_NAME}.csv`, `xlsx=${graphXlsx.rowCount}/${graphXlsx.linkRowCount} csv=${graphCsv.rowCount}/${graphCsv.linkRowCount}`);
 
   uiB.documentList.refresh();
   uiB.documentList.select(aboxDocCode);
-  const voidedAboxDoc = actB('S07 作废标注文档（FUNC-29 → B-12 → B-11）', S07, 'actDocVoid').data as VoidDocumentResultView;
+  const voidedAboxDoc = voidActB('S07 作废标注文档（FUNC-29 → B-12 → B-11）', S07, 'actDocVoid').data as VoidDocumentResultView;
   localB('LJ-12 失效 2 对象 1 链接并重算计数', S07, 'grdList', voidedAboxDoc.document.docStatus === '已作废' && voidedAboxDoc.task.taskStatus === '成功' && voidedAboxDoc.invalidatedObjectCount === 2 && voidedAboxDoc.invalidatedLinkCount === 1 && voidedAboxDoc.documentCount === 2 && voidedAboxDoc.indexedDocumentCount === 2, `invalidated=${voidedAboxDoc.invalidatedObjectCount}/${voidedAboxDoc.invalidatedLinkCount} documents=${voidedAboxDoc.documentCount}`);
   const stillValid = aboxStore.objectInstances.list().filter((item) => item.objectStatus === '有效');
   localB('INV-18 其他来源实例保持有效', S07, 'grdList', stillValid.map((item) => item.canonicalName).join(',') === '宏远供应商' && aboxStore.linkInstances.list().every((item) => item.linkStatus === '失效'), `valid=${stillValid.map((item) => item.canonicalName).join(',')}`);
@@ -757,20 +860,20 @@ export function runKbDemo(outDir: string): KbDemoReport {
   localB('S09 失效实例不参与一跳扩展', S09, 'grdResult', afterVoid.message === '检索完成：ACME，命中 0 条（本体图谱增强）' && uiB.searchTest.state().total === 0, afterVoid.message);
 
   uiB.kbList.select(aboxKbCode);
-  actB('S05 ABox 组合已启用知识库不可作废', S05, 'actKbVoid', {}, { ok: false, code: ERROR_CODES.PRECONDITION_FAILED, message: '仅草稿或已停用的知识库可作废' });
+  voidActB('S05 ABox 组合已启用知识库不可作废', S05, 'actKbVoid', { ok: false, code: ERROR_CODES.PRECONDITION_FAILED, message: '仅草稿或已停用的知识库可作废' });
   actB('S05 停用知识库', S05, 'actKbToggle');
   bindingQuery.set([
     { bindingType: '知识库', bindingTargetKey: aboxKbCode, bindingStatus: '有效', appCode: 'APP-DEMO', appStatus: '已发布', refHealthStatus: '正常' },
   ]);
-  actB('S05 R-01 有效绑定阻止作废', S05, 'actKbVoid', {}, { ok: false, code: ERROR_CODES.PRECONDITION_FAILED, message: R01_BLOCK_MESSAGE });
+  voidActB('S05 R-01 有效绑定阻止作废', S05, 'actKbVoid', { ok: false, code: ERROR_CODES.PRECONDITION_FAILED, message: R01_BLOCK_MESSAGE });
   localB('R-01 拒绝后状态与实例不变', S05, 'grdList', uiB.kbList.state().rows.find((row) => row.kbCode === aboxKbCode)?.kbStatus === '已停用' && aboxStore.objectInstances.list().filter((item) => item.objectStatus === '有效').length === 1, `kbStatus=${uiB.kbList.state().rows.find((row) => row.kbCode === aboxKbCode)?.kbStatus ?? 'null'}`);
   bindingQuery.set([]);
-  const voidedAboxKb = actB('S05 解除绑定后作废知识库（LJ-11）', S05, 'actKbVoid').data as VoidKnowledgeBaseView;
+  const voidedAboxKb = voidActB('S05 解除绑定后作废知识库（LJ-11）', S05, 'actKbVoid').data as VoidKnowledgeBaseView;
   localB('LJ-11 级联作废与 B-11 失效计数', S05, 'grdList', voidedAboxKb.kbStatus === '已作废' && voidedAboxKb.voidedDocumentCount === 2 && voidedAboxKb.invalidatedObjectCount === 1 && voidedAboxKb.invalidatedLinkCount === 0, `voidedDocuments=${voidedAboxKb.voidedDocumentCount} invalidated=${voidedAboxKb.invalidatedObjectCount}/${voidedAboxKb.invalidatedLinkCount}`);
   localB('LJ-11 事件与实例终态', S05, 'grdList', aboxStore.objectInstances.list().every((item) => item.objectStatus === '失效') && aboxStore.documents.list().every((doc) => doc.docStatus === '已作废') && aboxEvents.events.some((event) => event.eventName === ONTOLOGY_INSTANCES_INVALIDATED) && aboxEvents.events.some((event) => event.eventName === KNOWLEDGE_BASE_VOIDED), `events=${aboxEvents.events.map((event) => event.eventName).join(',')}`);
   uiB.documentList.refresh();
   uiB.documentList.select(outageDocCode);
-  actB('S07 ABox 组合级联作废后文档不可再作废', S07, 'actDocVoid', {}, { ok: false, code: ERROR_CODES.PRECONDITION_FAILED, message: '仅待解析、已索引或解析失败的文档可作废' });
+  voidActB('S07 ABox 组合级联作废后文档不可再作废', S07, 'actDocVoid', { ok: false, code: ERROR_CODES.PRECONDITION_FAILED, message: '仅待解析、已索引或解析失败的文档可作废' });
 
   // ---- 行动点覆盖与渲染产物 ----
   const allActionIds = ui.screens.flatMap((screen) => screen.actions.map((action) => action.actionId));

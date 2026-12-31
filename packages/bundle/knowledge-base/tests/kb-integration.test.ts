@@ -89,6 +89,24 @@ function tempDir(prefix: string): string {
   return dir;
 }
 
+/** S-06 作废二次确认：首次只登记确认态不进 Host，同一选中行再次触发才提交 */
+function confirmThenVoid(
+  ui: KnowledgeUiController,
+  screenId: string,
+  actionId: string,
+): ReturnType<KnowledgeUiController['invoke']> {
+  // 重选当前行撤销残留确认态（上一轮提交被守卫拒绝时会保留），保证每次提交都经过一次显式确认
+  if (screenId === 'frmKbList') ui.kbList.select(ui.kbList.state().selectedKbCode);
+  else ui.documentList.select(ui.documentList.state().selectedDocCode);
+  const pending = ui.invoke(screenId, actionId);
+  expect(pending.ok).toBe(true);
+  expect(pending.data).toBeUndefined();
+  const message =
+    screenId === 'frmKbList' ? ui.kbList.state().voidConfirmMessage : ui.documentList.state().voidConfirmMessage;
+  expect(message).toContain('请再次点击「作废」确认');
+  return ui.invoke(screenId, actionId);
+}
+
 interface Harness {
   store: KnowledgeStore;
   api: KnowledgeApi;
@@ -662,7 +680,7 @@ describe('ABox 抽取链经组合包配置接线（D1 发布版本端口 + 本�
     const annotated = parseAboxDoc(harness, kbCode, '供应商准入制度（本体标注）', ABOX_DOC_TEXT);
     parseAboxDoc(harness, kbCode, '宏远供应商资质', ISOLATED_DOC_TEXT);
     harness.ui.documentList.select(annotated.document.docCode);
-    const voided = harness.ui.invoke('frmKbDocumentList', 'actDocVoid').data as VoidDocumentResultView;
+    const voided = confirmThenVoid(harness.ui, 'frmKbDocumentList', 'actDocVoid').data as VoidDocumentResultView;
     expect(voided.document.docStatus).toBe('已作废');
     expect(voided.document.indexDocId).toBeUndefined();
     expect(voided.task.taskStatus).toBe('成功');
@@ -700,7 +718,7 @@ describe('ABox 抽取链经组合包配置接线（D1 发布版本端口 + 本�
     harness.bindings.set([
       { bindingType: '知识库', bindingTargetKey: kbCode, bindingStatus: '有效', appCode: 'APP-IT', appStatus: '已发布', refHealthStatus: '正常' },
     ]);
-    const blocked = harness.ui.invoke('frmKbList', 'actKbVoid');
+    const blocked = confirmThenVoid(harness.ui, 'frmKbList', 'actKbVoid');
     expect(blocked.ok).toBe(false);
     expect(blocked.code).toBe(ERROR_CODES.PRECONDITION_FAILED);
     expect(blocked.message).toBe('请先解除应用能力绑定或重新发布应用后再作废知识库');
@@ -708,7 +726,7 @@ describe('ABox 抽取链经组合包配置接线（D1 发布版本端口 + 本�
     expect(harness.store.objectInstances.list().every((item) => item.objectStatus === '有效')).toBe(true);
 
     harness.bindings.set([]);
-    const voided = harness.ui.invoke('frmKbList', 'actKbVoid').data as VoidKnowledgeBaseView;
+    const voided = confirmThenVoid(harness.ui, 'frmKbList', 'actKbVoid').data as VoidKnowledgeBaseView;
     expect(voided.kbStatus).toBe('已作废');
     expect(voided.voidedDocumentCount).toBe(1);
     expect(voided.invalidatedObjectCount).toBe(2);
@@ -730,7 +748,7 @@ describe('ABox 抽取链经组合包配置接线（D1 发布版本端口 + 本�
     expect(harness.store.objectInstances.list()).toHaveLength(0);
 
     harness.ui.documentList.select(docCode);
-    const voided = harness.ui.invoke('frmKbDocumentList', 'actDocVoid').data as VoidDocumentResultView;
+    const voided = confirmThenVoid(harness.ui, 'frmKbDocumentList', 'actDocVoid').data as VoidDocumentResultView;
     expect(voided.document.docStatus).toBe('已作废');
     expect(voided.invalidatedObjectCount).toBe(0);
     expect(voided.invalidatedLinkCount).toBe(0);
