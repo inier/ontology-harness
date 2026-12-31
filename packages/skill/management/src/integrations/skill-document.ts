@@ -68,7 +68,7 @@ function frontmatterBoolean(key: string, value: string): boolean {
 
 function unquote(value: string): string {
   if (value.length >= 2 && (value.startsWith('"') || value.startsWith("'"))) {
-    const quote = value[0];
+    const quote = value.charAt(0);
     if (value.endsWith(quote)) {
       const inner = value.slice(1, -1);
       return quote === '"' ? inner.replace(/\\n/g, '\n').replace(/\\"/g, '"').replace(/\\\\/g, '\\') : inner;

@@ -178,7 +178,7 @@ describe('技能管理端到端演示（Client 控制器驱动真实 Host 服务
       'total=1 summary={"totalSkills":1,"enabledSkills":1,"boundSkills":0}',
     );
     expect(step('§5.2.3 关键词覆盖技能标识与显示名称').message).toBe('total=1');
-    expect(step('REP-03 有效/失效应用数按 appCode 去重').message).toBe('valid=2 invalid=1 apps=周报应用,月报应用');
+    expect(step('REP-03 有效/失效应用数按 appCode 去重').message).toBe('valid=2 invalid=1 apps=月报应用,周报应用');
     expect(step('REP-03 排序按有效绑定应用数降序').message).toBe('order=report-helper,weekly-digest');
     expect(step('REP-03 汇总被有效绑定技能数').message).toBe(
       'summary={"totalSkills":2,"enabledSkills":2,"boundSkills":2}',
@@ -250,7 +250,7 @@ describe('技能管理端到端演示（Client 控制器驱动真实 Host 服务
     expect(csv.toString('utf8')).toContain('周报摘要');
     expect(csv.toString('utf8')).toContain('绑定应用');
     const bindingCsv = readFileSync(report.exportPaths[2] as string).toString('utf8');
-    expect(bindingCsv).toContain('"周报应用,月报应用"');
+    expect(bindingCsv).toContain('"月报应用,周报应用"');
     expect(bindingCsv).toContain('report-helper');
   });
 });

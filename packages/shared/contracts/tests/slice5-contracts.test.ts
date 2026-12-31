@@ -118,6 +118,12 @@ describe('Slice 5 行为与权限台账对齐 yaml/m2、m5', () => {
     expect(findBehavior('Q-03')?.queryReportRef).toBe('REP-03');
   });
 
+  it('技能域行为按加法追加在台账尾部，不改写既有顺序', () => {
+    const skillIds = ['FUNC-12', 'FUNC-13', 'FUNC-14', 'FUNC-15', 'FUNC-16', 'FUNC-30', 'Q-03'];
+    expect(BEHAVIOR_IDS.slice(-skillIds.length)).toEqual(skillIds);
+    expect(BEHAVIOR_IDS).toHaveLength(38);
+  });
+
   it('B-06 只声明一次且仍属 D4 未实现', () => {
     expect(BEHAVIOR_IDS.filter((id) => id === 'B-06')).toHaveLength(1);
     expect(findBehavior('B-06')?.implementedInSlice).toBe(false);

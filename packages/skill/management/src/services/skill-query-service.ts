@@ -55,7 +55,7 @@ function invalidParam(message: string, attribute: string, value: unknown): Domai
 }
 
 function distinct(values: readonly string[]): string[] {
-  return [...new Set(values)].sort((left, right) => left.localeCompare(right));
+  return [...new Set(values)].sort((left, right) => left.localeCompare(right, 'zh-Hans-CN'));
 }
 
 /** Q-03 / REP-03：技能目录与绑定情况查询、顶部汇总与导出（yaml C01~C04 + §5.2.3 增补 C05/C06/第 11 列） */
@@ -115,9 +115,18 @@ export class SkillQueryService {
         return { sourceCode: skill.sourceCode, row, validBindings };
       })
       .filter((item) => input.sourceCode === undefined || item.sourceCode === input.sourceCode)
-      .filter((item) => input.skillStatus === undefined || input.skillStatus.includes(item.row.skillStatus))
+      // C02/C03 的 skipWhenParameterEmpty：空多选等于不限，不是零结果
       .filter(
-        (item) => input.invocationPolicy === undefined || input.invocationPolicy.includes(item.row.invocationPolicy),
+        (item) =>
+          input.skillStatus === undefined ||
+          input.skillStatus.length === 0 ||
+          input.skillStatus.includes(item.row.skillStatus),
+      )
+      .filter(
+        (item) =>
+          input.invocationPolicy === undefined ||
+          input.invocationPolicy.length === 0 ||
+          input.invocationPolicy.includes(item.row.invocationPolicy),
       )
       .filter(
         (item) =>

@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   ERROR_CODES,
+  INVOCATION_POLICIES,
   REP03_EXPORT_FORMATS,
   SKILL_SOURCE_TYPES,
   SKILL_STATUSES,
@@ -15,7 +16,16 @@ import {
   type ToolDefinitionLike,
 } from '@ontology-harness/contracts';
 import { createSkillTools } from '../src/api/tools.js';
-import { ACTOR, SKILL_BODY, StubSkillBindingQueryPort, binding, createHarness, type Harness } from './helpers.js';
+import {
+  ACTOR,
+  SKILL_BODY,
+  StubSkillBindingQueryPort,
+  binding,
+  createHarness,
+  createSkill,
+  createSource,
+  type Harness,
+} from './helpers.js';
 
 const EXPECTED_TOOLS: readonly [string, string][] = [
   ['skill_source_save', 'FUNC-12'],
@@ -62,8 +72,8 @@ describe('skill_* 工具台账与 manifest 一致', () => {
 
   it('枚举参数 schema 直接取自契约枚举，避免与模型漂移', () => {
     const tools = registry(createHarness());
-    const properties = (name: string): Record<string, { enum?: string[] }> =>
-      tool(tools, name).parameters['properties'] as Record<string, { enum?: string[] }>;
+    const properties = (name: string): Record<string, { enum?: string[]; items?: { enum?: string[] } }> =>
+      tool(tools, name).parameters['properties'] as Record<string, { enum?: string[]; items?: { enum?: string[] } }>;
     expect(properties('skill_source_save')['sourceType']?.enum).toEqual([...SKILL_SOURCE_TYPES]);
     expect(properties('skill_policy_set')['invocationPolicy']?.enum).toEqual([
       '模型与用户均可调用',
@@ -71,7 +81,8 @@ describe('skill_* 工具台账与 manifest 一致', () => {
       '仅用户调用',
       '均不可调用',
     ]);
-    expect(properties('skill_catalog_query')['skillStatus']?.enum).toEqual([...SKILL_STATUSES]);
+    expect(properties('skill_catalog_query')['skillStatus']?.items?.enum).toEqual([...SKILL_STATUSES]);
+    expect(properties('skill_catalog_query')['invocationPolicy']?.items?.enum).toEqual([...INVOCATION_POLICIES]);
     expect(properties('skill_catalog_export')['format']?.enum).toEqual(REP03_EXPORT_FORMATS.map((f) => f.format));
     expect(tool(tools, 'skill_catalog_export').parameters['required']).toEqual(['format']);
     expect(tool(tools, 'skill_import').parameters['required']).toEqual([
@@ -252,7 +263,9 @@ describe('skill_* 工具入参校验', () => {
   });
 
   it('多值枚举参数必须是数组且逐项校验', async () => {
-    const tools = registry(createHarness());
+    const harness = createHarness();
+    const tools = registry(harness);
+    createSkill(harness, createSource(harness).sourceCode);
     await expect(tool(tools, 'skill_catalog_query').execute({ skillStatus: '已启用' })).rejects.toThrowError(
       '工具参数「skillStatus」必须是数组',
     );
@@ -262,17 +275,29 @@ describe('skill_* 工具入参校验', () => {
     await expect(tool(tools, 'skill_catalog_query').execute({ invocationPolicy: [1] })).rejects.toThrowError(
       '工具参数「invocationPolicy」取值不在模型枚举范围内',
     );
-    await expect(tool(tools, 'skill_catalog_query').execute({ skillStatus: [] })).resolves.toMatchObject({ total: 0 });
+    // 空多选按 yaml skipWhenParameterEmpty 跳过条件，等于不限
+    await expect(tool(tools, 'skill_catalog_query').execute({ skillStatus: [] })).resolves.toMatchObject({ total: 1 });
+    await expect(tool(tools, 'skill_catalog_query').execute({ invocationPolicy: [] })).resolves.toMatchObject({
+      total: 1,
+    });
   });
 
-  it('导出工具复用查询条件校验', async () => {
-    const tools = registry(createHarness());
+  it('导出工具复用查询条件校验，分页参数不参与导出', async () => {
+    const harness = createHarness();
+    const tools = registry(harness);
+    createSkill(harness, createSource(harness).sourceCode);
     const exported = tool(tools, 'skill_catalog_export');
     await expect(exported.execute({ format: 'CSV', boundAppCode: 2 })).rejects.toThrowError(
       '工具参数「boundAppCode」必须是字符串',
     );
-    await expect(exported.execute({ format: 'CSV', page: 0 })).rejects.toThrowError('页码必须是大于等于 1 的整数');
-    const value = (await exported.execute({ format: 'XLSX', skillStatus: ['已启用'] })) as SkillCatalogExportView;
+    await expect(exported.execute({ format: 'CSV', skillStatus: ['不存在'] })).rejects.toThrowError(
+      '工具参数「skillStatus」取值不在模型枚举范围内',
+    );
+    const value = (await exported.execute({ format: 'XLSX', skillStatus: ['已登记'] })) as SkillCatalogExportView;
     expect(value.format).toBe('XLSX');
+    expect(value.rowCount).toBe(1);
+    // 导出取过滤后全量结果集（与 REP-02 一致），page/pageSize 不裁剪结果
+    const paged = (await exported.execute({ format: 'CSV', page: 1, pageSize: 1 })) as SkillCatalogExportView;
+    expect(paged.rowCount).toBe(1);
   });
 });

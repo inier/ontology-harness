@@ -258,12 +258,12 @@ describe('技能管理组合包装载（本地 DSH 契约桩，未在真实 DSH 
       { store: overridden, actor: { actorId: 'runtime', roles: ['ROLE-03'] } },
     );
     const source = registered.find((tool) => tool.name === 'skill_source_save');
-    const saved = (await source?.execute({
+    await source?.execute({
       sourceName: '运行期主体来源',
       sourceType: '项目目录',
       sourcePath: '.dsh/skills',
-    })) as { createdBy: string };
-    expect(saved.createdBy).toBe('runtime');
+    });
+    expect(overridden.sources.list()[0]?.createdBy).toBe('runtime');
     expect(overridden.sources.list()).toHaveLength(1);
     expect(composed.sources.list()).toHaveLength(0);
   });

@@ -62,10 +62,11 @@ describe('行为与权限台账一致性', () => {
   });
 
   it('知识库域行为按加法追加在台账尾部，Slice 4 作废与 ABox 行为已落地', () => {
-    expect(BEHAVIOR_IDS.slice(14)).toEqual([
+    const knowledgeIds = [
       'FUNC-06', 'FUNC-07', 'FUNC-08', 'FUNC-09', 'FUNC-11', 'FUNC-33', 'FUNC-34', 'Q-02',
       'B-07', 'B-13', 'FUNC-10', 'FUNC-29', 'Q-06', 'B-09', 'B-10', 'B-11', 'B-12',
-    ]);
+    ];
+    expect(BEHAVIOR_IDS.slice(14, 14 + knowledgeIds.length)).toEqual(knowledgeIds);
     const knowledgeOwnerIds = [
       'FUNC-06', 'FUNC-07', 'FUNC-08', 'FUNC-09', 'FUNC-11', 'FUNC-33', 'FUNC-34', 'Q-02',
       'B-07', 'B-13', 'FUNC-10', 'FUNC-29', 'B-12',

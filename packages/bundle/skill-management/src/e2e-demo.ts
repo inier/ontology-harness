@@ -27,7 +27,9 @@ import {
   type SkillStore,
 } from '@ontology-harness/skill-management';
 import {
+  createSkillQueryController,
   createSkillUiController,
+  failureOf,
   renderWorkspaceHtml,
   type ScreenRenderState,
   type SkillUiController,
@@ -123,6 +125,16 @@ interface ImportSeed {
   readonly skillDescription: string;
   readonly versionNo: string;
   readonly instructionContent: string;
+}
+
+/** 网关层门禁拒绝转成界面结果口径，便于与 UI 行动点同台账比对 */
+function gatewayFailure(actionId: string, call: () => unknown): UiActionResult {
+  try {
+    call();
+    return { actionId, ok: true, message: '预期被权限门禁拒绝，但调用成功' };
+  } catch (error) {
+    return failureOf(actionId, error);
+  }
 }
 
 function seedOf(sourceCode: string, skillKey: string, displayName: string): ImportSeed {
@@ -507,11 +519,25 @@ export async function runSkillDemo(outDir: string): Promise<SkillDemoReport> {
 
   /** 权限拒绝步不进渲染快照，避免覆盖演示链路的屏幕提示 */
   const messagesA = { ...ledgerA.lastMessage };
-  const deniedUi = createSkillUiController(createSkillClientGateway(hostA.api, { actorId: 'skill-demo-denied', roles: [] }));
-  record('权限拒绝：无角色导入技能', S12, deniedUi.invoke(S12, 'actSkillImport'), { ok: false, code: ERROR_CODES.PERMISSION_DENIED, message: '缺少执行「导入/安装技能」所需的权限' });
-  const readerUi = createSkillUiController(createSkillClientGateway(hostA.api, { actorId: 'skill-demo-reader', roles: ['ROLE-04'] }));
-  record('ROLE-04 只读角色可查询技能目录', S13, readerUi.invoke(S13, 'actSkillQuery'), { ok: true });
-  record('权限拒绝：只读角色不可停用技能', S12, readerUi.invoke(S12, 'actSkillToggle'), { ok: false, code: ERROR_CODES.PERMISSION_DENIED, message: '缺少执行「启用/停用技能」所需的权限' });
+  // S11/S12 装载即取数，缺 FUNC-12/FUNC-13 权限的主体装不起这两屏，故写操作门禁在网关层核对
+  const deniedGateway = createSkillClientGateway(hostA.api, { actorId: 'skill-demo-denied', roles: [] });
+  record(
+    '权限拒绝：无角色导入技能',
+    S12,
+    gatewayFailure('actSkillImport', () => deniedGateway.importSkill(seedOf(sourceCode, 'denied-skill', '无角色技能'))),
+    { ok: false, code: ERROR_CODES.PERMISSION_DENIED, message: '缺少执行「导入/安装技能」所需的权限' },
+  );
+  const readerGateway = createSkillClientGateway(hostA.api, { actorId: 'skill-demo-reader', roles: ['ROLE-04'] });
+  const readerQuery = createSkillQueryController(readerGateway);
+  record('ROLE-04 只读角色可查询技能目录', S13, readerQuery.invoke('actSkillQuery'), { ok: true });
+  record(
+    '权限拒绝：只读角色不可停用技能',
+    S12,
+    gatewayFailure('actSkillToggle', () =>
+      readerGateway.toggleSkill({ skillCode: weekly.skill.skillCode, action: '停用' }),
+    ),
+    { ok: false, code: ERROR_CODES.PERMISSION_DENIED, message: '缺少执行「启用/停用技能」所需的权限' },
+  );
 
   // ---- 组合 B：注入 D4 演示端口（B-06 计数回传 + R-02 阻断 + REP-03 绑定统计）----
   const ledgerB = createLedger();
@@ -551,7 +577,7 @@ export async function runSkillDemo(outDir: string): Promise<SkillDemoReport> {
 
   const queryB = actB('B/S13 查询绑定统计', S13, 'actSkillQuery').data as SkillCatalogQueryView;
   const reportRow = queryB.rows.find((row) => row.skillCode === reportB.skill.skillCode);
-  localB('REP-03 有效/失效应用数按 appCode 去重', S13, 'grdResult', reportRow?.validAppCount === 2 && reportRow?.invalidAppCount === 1 && reportRow?.boundAppNames.join(',') === '周报应用,月报应用', `valid=${reportRow?.validAppCount ?? 'null'} invalid=${reportRow?.invalidAppCount ?? 'null'} apps=${reportRow?.boundAppNames.join(',') ?? 'null'}`);
+  localB('REP-03 有效/失效应用数按 appCode 去重', S13, 'grdResult', reportRow?.validAppCount === 2 && reportRow?.invalidAppCount === 1 && reportRow?.boundAppNames.join(',') === '月报应用,周报应用', `valid=${reportRow?.validAppCount ?? 'null'} invalid=${reportRow?.invalidAppCount ?? 'null'} apps=${reportRow?.boundAppNames.join(',') ?? 'null'}`);
   localB('REP-03 排序按有效绑定应用数降序', S13, 'grdResult', queryB.rows.map((row) => row.skillKey).join(',') === 'report-helper,weekly-digest', `order=${queryB.rows.map((row) => row.skillKey).join(',')}`);
   localB('REP-03 汇总被有效绑定技能数', S13, 'grdResult', queryB.summary.boundSkills === 2 && queryB.summary.enabledSkills === 2 && queryB.summary.totalSkills === 2, `summary=${JSON.stringify(queryB.summary)}`);
   uiB.skillQuery.setCondition('hasValidBinding', '否');
@@ -564,7 +590,7 @@ export async function runSkillDemo(outDir: string): Promise<SkillDemoReport> {
   uiB.skillQuery.setCondition('boundAppCode', undefined);
   actB('B/S13 回到全量查询（渲染与导出取数）', S13, 'actSkillQuery');
   const csvB = actB('B/S13 导出带绑定统计的 CSV', S13, 'actSkillQueryExport', { format: 'CSV' }).data as SkillCatalogExportView;
-  localB('REP-03 导出含绑定应用名称', S13, 'cboExportFormat', Buffer.from(csvB.content).toString('utf8').includes('周报应用,月报应用'), `rowCount=${csvB.rowCount}`);
+  localB('REP-03 导出含绑定应用名称', S13, 'cboExportFormat', Buffer.from(csvB.content).toString('utf8').includes('月报应用,周报应用'), `rowCount=${csvB.rowCount}`);
 
   uiB.skillList.select(reportB.skill.skillCode);
   const disabledB = actB('B/S12 停用技能触发 B-06（端口注入）', S12, 'actSkillToggle').data as ToggleSkillView;

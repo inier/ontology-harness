@@ -7,17 +7,21 @@ export interface RuleViolation {
   details: DomainErrorDetails;
 }
 
-export function violationsToError(violations: readonly RuleViolation[]): DomainError {
+export function violationsToError(violations: readonly RuleViolation[], behaviorRef?: string): DomainError {
   const first = violations[0];
   if (!first) {
     throw new Error('violationsToError 需要至少一条违反项');
   }
-  return new DomainError(first.code, first.message, { ...first.details, violations });
+  return new DomainError(first.code, first.message, {
+    ...first.details,
+    ...(behaviorRef === undefined ? {} : { behaviorRef }),
+    violations,
+  });
 }
 
-export function throwIfViolations(violations: readonly RuleViolation[]): void {
+export function throwIfViolations(violations: readonly RuleViolation[], behaviorRef?: string): void {
   if (violations.length > 0) {
-    throw violationsToError(violations);
+    throw violationsToError(violations, behaviorRef);
   }
 }
 

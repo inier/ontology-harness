@@ -105,6 +105,10 @@ export function createSkillQueryController(gateway: SkillClientGateway) {
         case 'hasValidBinding':
           conditions.hasValidBinding = optionalYesNo(value, '是否被有效绑定');
           break;
+        case 'keyword':
+          // 关键词是检索词而非逐字内容，与 Host 的 trim 口径对齐后再入状态
+          conditions.keyword = optionalText({ keyword: value }, 'keyword')?.trim();
+          break;
         default:
           conditions[field] = optionalText({ [field]: value }, field);
       }

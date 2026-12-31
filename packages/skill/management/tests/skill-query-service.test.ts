@@ -71,7 +71,8 @@ describe('Q-03 / REP-03 查询口径', () => {
     expect(view.rows[0]?.skillCode).toBe(reportCode);
     expect(view.rows.slice(1).map((row) => row.skillCode)).toEqual([cleanerCode, draftCode].sort());
     expect(view.rows[0]?.validAppCount).toBe(2);
-    expect(view.rows[0]?.boundAppNames).toEqual(['周报应用', '日报应用'].sort());
+    // 中文应用名按 zh-Hans-CN 拼音升序（与 REP-02 的中文列排序一致）
+    expect(view.rows[0]?.boundAppNames).toEqual(['日报应用', '周报应用']);
     expect(view.rows[1]?.invalidAppCount).toBe(1);
     expect(view.rows[1]?.validAppCount).toBe(0);
     expect(view.rows[2]?.sourceName).toBe('项目技能目录');
@@ -178,7 +179,7 @@ describe('Q-03 / REP-03 导出', () => {
     for (const column of REP03_FULL_RESULT_COLUMNS) {
       expect(text).toContain(REP03_FULL_COLUMN_LABELS[column]);
     }
-    expect(text).toContain(['日报应用', '周报应用'].sort().join(','));
+    expect(text).toContain('日报应用,周报应用');
     expect(text.trimEnd().split('\n')).toHaveLength(4);
   });
 

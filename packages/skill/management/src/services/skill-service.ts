@@ -114,7 +114,7 @@ export class SkillService {
       ...checkSkillName(skillKey),
       ...checkSkillDescription(skillDescription),
       ...checkInstructionPath(skillKey, instructionPath),
-    ]);
+    ], 'FUNC-13');
 
     const parsed = parseSkillDocument(instructionContent);
     if (parsed.name !== undefined && parsed.name !== skillKey) {
@@ -169,6 +169,7 @@ export class SkillService {
     const priorVersions = versionsOfSkill(this.store, skill.skillCode);
     throwIfViolations(
       checkInv11([...priorVersions, { skillCode: skill.skillCode, versionNo }]),
+      'FUNC-13',
     );
     const version: SkillVersionRecord = {
       ...createBaseRecord(ctx, 'skillver'),
@@ -199,7 +200,10 @@ export class SkillService {
       existing === undefined
         ? this.store.skills.insert(skill)
         : this.store.skills.update(touchRecord({ ...existing, currentVersionNo: versionNo }, ctx));
-    throwIfViolations(checkInv12(savedSkill.skillCode, versionsOfSkill(this.store, savedSkill.skillCode)));
+    throwIfViolations(
+      checkInv12(savedSkill.skillCode, versionsOfSkill(this.store, savedSkill.skillCode)),
+      'FUNC-13',
+    );
     return {
       skill: savedSkill,
       version,
@@ -301,7 +305,7 @@ export class SkillService {
       });
     }
     const r02 = evaluateR02(existing, this.bindingQueryPort.listSkillBindings(existing.skillCode));
-    throwIfViolations(r02.violations);
+    throwIfViolations(r02.violations, 'FUNC-16');
     assertSkillTransition(existing.skillStatus, '已下架', 'FUNC-16');
     return this.store.skills.update(touchRecord({ ...existing, skillStatus: '已下架' }, contextOf(actor)));
   }

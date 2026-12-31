@@ -75,7 +75,7 @@ function validateCandidate(candidate: SkillCandidateLike, providerName: string):
   if (candidate.provider !== providerName) {
     throw invalidDefinition(`${subject} belongs to another provider`);
   }
-  const invocation = candidate.invocation as Record<string, unknown> | undefined;
+  const invocation = candidate.invocation as unknown as Record<string, unknown> | undefined;
   if (
     typeof invocation?.['modelInvocable'] !== 'boolean' ||
     typeof invocation?.['userInvocable'] !== 'boolean'

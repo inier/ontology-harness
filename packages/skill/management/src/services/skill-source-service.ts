@@ -35,7 +35,7 @@ export class SkillSourceService {
   saveSkillSource(actor: ActorContext, input: SaveSkillSourceInput): SkillSourceRecord {
     const sourceName = requireNonEmpty(input.sourceName, '技能来源名称不能为空', 'sourceName');
     const sourcePath = requireNonEmpty(input.sourcePath, '来源路径不能为空', 'sourcePath');
-    throwIfViolations(checkRef11(sourcePath));
+    throwIfViolations(checkRef11(sourcePath), 'FUNC-12');
     const duplicated = this.store.sources
       .list()
       .some((item) => item.sourceName === sourceName && item.sourceCode !== input.sourceCode);
