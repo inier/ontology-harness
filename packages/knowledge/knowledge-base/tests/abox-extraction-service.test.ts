@@ -12,7 +12,7 @@ import type { KnowledgeBaseRecord } from '../src/models/knowledge-base.js';
 import { createMemoryKnowledgeStore, type MemoryKnowledgeStore } from '../src/repository/repository.js';
 import { OntologyExtractionService } from '../src/services/ontology-extraction-service.js';
 import { GRAPH_STORE_NOT_CONFIGURED_REASON } from '../src/services/graph-projection.js';
-import { ANNOTATED_CONTENT, MODEL_CODE, REPARSE_CONTENT, SCHEMA } from './abox-helpers.js';
+import { ANNOTATED_CONTENT, MODEL_CODE, PROVENANCE, REPARSE_CONTENT, SCHEMA } from './abox-helpers.js';
 import { ACTOR, codeOf, messageOf } from './helpers.js';
 
 function seedKb(store: MemoryKnowledgeStore, overrides: Partial<KnowledgeBaseRecord> = {}): KnowledgeBaseRecord {
@@ -73,6 +73,7 @@ function merge(
     docCode,
     schema: SCHEMA,
     outcome: result,
+    provenance: PROVENANCE,
   });
 }
 

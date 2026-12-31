@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ABOX_CONFIDENCE_DETERMINISTIC,
+  ABOX_SOURCE_CALIBER_RULE,
   ERROR_CODES,
   ONTOLOGY_EXTRACTION_DEGRADED,
   type KnowledgeDomainEvent,
+  type KnowledgeDomainEventSink,
 } from '@ontology-harness/contracts';
 import type { ExtractionProvider, ExtractionRequest } from '../src/contracts/extraction-provider.js';
 import { LocalGraphStoreProvider } from '../src/integrations/local-graph-store-provider.js';
@@ -324,5 +327,104 @@ describe('B-09 步骤 4 图存储降级不阻塞主链路', () => {
     const task = worker.enqueueAfterParse(INDEXER, docCode);
     worker.execute(INDEXER, task.extractionTaskId);
     expect(harness.events.events).toEqual([]);
+  });
+
+  it('S-02 事件发布失败只记告警：ABox 已提交、任务仍为成功且可读出失败原因', () => {
+    const { harness, kbCode, docCode, graph } = setup();
+    graph.setAvailable(false);
+    const failingSink: KnowledgeDomainEventSink = {
+      publish: () => {
+        throw new Error('事件总线不可用');
+      },
+    };
+    const worker = new ExtractionWorker(
+      harness.store,
+      new StubExtractionSchemaPort(),
+      new LocalRuleExtractionProvider(),
+      graph,
+      failingSink,
+    );
+    const task = worker.enqueueAfterParse(INDEXER, docCode);
+
+    const result = worker.execute(INDEXER, task.extractionTaskId);
+
+    expect(result.task.taskStatus).toBe('成功');
+    expect(result.task.eventPublishFailure).toBe('事件总线不可用');
+    expect(result.task.failureReason).toBeUndefined();
+    expect(result.objectCount).toBe(2);
+    expect(harness.store.objectInstances.list()).toHaveLength(2);
+    expect(harness.store.linkInstances.list()).toHaveLength(1);
+    expect(harness.store.documents.list()[0]?.docStatus).toBe('已索引');
+    expect(harness.store.extractionTasks.list().find((item) => item.extractionTaskId === task.extractionTaskId)?.kbCode).toBe(
+      kbCode,
+    );
+  });
+
+  it('S-02 图存储可用时不触发发布，任务不带 eventPublishFailure', () => {
+    const { harness, docCode, graph } = setup();
+    const worker = new ExtractionWorker(
+      harness.store,
+      new StubExtractionSchemaPort(),
+      new LocalRuleExtractionProvider(),
+      graph,
+      {
+        publish: () => {
+          throw new Error('不应被调用');
+        },
+      },
+    );
+    const task = worker.enqueueAfterParse(INDEXER, docCode);
+    const result = worker.execute(INDEXER, task.extractionTaskId);
+    expect(result.task.taskStatus).toBe('成功');
+    expect(result.task.eventPublishFailure).toBeUndefined();
+  });
+});
+
+describe('CR-02 抽取落库写入上下文溯源（latest-wins）', () => {
+  it('对象与链接实例落齐发布版本/摘要/口径/来源版本/时间/置信度/任务号与溯源路径', () => {
+    const { harness, kbCode, docCode, worker } = setup();
+    const task = worker.enqueueAfterParse(INDEXER, docCode);
+    worker.execute(INDEXER, task.extractionTaskId);
+    const document = harness.store.documents.list().find((doc) => doc.docCode === docCode);
+    const chunks = harness.store.chunks.list();
+
+    for (const object of harness.store.objectInstances.list()) {
+      expect(object.ontologyReleaseId).toBe(SCHEMA.releaseCode);
+      expect(object.ontologyReleaseVersionNo).toBe(SCHEMA.releaseVersionNo);
+      expect(object.schemaDigest).toBe(SCHEMA.schemaDigest);
+      expect(object.sourceCaliber).toBe(ABOX_SOURCE_CALIBER_RULE);
+      expect(object.confidence).toBe(ABOX_CONFIDENCE_DETERMINISTIC);
+      expect(object.sourceVersion).toBe(document?.lastIndexTime);
+      expect(object.extractedAt).toBe(INDEXER.now);
+      expect(object.extractionTaskId).toBe(task.extractionTaskId);
+      expect(object.chunkOrdinal).toBe(chunks.find((chunk) => chunk.chunkCode === object.sourceChunkCode)?.chunkSeq);
+      expect(object.tracePath).toBe(
+        `KB:${kbCode} → DOC:${docCode} → CHUNK:${object.sourceChunkCode} → EXT:${task.extractionTaskId} → OBJ:${object.objectInstanceCode}`,
+      );
+    }
+    for (const link of harness.store.linkInstances.list()) {
+      expect(link.schemaDigest).toBe(SCHEMA.schemaDigest);
+      expect(link.extractionTaskId).toBe(task.extractionTaskId);
+      expect(link.tracePath?.endsWith(`LINK:${link.linkInstanceCode}`)).toBe(true);
+    }
+  });
+
+  it('重抽取整体刷新溯源：任务号与抽取时间随最近一次成功抽取更新', () => {
+    const { harness, docCode, worker } = setup();
+    const first = worker.enqueueAfterParse(INDEXER, docCode);
+    worker.execute(INDEXER, first.extractionTaskId);
+    const before = harness.store.objectInstances.list()[0];
+    const later = { ...INDEXER, now: '2026-12-30T11:00:00.000Z' };
+    const second = worker.enqueueAfterParse(later, docCode);
+    worker.execute(later, second.extractionTaskId);
+    const after = harness.store.objectInstances.list().find(
+      (object) => object.objectInstanceCode === before?.objectInstanceCode,
+    );
+
+    expect(second.extractionTaskId).not.toBe(first.extractionTaskId);
+    expect(after?.extractionTaskId).toBe(second.extractionTaskId);
+    expect(after?.extractedAt).toBe('2026-12-30T11:00:00.000Z');
+    expect(after?.tracePath).toContain(`EXT:${second.extractionTaskId}`);
+    expect(harness.store.objectInstances.list()).toHaveLength(2);
   });
 });

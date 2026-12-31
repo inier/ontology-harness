@@ -46,6 +46,16 @@ export interface ExtractionOutcome {
  */
 export interface ExtractionProvider {
   readonly name: string;
+  /**
+   * 抽取口径说明（写入实例溯源 sourceCaliber）。未声明时留空并按溯源缺失显式标记，
+   * 不由调用方猜测口径（工单 L26「不得伪造」）。
+   */
+  readonly caliber?: string;
+  /**
+   * provider 级置信度（写入实例溯源 confidence）。确定性规则适配器为 1；
+   * 真实 LLM provider 若只能给出逐候选置信度，本切片不支持，留空并标记缺失。
+   */
+  readonly confidence?: number;
   available(): boolean;
   unavailableReason(): string;
   extract(request: ExtractionRequest): ExtractionOutcome;

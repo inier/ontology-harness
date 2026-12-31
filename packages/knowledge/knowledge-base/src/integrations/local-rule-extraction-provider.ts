@@ -1,4 +1,8 @@
-import type { ExtractionSchemaSnapshot } from '@ontology-harness/contracts';
+import {
+  ABOX_CONFIDENCE_DETERMINISTIC,
+  ABOX_SOURCE_CALIBER_RULE,
+  type ExtractionSchemaSnapshot,
+} from '@ontology-harness/contracts';
 import type {
   ExtractionLinkCandidate,
   ExtractionObjectCandidate,
@@ -29,6 +33,9 @@ export const LOCAL_RULE_EXTRACTION_UNAVAILABLE_REASON = '本体抽取服务当�
  */
 export class LocalRuleExtractionProvider implements ExtractionProvider {
   readonly name = 'local-rule-extraction';
+  readonly caliber = ABOX_SOURCE_CALIBER_RULE;
+  /** 规则命中即确定，非 LLM 概率（口径裁决 D-02） */
+  readonly confidence = ABOX_CONFIDENCE_DETERMINISTIC;
 
   available(): boolean {
     return true;

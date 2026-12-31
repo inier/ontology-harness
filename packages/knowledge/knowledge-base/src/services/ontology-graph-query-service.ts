@@ -5,22 +5,25 @@ import {
   LINK_STATUSES,
   OBJECT_STATUSES,
   REP06_BEHAVIOR_REF,
-  REP06_COLUMN_LABELS,
+  REP06_EXPORT_COLUMN_LABELS,
+  REP06_EXPORT_COLUMNS,
   REP06_EXPORT_FORMATS,
   REP06_EXPORT_SHEETS,
   REP06_ID,
-  REP06_LINK_COLUMN_LABELS,
-  REP06_LINK_RESULT_COLUMNS,
+  REP06_LINK_EXPORT_COLUMN_LABELS,
+  REP06_LINK_EXPORT_COLUMNS,
   REP06_LINK_SUMMARY_ARROW,
   REP06_LINK_SUMMARY_SEPARATOR,
   REP06_PAGINATION,
   REP06_RESULT_COLUMNS,
   REP06_SUPPLEMENT_LINK_AGG,
+  REP06_SUPPLEMENT_PROVENANCE_COLUMNS,
   type LinkStatus,
   type OntologyModelQueryPort,
   type PagedView,
   type Rep06ExportFormat,
   type Rep06LinkRow,
+  type Rep06ProvenanceColumn,
   type Rep06ResultColumn,
   type Rep06Row,
   type Rep06Summary,
@@ -32,6 +35,7 @@ import type { KnowledgeDocumentRecord } from '../models/knowledge-document.js';
 import type { OntologyLinkInstanceRecord } from '../models/ontology-link-instance.js';
 import type { OntologyObjectInstanceRecord } from '../models/ontology-object-instance.js';
 import type { KnowledgeStore } from '../repository/repository.js';
+import { linkProvenanceView, objectProvenanceView, provenanceCells } from './abox-provenance.js';
 import { buildCsv, type ExportCell } from './export/csv-writer.js';
 import { buildXlsxWorkbook } from './export/xlsx-writer.js';
 import { normalizePage, paginate } from './support.js';
@@ -40,6 +44,8 @@ export interface GraphQueryResult extends PagedView<Rep06Row> {
   reportRef: string;
   behaviorRef: string;
   columns: readonly Rep06ResultColumn[];
+  /** 溯源增补列（追加在 yaml 11 基准列之后，基准列序不改） */
+  supplementColumns: readonly Rep06ProvenanceColumn[];
   summary: Rep06Summary;
   links: readonly Rep06LinkRow[];
 }
@@ -251,6 +257,7 @@ export class OntologyGraphQueryService {
         sourceChunkSeq: sourceChunk?.chunkSeq ?? null,
         validLinkCount,
         linkSummary: summaryParts.length === 0 ? null : summaryParts.join(REP06_LINK_SUMMARY_SEPARATOR),
+        ...provenanceCells(objectProvenanceView(object)),
       },
     };
   }
@@ -268,6 +275,7 @@ export class OntologyGraphQueryService {
       reportRef: REP06_ID,
       behaviorRef: REP06_BEHAVIOR_REF,
       columns: REP06_RESULT_COLUMNS,
+      supplementColumns: REP06_SUPPLEMENT_PROVENANCE_COLUMNS,
       summary: summarize(joined.objects),
       links: joined.links,
     };
@@ -280,8 +288,9 @@ export class OntologyGraphQueryService {
     }
     const joined = this.joined(input);
     const rows = joined.objects.map((item) => item.row);
-    const headers = REP06_RESULT_COLUMNS.map((column) => REP06_COLUMN_LABELS[column]);
-    const cells: ExportCell[][] = rows.map((row) => REP06_RESULT_COLUMNS.map((column) => row[column]));
+    // 导出列序＝yaml 11 基准列 + 溯源增补列（REP06_SUPPLEMENT_PROVENANCE 登记）
+    const headers = REP06_EXPORT_COLUMNS.map((column) => REP06_EXPORT_COLUMN_LABELS[column]);
+    const cells: ExportCell[][] = rows.map((row) => REP06_EXPORT_COLUMNS.map((column) => row[column]));
     // CSV 仅对象主表（REP06_CSV_SCOPE），链接摘要以文本列呈现；XLSX 追加链接实例工作表
     const content =
       definition.format === 'CSV'
@@ -290,8 +299,8 @@ export class OntologyGraphQueryService {
             { name: REP06_EXPORT_SHEETS[0], headers, rows: cells },
             {
               name: REP06_EXPORT_SHEETS[1],
-              headers: REP06_LINK_RESULT_COLUMNS.map((column) => REP06_LINK_COLUMN_LABELS[column]),
-              rows: joined.links.map((row) => REP06_LINK_RESULT_COLUMNS.map((column) => row[column])),
+              headers: REP06_LINK_EXPORT_COLUMNS.map((column) => REP06_LINK_EXPORT_COLUMN_LABELS[column]),
+              rows: joined.links.map((row) => REP06_LINK_EXPORT_COLUMNS.map((column) => row[column])),
             },
           ]);
     return {
@@ -345,6 +354,7 @@ function toLinkRows(
         linkStatus: link.linkStatus,
         sourceDocName: doc?.docName ?? null,
         sourceChunkSeq: chunk?.chunkSeq ?? null,
+        ...provenanceCells(linkProvenanceView(link, lookups.objects)),
       });
     }
   }

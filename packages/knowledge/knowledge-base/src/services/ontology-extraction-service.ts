@@ -28,6 +28,7 @@ import {
 import type { KnowledgeStore } from '../repository/repository.js';
 import { checkInv18, checkInv19 } from '../rules/invariants.js';
 import { throwIfViolations } from '../rules/types.js';
+import { buildAboxProvenance, type AboxProvenanceContext } from './abox-provenance.js';
 import { projectToGraph, type GraphProjectionOutcome } from './graph-projection.js';
 import { contextOf, linkInstancesOfKb, objectInstancesOfKb, uniqueCode } from './support.js';
 
@@ -37,6 +38,8 @@ export interface AboxMergeInput {
   /** 必须来自「已发布且可用」版本的编译 Schema（B-09 步骤 1） */
   readonly schema: ExtractionSchemaSnapshot;
   readonly outcome: ExtractionOutcome;
+  /** 上下文溯源事实来源：任务号/完成时间/来源文档版本/口径/置信度（工单 L25） */
+  readonly provenance: AboxProvenanceContext;
 }
 
 export interface AboxMergeResult {
@@ -71,7 +74,7 @@ export class OntologyExtractionService {
   ) {}
 
   merge(actor: ActorContext, input: AboxMergeInput): AboxMergeResult {
-    const { kb, docCode, schema, outcome } = input;
+    const { kb, docCode, schema, outcome, provenance } = input;
     if (kb.ontologyModelCode === undefined || kb.ontologyModelCode !== schema.modelCode) {
       throw new DomainError(
         ERROR_CODES.PRECONDITION_FAILED,
@@ -85,8 +88,20 @@ export class OntologyExtractionService {
       );
     }
     const ctx = contextOf(actor);
-    const objects = this.mergeObjects(ctx, kb, docCode, schema, outcome);
-    const links = this.mergeLinks(ctx, kb, docCode, schema, outcome, objects.codeByKey);
+    const chunkOrdinals = new Map(
+      this.store.chunks.list().map((chunk) => [chunk.chunkCode, chunk.chunkSeq]),
+    );
+    const objects = this.mergeObjects(ctx, kb, docCode, schema, outcome, provenance, chunkOrdinals);
+    const links = this.mergeLinks(
+      ctx,
+      kb,
+      docCode,
+      schema,
+      outcome,
+      objects.codeByKey,
+      provenance,
+      chunkOrdinals,
+    );
     const convergedLinks = this.convergeLinks(ctx, kb.kbCode, docCode, links.written);
     const convergedObjects = this.convergeObjects(ctx, kb.kbCode, docCode, outcome);
 
@@ -112,6 +127,8 @@ export class OntologyExtractionService {
     docCode: string,
     schema: ExtractionSchemaSnapshot,
     outcome: ExtractionOutcome,
+    provenance: AboxProvenanceContext,
+    chunkOrdinals: ReadonlyMap<string, number>,
   ): { written: OntologyObjectInstanceRecord[]; codeByKey: Map<string, string> } {
     const existing = objectInstancesOfKb(this.store, kb.kbCode);
     const byKey = new Map(
@@ -138,6 +155,15 @@ export class OntologyExtractionService {
               sourceDocCode: docCode,
               sourceChunkCode: candidate.chunkCode,
               objectStatus: OBJECT_STATUS_DEFAULT,
+              // latest-wins：溯源随最近一次成功抽取整体刷新，与来源文档/分块合并口径一致
+              ...buildAboxProvenance(provenance, schema, {
+                kbCode: kb.kbCode,
+                docCode,
+                chunkCode: candidate.chunkCode,
+                chunkOrdinal: chunkOrdinals.get(candidate.chunkCode),
+                instanceKind: 'OBJ',
+                instanceCode: previous.objectInstanceCode,
+              }),
             },
             ctx,
           ),
@@ -159,6 +185,14 @@ export class OntologyExtractionService {
           sourceDocCode: docCode,
           sourceChunkCode: candidate.chunkCode,
           objectStatus: OBJECT_STATUS_DEFAULT,
+          ...buildAboxProvenance(provenance, schema, {
+            kbCode: kb.kbCode,
+            docCode,
+            chunkCode: candidate.chunkCode,
+            chunkOrdinal: chunkOrdinals.get(candidate.chunkCode),
+            instanceKind: 'OBJ',
+            instanceCode: objectInstanceCode,
+          }),
         });
       }
       byKey.set(key, record);
@@ -175,6 +209,8 @@ export class OntologyExtractionService {
     schema: ExtractionSchemaSnapshot,
     outcome: ExtractionOutcome,
     codeByKey: ReadonlyMap<string, string>,
+    provenance: AboxProvenanceContext,
+    chunkOrdinals: ReadonlyMap<string, number>,
   ): { written: OntologyLinkInstanceRecord[]; skippedCount: number; skippedReasons: string[] } {
     const existing = linkInstancesOfKb(this.store, kb.kbCode);
     const byKey = new Map(
@@ -238,6 +274,14 @@ export class OntologyExtractionService {
               sourceDocCode: docCode,
               sourceChunkCode: candidate.chunkCode,
               linkStatus: LINK_STATUS_DEFAULT,
+              ...buildAboxProvenance(provenance, schema, {
+                kbCode: kb.kbCode,
+                docCode,
+                chunkCode: candidate.chunkCode,
+                chunkOrdinal: chunkOrdinals.get(candidate.chunkCode),
+                instanceKind: 'LINK',
+                instanceCode: linkInstanceCode,
+              }),
             },
             ctx,
           ),
@@ -254,6 +298,14 @@ export class OntologyExtractionService {
           sourceDocCode: docCode,
           sourceChunkCode: candidate.chunkCode,
           linkStatus: LINK_STATUS_DEFAULT,
+          ...buildAboxProvenance(provenance, schema, {
+            kbCode: kb.kbCode,
+            docCode,
+            chunkCode: candidate.chunkCode,
+            chunkOrdinal: chunkOrdinals.get(candidate.chunkCode),
+            instanceKind: 'LINK',
+            instanceCode: linkInstanceCode,
+          }),
         });
       }
       byKey.set(key, record);

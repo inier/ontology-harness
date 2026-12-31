@@ -4,11 +4,15 @@ import {
   ERROR_CODES,
   type KbSearchHitView,
   type KbSearchView,
+  summarizeEvidencePack,
   type RetrievalMode,
 } from '@ontology-harness/contracts';
 import type { KbSearchInput } from '../dtos/index.js';
 import type { GraphRetrievalProvider, RetrievalProvider } from '../contracts/retrieval-provider.js';
+import type { OntologyLinkInstanceRecord } from '../models/ontology-link-instance.js';
+import type { OntologyObjectInstanceRecord } from '../models/ontology-object-instance.js';
 import type { KnowledgeStore } from '../repository/repository.js';
+import { linkContextEvidence, objectContextEvidence } from './abox-provenance.js';
 import { requireKb, requireNonEmpty } from './support.js';
 
 export const DEFAULT_SEARCH_TOP_K = 5;
@@ -64,6 +68,7 @@ export class KnowledgeSearchService {
 
     const chunks = new Map(this.store.chunks.list().map((chunk) => [chunk.chunkCode, chunk]));
     const documents = new Map(this.store.documents.list().map((doc) => [doc.docCode, doc]));
+    const evidenceIndex = this.evidenceIndex(kb.kbCode);
     const views: KbSearchHitView[] = [];
     for (const hit of hits) {
       const chunk = chunks.get(hit.chunkCode);
@@ -79,6 +84,13 @@ export class KnowledgeSearchService {
           summary.length > SUMMARY_LENGTH ? `${summary.slice(0, SUMMARY_LENGTH).join('')}…` : chunk.chunkContent,
         score: hit.score,
         indexRef: hit.indexRef,
+        // 上下文证据包对普通 RAG 与图谱增强两条路径同口径返回（工单 L26）
+        evidence: summarizeEvidencePack(
+          (evidenceIndex.objectsByChunk.get(chunk.chunkCode) ?? []).map(objectContextEvidence),
+          (evidenceIndex.linksByChunk.get(chunk.chunkCode) ?? []).map((link) =>
+            linkContextEvidence(link, evidenceIndex.objectsByCode),
+          ),
+        ),
       });
     }
     return {
@@ -89,6 +101,41 @@ export class KnowledgeSearchService {
       retrievalMode: mode,
       degraded,
       degradeReason,
+    };
+  }
+
+  /**
+   * 命中分块 → ABox 证据索引。只取本知识库「有效」实例：失效实例不构成当前可用证据，
+   * 但溯源字段缺失（增补前落库的旧数据）仍原样透出并由完整性标记暴露，不回填。
+   */
+  private evidenceIndex(kbCode: string): {
+    objectsByChunk: ReadonlyMap<string, readonly OntologyObjectInstanceRecord[]>;
+    linksByChunk: ReadonlyMap<string, readonly OntologyLinkInstanceRecord[]>;
+    objectsByCode: ReadonlyMap<string, OntologyObjectInstanceRecord>;
+  } {
+    const objects = this.store.objectInstances
+      .list()
+      .filter((object) => object.kbCode === kbCode && object.objectStatus === '有效');
+    const objectsByChunk = new Map<string, OntologyObjectInstanceRecord[]>();
+    for (const object of objects) {
+      if (object.sourceChunkCode === undefined) continue;
+      const bucket = objectsByChunk.get(object.sourceChunkCode);
+      if (bucket) bucket.push(object);
+      else objectsByChunk.set(object.sourceChunkCode, [object]);
+    }
+    const linksByChunk = new Map<string, OntologyLinkInstanceRecord[]>();
+    for (const link of this.store.linkInstances.list()) {
+      if (link.kbCode !== kbCode || link.linkStatus !== '有效' || link.sourceChunkCode === undefined) {
+        continue;
+      }
+      const bucket = linksByChunk.get(link.sourceChunkCode);
+      if (bucket) bucket.push(link);
+      else linksByChunk.set(link.sourceChunkCode, [link]);
+    }
+    return {
+      objectsByChunk,
+      linksByChunk,
+      objectsByCode: new Map(objects.map((object) => [object.objectInstanceCode, object])),
     };
   }
 }

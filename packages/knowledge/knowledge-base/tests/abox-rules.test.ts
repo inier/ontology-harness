@@ -92,6 +92,27 @@ describe('ABox 规范名称归一化与合并键（INV-18 / B-10）', () => {
     expect(parseAttributeValues('   ')).toEqual({});
   });
 
+  it('S-01 含分隔符与百分号的属性值可无损往返（含中文与 URL）', () => {
+    const values = {
+      url: 'https://example.invalid/a?b=1;c=2',
+      note: '含分号;等号=百分号%25 的中文说明',
+      'k;ey': 'v=al',
+      percent: '%3B%3D%25',
+    };
+    const text = serializeAttributeValues(values);
+    expect(text).toContain('%3B');
+    expect(text).toContain('%3D');
+    expect(text).toContain('%25');
+    expect(parseAttributeValues(text)).toEqual(values);
+    expect(serializeAttributeValues(parseAttributeValues(text))).toBe(text);
+  });
+
+  it('S-01 历史未转义文本按原样解析，不因转义规则丢值', () => {
+    expect(parseAttributeValues('code=S-1;supplierName=ACME')).toEqual({ code: 'S-1', supplierName: 'ACME' });
+    expect(parseAttributeValues('note=50%')).toEqual({ note: '50%' });
+    expect(parseAttributeValues('note=%ZZ')).toEqual({ note: '%ZZ' });
+  });
+
   it('属性值含等号或分号片段时按首个等号切分，非法片段跳过不抛错', () => {
     expect(parseAttributeValues('url=https://example.invalid/a=b;bad;;=novalue;k = v ')).toEqual({
       url: 'https://example.invalid/a=b',

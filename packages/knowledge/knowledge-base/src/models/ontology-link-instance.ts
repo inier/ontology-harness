@@ -1,6 +1,7 @@
 import {
   DomainError,
   ERROR_CODES,
+  type AboxProvenance,
   type BaseRecord,
   type LinkStatus,
 } from '@ontology-harness/contracts';
@@ -9,7 +10,7 @@ import {
  * 聚合根 本体链接实例（yaml/m1 L653~L707，AGG-ONTOLOGY-LINK-INSTANCE，ABox Link）。
  * 字段与 INV-19 逐字取自 yaml；端点引用对象实例编码（ASSOC-LINK-SRC-OBJ / ASSOC-LINK-TGT-OBJ）。
  */
-export interface OntologyLinkInstanceRecord extends BaseRecord {
+export interface OntologyLinkInstanceRecord extends BaseRecord, AboxProvenance {
   linkInstanceCode: string;
   kbCode: string;
   linkTypeKey: string;

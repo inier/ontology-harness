@@ -1,14 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ABOX_CONFIDENCE_DETERMINISTIC,
+  ABOX_SOURCE_CALIBER_RULE,
   ERROR_CODES,
   REP06_COLUMN_LABELS,
+  REP06_EXPORT_COLUMN_LABELS,
+  REP06_EXPORT_COLUMNS,
   REP06_EXPORT_SHEETS,
   REP06_LINK_COLUMN_LABELS,
+  REP06_LINK_EXPORT_COLUMN_LABELS,
+  REP06_LINK_EXPORT_COLUMNS,
   REP06_LINK_RESULT_COLUMNS,
   REP06_PAGE_SIZE_OPTIONS,
+  REP06_PROVENANCE_COLUMN_LABELS,
   REP06_RESULT_COLUMNS,
+  REP06_SUPPLEMENT_PROVENANCE_COLUMNS,
   createBaseRecord,
   type OntologyModelQueryPort,
+  type Rep06LinkRow,
+  type Rep06Row,
 } from '@ontology-harness/contracts';
 import type { DocumentChunkRecord } from '../src/models/document-chunk.js';
 import type { OntologyLinkInstanceRecord } from '../src/models/ontology-link-instance.js';
@@ -194,6 +204,17 @@ function codes(rows: readonly { objectInstanceCode: string }[]): string[] {
   return rows.map((row) => row.objectInstanceCode);
 }
 
+/** 基准列与溯源增补列分开断言：yaml 11 基准列逐字锁死，增补列按新口径核对（CR-02） */
+function baselineOf(row: Rep06Row | Rep06LinkRow): Record<string, unknown> {
+  const cells: Record<string, unknown> = { ...row };
+  for (const field of REP06_SUPPLEMENT_PROVENANCE_COLUMNS) delete cells[field];
+  return cells;
+}
+
+const SUPPLEMENT_LABELS = REP06_SUPPLEMENT_PROVENANCE_COLUMNS.map(
+  (column) => REP06_PROVENANCE_COLUMN_LABELS[column],
+);
+
 describe('Q-06 / REP-06 查询口径', () => {
   it('返回 yaml 口径标识、11 列与默认分页 20', () => {
     const { service } = seed();
@@ -202,6 +223,7 @@ describe('Q-06 / REP-06 查询口径', () => {
     expect(view.behaviorRef).toBe('Q-06');
     expect(view.columns).toEqual(REP06_RESULT_COLUMNS);
     expect(view.columns).toHaveLength(11);
+    expect(view.supplementColumns).toEqual(REP06_SUPPLEMENT_PROVENANCE_COLUMNS);
     expect(view.pageSize).toBe(20);
     expect(view.page).toBe(1);
     expect(view.total).toBe(5);
@@ -227,7 +249,7 @@ describe('Q-06 / REP-06 查询口径', () => {
     const row = service
       .query({ objectTypeKey: 'Supplier' })
       .rows.find((item) => item.objectInstanceCode === 'OBJ-1');
-    expect(row).toEqual({
+    expect(baselineOf(row as Rep06Row)).toEqual({
       kbName: 'alpha 本体库',
       modelName: '供应链本体',
       objectTypeKey: 'Supplier',
@@ -283,7 +305,7 @@ describe('Q-06 / REP-06 查询口径', () => {
     const { service } = seed();
     const links = service.query().links;
     expect(links.map((link) => link.linkInstanceCode)).toEqual(['LNK-4', 'LNK-1', 'LNK-2', 'LNK-3']);
-    expect(links[1]).toEqual({
+    expect(baselineOf(links[1] as Rep06LinkRow)).toEqual({
       linkInstanceCode: 'LNK-1',
       linkTypeKey: 'supplies',
       srcObjectInstanceCode: 'OBJ-1',
@@ -457,7 +479,7 @@ describe('Q-06 分页与 LEFT JOIN 空值', () => {
       sourceChunkCode: 'CHK-MISSING',
     });
     const row = service.query().rows.find((item) => item.objectInstanceCode === 'OBJ-ORPHAN');
-    expect(row).toEqual({
+    expect(baselineOf(row as Rep06Row)).toEqual({
       kbName: null,
       modelName: null,
       objectTypeKey: 'Supplier',
@@ -516,14 +538,24 @@ describe('Q-06 导出（XLSX 双工作表 / CSV 仅主表）', () => {
     expect(parts.get('[Content_Types].xml')).toContain('PartName="/xl/worksheets/sheet2.xml"');
 
     const objectRows = sheetRows(parts.get('xl/worksheets/sheet1.xml') as string);
-    expect(objectRows[0]).toEqual(REP06_RESULT_COLUMNS.map((column) => REP06_COLUMN_LABELS[column]));
+    expect(objectRows[0]).toEqual([
+      ...REP06_RESULT_COLUMNS.map((column) => REP06_COLUMN_LABELS[column]),
+      ...SUPPLEMENT_LABELS,
+    ]);
+    expect(objectRows[0]).toEqual(REP06_EXPORT_COLUMNS.map((column) => REP06_EXPORT_COLUMN_LABELS[column]));
     expect(objectRows).toHaveLength(6);
     expect(objectRows[1]?.[3]).toBe('OBJ-2');
     expect(objectRows[1]?.[9]).toBe('1');
     expect(objectRows[3]?.[10]).toBe('supplies→bolt');
 
     const linkRows = sheetRows(parts.get('xl/worksheets/sheet2.xml') as string);
-    expect(linkRows[0]).toEqual(REP06_LINK_RESULT_COLUMNS.map((column) => REP06_LINK_COLUMN_LABELS[column]));
+    expect(linkRows[0]).toEqual([
+      ...REP06_LINK_RESULT_COLUMNS.map((column) => REP06_LINK_COLUMN_LABELS[column]),
+      ...SUPPLEMENT_LABELS,
+    ]);
+    expect(linkRows[0]).toEqual(
+      REP06_LINK_EXPORT_COLUMNS.map((column) => REP06_LINK_EXPORT_COLUMN_LABELS[column]),
+    );
     expect(linkRows).toHaveLength(5);
     expect(linkRows[1]?.[0]).toBe('LNK-4');
     expect(linkRows[3]?.[6]).toBe('失效');
@@ -539,7 +571,9 @@ describe('Q-06 导出（XLSX 双工作表 / CSV 仅主表）', () => {
     const text = Buffer.from(result.content).toString('utf8');
     expect(text.startsWith('\uFEFF')).toBe(true);
     const lines = text.replace(/^\uFEFF/, '').trim().split('\r\n');
-    expect(lines[0]).toBe(REP06_RESULT_COLUMNS.map((column) => REP06_COLUMN_LABELS[column]).join(','));
+    expect(lines[0]).toBe(
+      [...REP06_RESULT_COLUMNS.map((column) => REP06_COLUMN_LABELS[column]), ...SUPPLEMENT_LABELS].join(','),
+    );
     expect(lines).toHaveLength(6);
     expect(text).toContain('supplies→bolt');
     expect(text).not.toContain('链接实例编码');
@@ -611,5 +645,63 @@ describe('Q-06 与 B-09/B-10 抽取产物集成', () => {
     expect(view.links).toHaveLength(1);
     expect(view.links[0]?.tgtCanonicalName).toBe('螺栓');
     expect(service.export({ format: 'XLSX', kbCode: kb.kbCode }).linkRowCount).toBe(1);
+  });
+
+  it('抽取落库的实例溯源增补列完整，导出双表同源（CR-02）', () => {
+    const harness = createHarness();
+    const kb = createOntologyKb(harness);
+    const parsed = parseIndexedDoc(harness, kb.kbCode, ANNOTATED_CONTENT);
+    const worker = new ExtractionWorker(
+      harness.store,
+      new StubExtractionSchemaPort(),
+      new LocalRuleExtractionProvider(),
+      undefined,
+      harness.events,
+    );
+    const executed = worker.execute(
+      INDEXER,
+      worker.enqueueAfterParse(INDEXER, parsed.document.docCode).extractionTaskId,
+    );
+    const service = new OntologyGraphQueryService(harness.store, new StubModelQueryPort());
+    const view = service.query({ kbCode: kb.kbCode });
+    const docRecord = harness.store.documents.list()[0];
+    for (const row of [...view.rows, ...view.links]) {
+      expect(row.provenanceCompleteness).toBe('完整');
+      expect(row.missingProvenanceFields).toBeNull();
+      expect(row.ontologyReleaseId).toBe('REL-TEST-1');
+      expect(row.ontologyReleaseVersionNo).toBe('v1.0');
+      expect(row.schemaDigest).toBe('digest-rel-test-1');
+      expect(row.sourceCaliber).toBe(ABOX_SOURCE_CALIBER_RULE);
+      expect(row.confidence).toBe(ABOX_CONFIDENCE_DETERMINISTIC);
+      expect(row.extractionTaskId).toBe(executed.task.extractionTaskId);
+      expect(row.sourceVersion).toBe(docRecord?.lastIndexTime ?? docRecord?.updatedAt);
+      expect(row.tracePath).toContain(`KB:${kb.kbCode} → DOC:${parsed.document.docCode} → CHUNK:`);
+      expect(row.tracePath).toContain(` → EXT:${executed.task.extractionTaskId} → `);
+    }
+    const csv = Buffer.from(service.export({ format: 'CSV', kbCode: kb.kbCode }).content).toString('utf8');
+    expect(csv).toContain('溯源完整性');
+    expect(csv).toContain('完整');
+    expect(csv).toContain(ABOX_SOURCE_CALIBER_RULE);
+    const parts = readZipParts(service.export({ format: 'XLSX', kbCode: kb.kbCode }).content);
+    const objectRows = sheetRows(parts.get('xl/worksheets/sheet1.xml') as string);
+    const linkRows = sheetRows(parts.get('xl/worksheets/sheet2.xml') as string);
+    const completenessIndex = REP06_EXPORT_COLUMNS.indexOf('provenanceCompleteness');
+    const linkCompletenessIndex = REP06_LINK_EXPORT_COLUMNS.indexOf('provenanceCompleteness');
+    expect(objectRows.slice(1).every((row) => row[completenessIndex] === '完整')).toBe(true);
+    expect(linkRows.slice(1).every((row) => row[linkCompletenessIndex] === '完整')).toBe(true);
+  });
+
+  it('增补前落库的旧实例导出时显式标记缺失字段，不回填（CR-02）', () => {
+    const { service } = seed();
+    const view = service.query({ objectTypeKey: 'Supplier' });
+    const row = view.rows.find((item) => item.objectInstanceCode === 'OBJ-1');
+    expect(row?.provenanceCompleteness).toBe('部分缺失');
+    expect(row?.missingProvenanceFields).toContain('schemaDigest');
+    expect(row?.missingProvenanceFields).toContain('tracePath');
+    expect(row?.schemaDigest).BeNull();
+    expect(row?.confidence).BeNull();
+    const csv = Buffer.from(service.export({ format: 'CSV', objectTypeKey: 'Supplier' }).content).toString('utf8');
+    expect(csv).toContain('部分缺失');
+    expect(csv).toContain('schemaDigest');
   });
 });

@@ -174,21 +174,17 @@ export class ExtractionWorker {
           docCode: document.docCode,
           schema,
           outcome,
+          provenance: {
+            extractionTaskId: task.extractionTaskId,
+            extractedAt: now,
+            sourceVersion: document.lastIndexTime ?? document.updatedAt,
+            sourceCaliber: this.provider.caliber,
+            confidence: this.provider.confidence,
+          },
         }),
       );
       const degradeReason = merged.graph.projected ? undefined : merged.graph.skipReason;
-      if (degradeReason !== undefined) {
-        this.events?.publish({
-          eventName: ONTOLOGY_EXTRACTION_DEGRADED,
-          behaviorRef: 'B-09',
-          triggeredBy: 'B-07',
-          linkageRef: 'LJ-09',
-          kbCode: kb.kbCode,
-          docCode: document.docCode,
-          degradeReason,
-          occurredAt: now,
-        });
-      }
+      // 先落任务终态再发布事件：ABox 已提交，发布失败只记告警，不把成功任务误标失败（S-02）
       running = this.store.extractionTasks.update(
         touchRecord(
           {
@@ -201,10 +197,17 @@ export class ExtractionWorker {
             linkCount: merged.links.length,
             failureReason: undefined,
             skipReason: degradeReason,
+            eventPublishFailure: undefined,
           },
           ctx,
         ),
       );
+      const publishFailure = this.publishDegraded(kb.kbCode, document.docCode, degradeReason, now);
+      if (publishFailure !== undefined) {
+        running = this.store.extractionTasks.update(
+          touchRecord({ ...running, eventPublishFailure: publishFailure }, ctx),
+        );
+      }
       return {
         task: running,
         objectCount: merged.objects.length,
@@ -231,6 +234,31 @@ export class ExtractionWorker {
         skippedLinkCount: 0,
         degraded: false,
       };
+    }
+  }
+
+  /** 降级事件发布与任务终态解耦：失败返回原因供台账留痕，不抛错、不改任务状态 */
+  private publishDegraded(
+    kbCode: string,
+    docCode: string,
+    degradeReason: string | undefined,
+    now: string,
+  ): string | undefined {
+    if (degradeReason === undefined || !this.events) return undefined;
+    try {
+      this.events.publish({
+        eventName: ONTOLOGY_EXTRACTION_DEGRADED,
+        behaviorRef: 'B-09',
+        triggeredBy: 'B-07',
+        linkageRef: 'LJ-09',
+        kbCode,
+        docCode,
+        degradeReason,
+        occurredAt: now,
+      });
+      return undefined;
+    } catch (error) {
+      return isDomainError(error) ? error.message : error instanceof Error ? error.message : String(error);
     }
   }
 

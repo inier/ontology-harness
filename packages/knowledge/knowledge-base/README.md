@@ -179,6 +179,35 @@ Slice 4 追加的可选依赖（未注入时走各自的降级/空实现，不�
   通过后级联作废该库全部未作废文档、逻辑删除分块、停用启用中的数据源，再 B-11 失效该库全部实例，
   发 `ONTOLOGY_INSTANCES_INVALIDATED` 与 `KNOWLEDGE_BASE_VOIDED`（LJ-11）。
   级联是聚合行为，`解析中` 文档无到作废态的单文档迁移边，此处直接置 `已作废`。
+- **CR-01 遗留任务终态收敛（双层修复）**：级联在**同一事务**内把被作废文档的全部 `待执行`
+  parse/void/extraction 任务收敛为 `成功 + skipReason`（`KB_VOID_CASCADE_SKIP_REASON`），
+  并以 `convergedTaskCount` 透出收敛条数；已作废文档不重复计入 `voidedDocumentCount`，
+  但其历史遗留任务同样被收敛。第二层是 `ParseWorker.drain` / `VoidWorker.drain` 的自愈：
+  逐任务先判前提（文档不存在 / 已作废 / 状态或任务标识失配），失配即就地终态收敛并跳过，
+  **不进 provider、不抛错**，因此单条毒化任务不再让整批 drain 每次必抛并回滚。
+  单任务 `execute` 入口的 `PRECONDITION_FAILED` 语义原样保留；provider 真实失败仍标 `失败` 可重试。
+  抽取队列沿用既有 R-05 重查自愈（`try` 内重判准入），三条队列口径一致。
+
+## 上下文溯源与上下文证据包（返工 CR-02）
+
+契约登记见 `@ontology-harness/contracts` 的 `abox-provenance.ts`（13 要素台账与口径裁决）。本包负责写入与读出：
+
+- **写入侧** `services/abox-provenance.ts#buildAboxProvenance`：只落「本次抽取确实知道」的事实 ——
+  冻结快照提供 `ontologyReleaseId` / `ontologyReleaseVersionNo` / `schemaDigest`，
+  任务提供 `extractionTaskId` / `extractedAt`，分块提供 `chunkOrdinal`，文档提供
+  `sourceVersion = lastIndexTime ?? updatedAt`，provider 提供 `sourceCaliber` / `confidence`
+  （默认本地规则适配器为 `确定性规则抽取（本地适配器）` 与 `1`）。任一事实不可得时留空，
+  由读出侧完整性标记暴露，不回填。`tracePath` 按 `KB:… → DOC:… → CHUNK:… → EXT:… → OBJ|LINK:…` 拼接，
+  分块未记录时写 `CHUNK:未记录`。对象与链接、新增与合并更新四条写入路径共用同一构造器（latest-wins）。
+- **读出侧** `objectProvenanceView` / `linkProvenanceView`：类型标识、规范名称、来源文档/分块取 yaml 既有字段；
+  链接无 `canonicalName`，按端点规范名称 `→` 拼接（与 REP-06 链接摘要同分隔符），端点缺失即计入缺失字段。
+- **FUNC-11 证据包**：`knowledge-search-service` 在**普通 RAG 与图谱增强两条路径**上都为每条命中返回
+  `evidence`（`ContextEvidencePack`）。证据索引只取本知识库 `有效` 实例并按 `sourceChunkCode` 归桶，
+  失效实例不构成当前可用证据；命中分块无实例时 `evidenceAvailable = false` 并给出
+  `该命中分块暂无本体实例证据`，不伪造溯源。
+- **REP-06 增补列**：`provenanceCells` 把视图映射为 11 个增补单元格，缺失落 `null`，
+  `provenanceCompleteness` 与 `missingProvenanceFields`（`、` 分隔）显式成列；
+  对象主表与链接明细表共用同一组增补列，CSV/XLSX 表头同步追加，yaml 基准 11 列/9 列不动。
 
 ## Q-06 / REP-06 查询与导出
 
@@ -192,6 +221,8 @@ C07/C08 按 V9 §5.2.6 参考 SQL 的**两个独立 EXISTS 子查询**过滤主�
 有效链接，C08 要求该对象为源存在任一指定状态的链接，二者不要求同一条链接同时满足；
 链接明细工作表另按「C07 取该类型的有效链接、C08 按状态取」逐行过滤。
 `modelName` 经 `OntologyModelQueryPort` LEFT JOIN，模型缺失落 `null` 而不报错。
+返回视图的 `columns` 仍是 yaml 基准 11 列，溯源增补列单独由 `supplementColumns` 透出；
+实际展示/导出列序为 `REP06_EXPORT_COLUMNS`（11+11）与 `REP06_LINK_EXPORT_COLUMNS`（9+11）。
 汇总与导出行数基于**过滤后全量结果集**，与分页无关；每页条数 20/50/100。
 
 `exportOntologyGraph`：XLSX 为**双表**（对象主表 + 链接明细表），CSV **只导出对象主表**
@@ -313,7 +344,16 @@ REP-02 / REP-06 导出的 `content` 是 `Uint8Array`，非普通原型同样被�
 | R-05 `skipReason` 追加失败项 | 规则提示 + `；失败项：…` | 台账只存字符串，无失败项无法对账定位哪一项准入不成立 |
 | C07/C08 主行两个独立 EXISTS | 不要求同一条链接同时满足类型与状态 | 对齐 V9 §5.2.6 参考 SQL；链接明细表仍逐行过滤 |
 | 来源文档随最近一次抽取更新 | 合并时覆盖 `sourceDocCode` / `sourceChunkCode` | 单值字段无法存多来源；收敛只作用于本文档当前拥有的记录 |
-| FUNC-29 守卫顺序 | 先文档状态、后知识库状态（yaml 前置顺序） | FUNC-10 级联已把文档置 `已作废`，故级联后先命中文档状态守卫；知识库守卫由 `void-document` 单测覆盖 |
+| FUNC-29 守卫顺序 | 先文档状态、后知识库状态（yaml 前置顺序） | FUNC-10 级联已把文档状态置 `已作废`，故级联后先命中文档状态守卫；知识库守卫由 `void-document` 单测覆盖 |
+| CR-01 收敛为 `成功 + skipReason` 而非 `失败` | 与 ExtractionWorker R-05 自愈同范式 | 任务已失去执行前提不是执行失败；标失败会让重试队列永远重试一条不可能成功的任务 |
+| CR-01 双层修复（级联收敛 + drain 自愈） | 不只修级联入口 | 历史遗留毒化任务在修复前已落库，只修入口无法清理，drain 仍需自愈 |
+| CR-02 溯源字段全部可选 | 旧实例缺字段按缺失标记，不回填 | 回填等于伪造抽取事实；缺失必须显式可见（工单 L26/L41） |
+| `confidence` 恒为 1（本地适配器） | 规则命中即确定，非 LLM 概率 | 真实 provider 接入后由其声明；契约只约束取值域 [0,1] |
+| `sourceVersion` 取文档索引时间 | yaml/OBJ-07 未建模文档版本号 | 索引时间是本次抽取所依据的文档快照标识；与本体发布版本轴分开 |
+| S-01 属性值 `%` `;` `=` 百分号转义 | 单趟还原三种序列，其余 `%` 序列原样保留 | 含分隔符的属性值此前会被截断/错配；先还原 `%25` 会二次解码 |
+| S-02 先落任务终态再发布事件 | 发布失败只写 `eventPublishFailure` | ABox 已提交，发布失败不应把成功任务误标失败并触发无意义重抽 |
+| S-03 尾换行只统一本切片文件 | 全仓既有文件同样缺尾换行 | 工单边界限定不修改无关文件，避免整仓风格改动混入业务 diff |
+| S-04 只提取组合装配重复段 | 560 行线性演示台账不拆 | 台账是逐步可读的验收证据，拆分收益低于回归风险 |
 
 ## 验证状态
 
@@ -328,7 +368,12 @@ REP-02 / REP-06 导出的 `content` 是 `Uint8Array`，非普通原型同样被�
 16/16 个返回值合规（当时 10 个工具）；真实 DSH 隔离 profile（D1+D2 并存）装载冒烟 10/10、
 `platform:smoke` 7/7，10 个 `kb_*` 工具注册回执出现在启动 stdout。
 
-**Slice 4 尚未运行编译与测试**：按 SDLC 分步约束，编码步只做文件编辑与 commit，
+**Slice 4 返工（CR-01/CR-02 + S-01~S-06）尚未运行编译与测试**：按 SDLC 分步约束，编码步只做文件编辑与 commit，
 `pnpm -r build` / `pnpm -r test` / 增量覆盖率（行 ≥80%、分支 ≥80%、场景 100%）与
 16 工具装载冒烟在自测步统一执行并以证据为准，**未通过前不宣称已验证**。
+本轮新增/更新的用例：`task-convergence.test.ts`（级联收敛计数、三条 drain 自愈与混合批次、
+单任务守卫语义保留、provider 失败仍可重试）、`extraction-worker.test.ts`（S-02 发布失败解耦、
+溯源写入与 latest-wins 刷新）、`search-service.test.ts`（两条路径证据包同口径、失效实例不构成证据、
+旧数据缺失显式标记）、`graph-query-service.test.ts` 与 `api-slice4.test.ts`（增补列与导出表头、
+真实抽取溯源一致性）、`abox-rules.test.ts`（S-01 无损往返）。
 真实浏览器 + agent loop 的端到端闭环仍由 E2E 角色验收。

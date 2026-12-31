@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { ERROR_CODES, type DocType } from '@ontology-harness/contracts';
+import {
+  ABOX_PROVENANCE_VIEW_FIELDS,
+  CONTEXT_EVIDENCE_UNAVAILABLE_REASON,
+  ERROR_CODES,
+  type DocType,
+} from '@ontology-harness/contracts';
 import type { GraphRetrievalProvider, RetrievalProvider } from '../src/contracts/retrieval-provider.js';
 import { GRAPH_ENHANCEMENT_PENDING_REASON } from '../src/integrations/unavailable-graph-provider.js';
 import { DEFAULT_SEARCH_TOP_K, MAX_SEARCH_TOP_K } from '../src/services/knowledge-search-service.js';
+import { createOntologyKb, createSlice4Harness, parseIndexedDoc } from './abox-helpers.js';
 import {
   ACTOR,
   codeOf,
@@ -170,5 +176,87 @@ describe('图谱增强检索扩展点与降级开关（需求 Q-3-01）', () => 
       expect(view.degraded).toBe(false);
       expect(view.retrievalMode).toBe('普通 RAG');
     }
+  });
+});
+
+describe('FUNC-11 上下文证据包（CR-02：两条检索路径同口径）', () => {
+  function evidenceSetup() {
+    const harness = createSlice4Harness();
+    const kb = createOntologyKb(harness);
+    const annotated = parseIndexedDoc(harness, kb.kbCode);
+    const plain = parseIndexedDoc(harness, kb.kbCode, '普通说明正文，无标注。', '无标注.pdf');
+    return { harness, kbCode: kb.kbCode, annotated, plain };
+  }
+
+  it('有实例的命中分块返回对象/链接溯源，无实例的分块显式说明原因', () => {
+    const { harness, kbCode, annotated, plain } = evidenceSetup();
+    const view = harness.api.searchKnowledge(ACTOR, { kbCode, keyword: '正文' });
+    const withEvidence = view.hits.find((hit) => hit.docCode === annotated.document.docCode);
+    const withoutEvidence = view.hits.find((hit) => hit.docCode === plain.document.docCode);
+
+    expect(withEvidence?.evidence?.evidenceAvailable).toBe(true);
+    expect(withEvidence?.evidence?.completeness).toBe('完整');
+    expect(withEvidence?.evidence?.missingProvenanceFields).toEqual([]);
+    expect(withEvidence?.evidence?.objects).toHaveLength(2);
+    expect(withEvidence?.evidence?.links).toHaveLength(1);
+    for (const evidence of [...(withEvidence?.evidence?.objects ?? []), ...(withEvidence?.evidence?.links ?? [])]) {
+      expect(evidence.kbCode).toBe(kbCode);
+      expect(evidence.completeness).toBe('完整');
+      expect(evidence.provenance.tracePath).toContain(`KB:${kbCode}`);
+      expect(evidence.provenance.schemaDigest).toBeTypeOf('string');
+      expect(evidence.provenance.extractionTaskId).toBeTypeOf('string');
+    }
+    expect(withEvidence?.evidence?.links[0]?.provenance.canonicalName).toContain('→');
+
+    expect(withoutEvidence?.evidence?.evidenceAvailable).toBe(false);
+    expect(withoutEvidence?.evidence?.completeness).toBe('缺失');
+    expect(withoutEvidence?.evidence?.missingReason).toBe(CONTEXT_EVIDENCE_UNAVAILABLE_REASON);
+    expect(withoutEvidence?.evidence?.missingProvenanceFields).toEqual([...ABOX_PROVENANCE_VIEW_FIELDS]);
+    expect(withoutEvidence?.evidence?.objects).toEqual([]);
+  });
+
+  it('图谱增强路径与普通 RAG 返回同一份证据包', () => {
+    const { harness, kbCode, annotated } = evidenceSetup();
+    const normal = harness.api.searchKnowledge(ACTOR, { kbCode, keyword: '正文' });
+    const enhanced = harness.api.searchKnowledge(ACTOR, { kbCode, keyword: '正文', graphEnhanced: true });
+    expect(enhanced.retrievalMode).toBe('本体图谱增强');
+    const docCode = annotated.document.docCode;
+    const left = normal.hits.find((hit) => hit.docCode === docCode)?.evidence;
+    const right = enhanced.hits.find((hit) => hit.docCode === docCode)?.evidence;
+    expect(right).toEqual(left);
+    expect(right?.evidenceAvailable).toBe(true);
+  });
+
+  it('失效实例不构成当前可用证据，命中分块回落到「暂无证据」', () => {
+    const { harness, kbCode, annotated } = evidenceSetup();
+    for (const object of harness.store.objectInstances.list()) {
+      harness.store.objectInstances.update({ ...object, objectStatus: '失效' });
+    }
+    for (const link of harness.store.linkInstances.list()) {
+      harness.store.linkInstances.update({ ...link, linkStatus: '失效' });
+    }
+    const view = harness.api.searchKnowledge(ACTOR, { kbCode, keyword: '正文' });
+    const hit = view.hits.find((item) => item.docCode === annotated.document.docCode);
+    expect(hit?.evidence?.evidenceAvailable).toBe(false);
+    expect(hit?.evidence?.missingReason).toBe(CONTEXT_EVIDENCE_UNAVAILABLE_REASON);
+  });
+
+  it('增补前落库的旧实例按缺失显式标记，不回填不伪造', () => {
+    const { harness, kbCode, annotated } = evidenceSetup();
+    for (const object of harness.store.objectInstances.list()) {
+      harness.store.objectInstances.update({
+        ...object,
+        schemaDigest: undefined,
+        tracePath: undefined,
+        sourceVersion: undefined,
+      });
+    }
+    const view = harness.api.searchKnowledge(ACTOR, { kbCode, keyword: '正文' });
+    const hit = view.hits.find((item) => item.docCode === annotated.document.docCode);
+    expect(hit?.evidence?.completeness).toBe('部分缺失');
+    expect(hit?.evidence?.missingProvenanceFields).toEqual(['schemaDigest', 'sourceVersion', 'tracePath']);
+    expect(hit?.evidence?.missingReason).toBe('溯源字段缺失：schemaDigest、sourceVersion、tracePath');
+    expect(hit?.evidence?.objects[0]?.provenance.schemaDigest).toBeUndefined();
+    expect(harness.store.objectInstances.list()[0]?.schemaDigest).toBeUndefined();
   });
 });

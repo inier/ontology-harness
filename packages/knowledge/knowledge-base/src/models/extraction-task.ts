@@ -21,4 +21,6 @@ export interface ExtractionTaskRecord extends BaseRecord {
   skipReason?: string;
   startedAt?: string;
   finishedAt?: string;
+  /** 提交后事件发布失败的原因：ABox 已落库、任务仍为成功，只记告警不改终态（S-02） */
+  eventPublishFailure?: string;
 }

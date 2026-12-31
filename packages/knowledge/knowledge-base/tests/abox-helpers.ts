@@ -1,4 +1,6 @@
 import {
+  ABOX_CONFIDENCE_DETERMINISTIC,
+  ABOX_SOURCE_CALIBER_RULE,
   EventOnlyKnowledgeBaseBindingPort,
   InMemoryKnowledgeEventSink,
   createBaseRecord,
@@ -8,6 +10,7 @@ import {
   type ParseDocumentView,
 } from '@ontology-harness/contracts';
 import { KnowledgeApi, type KnowledgeApiDependencies } from '../src/api/knowledge-api.js';
+import type { AboxProvenanceContext } from '../src/services/abox-provenance.js';
 import type { VoidTaskRecord } from '../src/models/void-task.js';
 import { LocalCredentialCipher } from '../src/integrations/credential-cipher.js';
 import { LocalDataSourceProvider } from '../src/integrations/local-data-source-provider.js';
@@ -33,6 +36,7 @@ export const SCHEMA: ExtractionSchemaSnapshot = {
   modelName: '供应链本体',
   releaseCode: 'REL-TEST-1',
   releaseVersionNo: 'v1.0',
+  schemaDigest: 'digest-rel-test-1',
   entityTypes: [
     {
       objectKey: 'Supplier',
@@ -84,6 +88,15 @@ export const SCHEMA: ExtractionSchemaSnapshot = {
       enabledStatus: '启用',
     },
   ],
+};
+
+/** 抽取溯源事实夹具：本地确定性规则适配器口径（confidence 恒为 1） */
+export const PROVENANCE: AboxProvenanceContext = {
+  extractionTaskId: 'ETASK-TEST-1',
+  extractedAt: ACTOR.now,
+  sourceVersion: ACTOR.now,
+  sourceCaliber: ABOX_SOURCE_CALIBER_RULE,
+  confidence: ABOX_CONFIDENCE_DETERMINISTIC,
 };
 
 /** 确定性标注行夹具：一个供应商、一个物料、一条供应链接 */

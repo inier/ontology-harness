@@ -1,6 +1,7 @@
 import {
   DomainError,
   ERROR_CODES,
+  type AboxProvenance,
   type BaseRecord,
   type ObjectStatus,
 } from '@ontology-harness/contracts';
@@ -9,7 +10,7 @@ import {
  * 聚合根 本体对象实例（yaml/m1 L595~L652，AGG-ONTOLOGY-OBJECT-INSTANCE，ABox Object）。
  * 字段与 INV-18 逐字取自 yaml；attributeValues 为「k=v;k=v」文本（yaml type String）。
  */
-export interface OntologyObjectInstanceRecord extends BaseRecord {
+export interface OntologyObjectInstanceRecord extends BaseRecord, AboxProvenance {
   objectInstanceCode: string;
   kbCode: string;
   modelCode: string;
@@ -65,24 +66,39 @@ export function objectMergeKey(
   return `${kbCode}#${objectTypeKey}#${normalizeCanonicalName(canonicalName)}`;
 }
 
-/** 属性值文本序列化：按键升序拼「k=v;k=v」，保证同一对象重复抽取结果稳定可比 */
+/**
+ * 属性值文本序列化：按键升序拼「k=v;k=v」，保证同一对象重复抽取结果稳定可比。
+ * 键值中的 `%` `;` `=` 按百分号转义（S-01），否则含分隔符的属性值在反序列化时被截断/错配。
+ */
 export function serializeAttributeValues(values: Readonly<Record<string, string>>): string {
   return Object.keys(values)
     .sort()
-    .map((key) => `${key}=${values[key]}`)
+    .map((key) => `${escapeAttributeToken(key)}=${escapeAttributeToken(values[key])}`)
     .join(';');
 }
 
-/** 属性值文本反序列化：非法片段跳过，不抛错（抽取结果可能含残缺标注） */
+/** 属性值文本反序列化：非法片段跳过，不抛错（抽取结果可能含残缺标注）；无转义序列的历史文本按原样解析 */
 export function parseAttributeValues(text: string | undefined): Record<string, string> {
   const values: Record<string, string> = {};
   if (text === undefined || text.trim().length === 0) return values;
   for (const segment of text.split(';')) {
     const separator = segment.indexOf('=');
     if (separator <= 0) continue;
-    const key = segment.slice(0, separator).trim();
+    const key = unescapeAttributeToken(segment.slice(0, separator)).trim();
     if (key.length === 0) continue;
-    values[key] = segment.slice(separator + 1).trim();
+    values[key] = unescapeAttributeToken(segment.slice(separator + 1)).trim();
   }
   return values;
+}
+
+const ATTRIBUTE_ESCAPES: Readonly<Record<string, string>> = { '%': '%25', ';': '%3B', '=': '%3D' };
+const ATTRIBUTE_UNESCAPES: Readonly<Record<string, string>> = { '%25': '%', '%3B': ';', '%3D': '=' };
+
+function escapeAttributeToken(token: string): string {
+  return token.replace(/[%;=]/g, (char) => ATTRIBUTE_ESCAPES[char] ?? char);
+}
+
+/** 单趟还原三种转义序列，避免先还原 %25 导致二次解码；其余 % 序列原样保留 */
+function unescapeAttributeToken(token: string): string {
+  return token.replace(/%25|%3B|%3D/g, (sequence) => ATTRIBUTE_UNESCAPES[sequence] ?? sequence);
 }
