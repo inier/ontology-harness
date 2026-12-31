@@ -41,6 +41,7 @@
   "dependencies": {
     "@ontology-harness/contracts": "workspace:*",
     "@ontology-harness/knowledge-base": "workspace:*",
+    "@ontology-harness/ontology-modeling": "workspace:*",
     "@ontology-harness/ui-knowledge": "workspace:*"
   }
 }

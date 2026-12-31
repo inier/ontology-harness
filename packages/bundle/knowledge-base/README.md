@@ -1,17 +1,21 @@
 # @ontology-harness/knowledge-base-bundle
 
-知识库域（D2 / Slice 3）的 **DSH 组合包**：把知识库 Host 插件与 Client 界面插件组合挂载，
-**不修改 DSH 核心配置**（C-01）。
+知识库域（D2 / Slice 3 解析索引检索 + Slice 4 ABox 与作废链路）的 **DSH 组合包**：
+把知识库 Host 插件与 Client 界面插件组合挂载，**不修改 DSH 核心配置**（C-01）。
 
 ## 挂载清单
 
 | 半区 | 被挂载包 | id | 贡献 |
 | --- | --- | --- | --- |
-| host | `@ontology-harness/knowledge-base` | `knowledge-base` | 服务键 `knowledgeBase` + 10 个 `kb_*` 工具 |
-| client | `@ontology-harness/ui-knowledge` | `ui-knowledge` | 菜单 `menu-kb`（五个已实现叶子）+ 5 个界面（S05~S09） |
+| host | `@ontology-harness/knowledge-base` | `knowledge-base` | 服务键 `knowledgeBase` + 16 个 `kb_*` 工具 |
+| client | `@ontology-harness/ui-knowledge` | `ui-knowledge` | 菜单 `menu-kb`（六个叶子全部有屏幕）+ 6 个界面（S05~S10） |
 
-MU 第六个叶子 `menu-kb-graph-query`（S10 / Q-06）属 Slice 4 非目标，不贡献死菜单项，
-剔除项与理由在 Client 包 `src/menus.ts` 中显式登记。
+Slice 4 补齐 S10（`frmOntologyGraphQuery` / Q-06）后，MU 六个叶子与 yaml 副本一致，
+不再剔除任何叶子，`src/menus.ts` 中的剔除登记随之移除。
+
+组合包另依赖 `@ontology-harness/ontology-modeling`（D1），**只用于端到端演示与集成测试的组合根装配**：
+把 D1 的可用发布版本编译 Schema 端口注入知识库 Host 插件。它不是本组合包挂载的插件，
+`dsh.bundle.plugins` 与 `cordis.patch.yml` 仍只有上述两行；两个 Host 包之间不产生直接依赖（C-03）。
 
 ## 声明与补丁
 
@@ -27,7 +31,7 @@ MU 第六个叶子 `menu-kb-graph-query`（S10 / Q-06）属 Slice 4 非目标，
 
 `tests/bundle.test.ts` 读取 `cordis.patch.yml`，断言补丁为操作数组、两行 `id/name` 与清单一致、
 行内不含非 DSH 字段，并核对三处声明（代码清单 / `dsh.bundle` / 补丁）以及被挂载包的 `dsh.plugin`、
-`dsh.client` 入口逐项一致，另在本地 ctx 桩上同时装载两个插件验证服务贡献与工具注册。
+`dsh.client` 入口逐项一致，另在本地 ctx 桩上同时装载两个插件验证服务贡献与 16 个工具注册。
 补丁解析只实现本包用到的 `- insert:` 子集，不复用 D1 的受限 YAML 编解码器，保持知识库域包独立性（C-03）。
 
 DSH 运行时未引入，装载验证基于本地最小契约桩，**未在真实 DSH 运行时中装载验证**。
@@ -44,11 +48,29 @@ DSH 运行时未引入，装载验证基于本地最小契约桩，**未在真�
   （REF-04 / REF-07 整批回滚 / INV-20 / 前置条件）、解析失败不回滚录入、
   LJ-07 停用事件经 `ctx.emit` 发出且联动计数如实为 0、接入凭据只以脱敏字段离开 Host、
   REP-02 CSV/XLSX 真实字节，以及 JSON 文件仓储重载后界面仍读到同一批数据。
-- `src/e2e-demo.ts` + `scripts/e2e.mjs`：可运行的端到端演示，逐个执行 **MU 17 个行动点**并覆盖关键异常与边界，
-  产出离线 HTML（`kb-demo.html`）、逐步日志（`kb-demo.log`）、JSON 报告（`kb-demo-report.json`）
-  与 REP-02 CSV/XLSX 导出文件；任一步失败返回非零退出码。
-  Slice 4 非目标行动点（`actKbVoid` / `actDocVoid`）如实被拒绝并留痕，不静默跳过；
-  图谱增强按扩展点降级为普通 RAG。演示使用临时随机密钥与显式标注的占位口令，不含真实凭据。
+  Slice 4 追加「ABox 抽取链经组合包配置接线」一组：经 `KnowledgePluginConfig` 注入
+  `extractionSchemaPort`（D1 发布版本适配器）、`graphStoreProvider`、`ontologyModelQueryPort`、
+  `agentAppBindingQueryPort`，断言解析即触发 B-09/B-10 并投影、图存储故障只降级不阻塞、
+  FUNC-29 联动 B-12/B-11 且 INV-18 保留其他来源实例、R-01 有效绑定阻止 FUNC-10 与解除后 LJ-11 级联，
+  以及缺省配置下 R-05 跳过抽取、作废任务记录「未装配本体图存储」跳过原因。
+- `src/e2e-demo.ts` + `scripts/e2e.mjs`：可运行的端到端演示，逐个执行 **MU 19 个行动点**并覆盖关键异常与边界，
+  任一步失败返回非零退出码。演示使用临时随机密钥与显式标注的占位口令，不含真实凭据。
+
+### 演示的两套插件配置
+
+同一份步骤台账与行动点覆盖集下跑两条链路，各自独立仓储与组合根（互不污染统计口径）：
+
+| 组合 | 配置 | 覆盖 |
+| --- | --- | --- |
+| A 纯解析索引 | `chunkSize=20`，不装配抽取链与图存储 | 弹窗与脱敏回填、数据源同步、异步解析成功/失败、REP-02 查询导出、普通 RAG 与图谱增强降级、权限拒绝、FUNC-29/FUNC-10 作废（B-11 计数为 0）、空结果 S10 |
+| B ABox 全链路 | `chunkSize=200`，装配 D1 发布版本端口 + 本地规则抽取 + 本地图存储 | R-05 发布前跳过 → D1 发布 → B-09/B-10 抽取建链与投影 → 图存储故障降级 → 图谱增强一跳扩展 → Q-06/REP-06 查询与双表导出 → FUNC-29（B-12/B-11 + INV-18 隔离）→ FUNC-10（R-01 边界 + LJ-11 级联） |
+
+分块上限必须分开：标注行（`[对象] …` / `[链接] …`）要整行落在同一分块才能被按行解析，
+而组合 A 的 `chunkSize=20` 恰好把两段正文切成 2 块以演示 S09 本地分页，两者不能共用一个值。
+
+产物：`kb-demo.html`（组合 A 六屏）、`kb-demo-abox.html`（组合 B 六屏）、`kb-demo.log`、
+`kb-demo-report.json`（含 `aboxHtmlPath`）、REP-02 CSV/XLSX 与 REP-06 XLSX（双表）/CSV（仅对象主表）。
+两份 HTML 的渲染状态一律取自 Client 控制器当前态，不写死样例数据。
 
 ```bash
 pnpm --filter @ontology-harness/knowledge-base-bundle test

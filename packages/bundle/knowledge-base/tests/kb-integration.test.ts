@@ -7,21 +7,36 @@ import {
   DomainError,
   ERROR_CODES,
   KNOWLEDGE_BASE_DISABLED,
+  KNOWLEDGE_BASE_VOIDED,
+  KNOWLEDGE_DOCUMENT_VOIDED,
+  ONTOLOGY_EXTRACTION_DEGRADED,
+  ONTOLOGY_INSTANCES_INVALIDATED,
   REP02_COLUMN_LABELS,
   REP02_EXPORT_FORMATS,
   REP02_RESULT_COLUMNS,
   type CordisContextLike,
   type DocExportView,
+  type GraphQueryView,
+  type KnowledgeBaseBindingView,
   type KnowledgeBaseDisabledEvent,
+  type KnowledgeBaseView,
   type KnowledgeClientGateway,
   type KnowledgeDataSourceView,
   type ParseDocumentView,
   type ToolDefinitionLike,
   type UploadDocumentView,
+  type VoidDocumentResultView,
+  type VoidKnowledgeBaseView,
 } from '@ontology-harness/contracts';
 import {
+  GRAPH_STORE_NOT_CONFIGURED_REASON,
+  GRAPH_STORE_UNAVAILABLE_REASON,
   KNOWLEDGE_SERVICE_KEY,
   KnowledgeApi,
+  LocalGraphStoreProvider,
+  LocalIndexStore,
+  LocalRetrievalProvider,
+  LocalVectorIndexProvider,
   createKnowledgeClientGateway,
   createKnowledgePlugin,
   createJsonFileKnowledgeStore,
@@ -29,6 +44,13 @@ import {
   type KnowledgePluginConfig,
   type KnowledgeStore,
 } from '@ontology-harness/knowledge-base';
+import {
+  OntologyApi,
+  OntologyModelQueryAdapter,
+  PublishedReleaseExtractionSchemaAdapter,
+  createMemoryStore,
+  type ElementInput,
+} from '@ontology-harness/ontology-modeling';
 import {
   KNOWLEDGE_SCREENS,
   createKnowledgeUiController,
@@ -422,7 +444,7 @@ describe('JSON 文件仓储与渲染产物', () => {
     expect(second.ui.dataSourceList.state().rows[0]?.accessConfigMasked).toContain('"token":"***"');
   });
 
-  it('五屏 HTML 取自真实 Host 状态，含逐字 MU 布局与全部行动点', () => {
+  it('六屏 HTML 取自真实 Host 状态，含逐字 MU 布局与全部行动点', () => {
     const harness = load();
     const { kbCode } = seedIndexed(harness);
     harness.ui.invoke('frmKbDocQuery', 'actDocQuery');
@@ -479,5 +501,235 @@ describe('JSON 文件仓储与渲染产物', () => {
       expect(html).toContain(`data-screen-id="${screen.screenId}"`);
       for (const action of screen.actions) expect(html).toContain(`data-action-id="${action.actionId}"`);
     }
+  });
+});
+
+const ABOX_MODEL_NAME = '供应链本体';
+/** 标注行必须整行落在同一分块，故 ABox 组合把分块上限放大到 200 */
+const ABOX_CHUNK_SIZE = 200;
+const ABOX_ELEMENTS: ElementInput[] = [
+  { elementType: '对象类型', elementKey: 'Supplier', elementName: '供应商', definitionContent: '供应商对象类型', enabledStatus: '启用' },
+  { elementType: '对象类型', elementKey: 'Material', elementName: '物料', definitionContent: '物料对象类型', enabledStatus: '启用' },
+  { elementType: '属性类型', elementKey: 'supplierName', elementName: '供应商名称', parentDefKey: 'Supplier', definitionContent: '供应商名称属性', enabledStatus: '启用' },
+  { elementType: '属性类型', elementKey: 'materialCode', elementName: '物料编码', parentDefKey: 'Material', definitionContent: '物料编码属性', enabledStatus: '启用' },
+  { elementType: '链接类型', elementKey: 'supplies', elementName: '供应关系', relatedDefKey: 'Supplier->Material', definitionContent: '供应商供应物料', enabledStatus: '启用' },
+  { elementType: '接口', elementKey: 'ISupplier', elementName: '供应商接口', parentDefKey: 'Supplier', relatedDefKey: 'supplierName', definitionContent: '供应商接口契约', enabledStatus: '启用' },
+  { elementType: '操作类型', elementKey: 'renameSupplier', elementName: '重命名供应商', parentDefKey: 'Supplier', relatedDefKey: 'supplierName', definitionContent: '写回供应商名称', enabledStatus: '启用' },
+  { elementType: '函数', elementKey: 'supplierLabel', elementName: '供应商标签', relatedDefKey: 'supplierName', definitionContent: '拼接供应商标签', enabledStatus: '启用' },
+];
+const ABOX_DOC_TEXT = [
+  '[对象] Supplier | ACME 供应商 | supplierName=ACME 供应商',
+  '[对象] Material | 螺栓 | materialCode=M8',
+  '[链接] supplies | Supplier:ACME 供应商 -> Material:螺栓',
+].join('\n');
+const ISOLATED_DOC_TEXT = [
+  '[对象] Supplier | 宏远供应商 | supplierName=宏远供应商',
+  '宏远供应商供应螺栓类物料，资质等级=B级。',
+].join('\n');
+
+interface AboxHarness extends Harness {
+  graphStore: LocalGraphStoreProvider;
+  bindings: { set(items: readonly KnowledgeBaseBindingView[]): void };
+  modelCode: string;
+  releaseCode: string;
+}
+
+/** 组合根装配 D1 发布版本端口 + 图存储：两个 Host 包只经组合包相遇，不互相依赖 */
+function loadAbox(): AboxHarness {
+  const ontologyStore = createMemoryStore();
+  const ontologyApi = new OntologyApi(ontologyStore);
+  const modelActor = { actorId: 'kb-it', roles: ['ROLE-01'] };
+  const model = ontologyApi.createModel(modelActor, {
+    modelName: ABOX_MODEL_NAME,
+    businessDomain: '供应链',
+    elementDefinitions: ABOX_ELEMENTS,
+  });
+  ontologyApi.validateModel(modelActor, { modelCode: model.modelCode });
+  const published = ontologyApi.publishModel(modelActor, { modelCode: model.modelCode, releaseVersionNo: 'v1.0' });
+
+  const store = createMemoryKnowledgeStore();
+  const indexStore = new LocalIndexStore();
+  const docType = (docCode: string) =>
+    store.documents.list().find((doc) => doc.docCode === docCode)?.docType;
+  const graphStore = new LocalGraphStoreProvider(indexStore, docType);
+  let bindings: readonly KnowledgeBaseBindingView[] = [];
+  const harness = load({
+    store,
+    indexProvider: new LocalVectorIndexProvider(indexStore),
+    retrievalProvider: new LocalRetrievalProvider(indexStore, docType),
+    graphStoreProvider: graphStore,
+    extractionSchemaPort: new PublishedReleaseExtractionSchemaAdapter(ontologyStore),
+    ontologyModelQueryPort: new OntologyModelQueryAdapter(ontologyStore),
+    agentAppBindingQueryPort: {
+      listKnowledgeBaseBindings: (kbCode) => bindings.filter((item) => item.bindingTargetKey === kbCode),
+    },
+    chunkOptions: { chunkSize: ABOX_CHUNK_SIZE },
+  });
+  return {
+    ...harness,
+    graphStore,
+    bindings: { set: (items) => { bindings = [...items]; } },
+    modelCode: model.modelCode,
+    releaseCode: published.release.releaseCode,
+  };
+}
+
+function seedAboxKb(harness: AboxHarness): string {
+  const { ui } = harness;
+  ui.invoke('frmKbList', 'actKbAdd');
+  ui.kbList.setDialogValue('kbName', KB_NAME);
+  ui.kbList.setDialogValue('ontologyEnabled', '启用');
+  ui.kbList.setDialogValue('ontologyModelCode', harness.modelCode);
+  const kbCode = (ui.invoke('frmKbList', 'actKbSave').data as KnowledgeBaseView).kbCode;
+  ui.kbList.select(kbCode);
+  ui.invoke('frmKbList', 'actKbToggle');
+  return kbCode;
+}
+
+function parseAboxDoc(harness: AboxHarness, kbCode: string, docName: string, content: string): ParseDocumentView {
+  const { ui } = harness;
+  ui.invoke('frmKbDocumentList', 'actDocUpload');
+  ui.documentList.setDialogValue('kbCode', kbCode);
+  ui.documentList.setDialogValue('docName', docName);
+  ui.documentList.setDialogValue('docType', 'MARKDOWN');
+  ui.documentList.setDialogValue('fileSource', 'manual://abox.md');
+  const uploaded = ui.invoke('frmKbDocumentList', 'actDocSave', { fileSizeKb: 12, content }).data as UploadDocumentView;
+  ui.documentList.select(uploaded.document.docCode);
+  return ui.invoke('frmKbDocumentList', 'actDocParse').data as ParseDocumentView;
+}
+
+describe('ABox 抽取链经组合包配置接线（D1 发布版本端口 + 本体图存储）', () => {
+  it('解析即触发 B-09/B-10：实例落库、图谱投影，S10 与工具同口径', () => {
+    const harness = loadAbox();
+    const kbCode = seedAboxKb(harness);
+    const parsed = parseAboxDoc(harness, kbCode, '供应商准入制度（本体标注）', ABOX_DOC_TEXT);
+    expect(parsed.document.docStatus).toBe('已索引');
+    expect(parsed.extractionTask?.taskStatus).toBe('成功');
+    expect(parsed.extractionTask?.objectCount).toBe(2);
+    expect(parsed.extractionTask?.linkCount).toBe(1);
+    expect(parsed.extractionTask?.releaseCode).toBe(harness.releaseCode);
+    expect(parsed.extractionTask?.skipReason).toBeUndefined();
+    expect(harness.store.objectInstances.list()).toHaveLength(2);
+    expect(harness.store.linkInstances.list()).toHaveLength(1);
+    expect(harness.graphStore.listObjects(kbCode)).toHaveLength(2);
+    expect(harness.graphStore.listLinks(kbCode)).toHaveLength(1);
+
+    const queried = harness.ui.invoke('frmOntologyGraphQuery', 'actGraphQuery').data as GraphQueryView;
+    expect(queried.total).toBe(2);
+    expect(queried.summary).toEqual({ objectInstanceCount: 2, validLinkInstanceCount: 1 });
+    expect(queried.rows.every((row) => row.modelName === ABOX_MODEL_NAME)).toBe(true);
+    expect(queried.links[0]?.linkTypeKey).toBe('supplies');
+    const viaTool = tool(harness, 'kb_graph_query').handler({ kbCode }) as GraphQueryView;
+    expect(viaTool.total).toBe(queried.total);
+    expect(viaTool.summary).toEqual(queried.summary);
+
+    harness.ui.searchTest.setKb(kbCode);
+    harness.ui.searchTest.setKeyword('ACME');
+    harness.ui.invoke('frmKbSearchTest', 'actKbSearch');
+    const normalHits = harness.ui.searchTest.state().total;
+    harness.ui.searchTest.setGraphEnhanced(true);
+    const enhanced = harness.ui.invoke('frmKbSearchTest', 'actKbSearch');
+    expect(enhanced.message).toContain('（本体图谱增强）');
+    expect(harness.ui.searchTest.state().degraded).toBe(false);
+    expect(harness.ui.searchTest.state().total).toBeGreaterThanOrEqual(normalHits);
+  });
+
+  it('图存储故障只降级图谱投影，解析索引与增强检索不被阻塞', () => {
+    const harness = loadAbox();
+    const kbCode = seedAboxKb(harness);
+    harness.graphStore.setAvailable(false);
+    const parsed = parseAboxDoc(harness, kbCode, '宏远供应商资质', ISOLATED_DOC_TEXT);
+    expect(parsed.document.docStatus).toBe('已索引');
+    expect(parsed.extractionTask?.taskStatus).toBe('成功');
+    expect(parsed.extractionTask?.objectCount).toBe(1);
+    expect(parsed.extractionTask?.skipReason).toBe(GRAPH_STORE_UNAVAILABLE_REASON);
+    expect(harness.store.objectInstances.list()).toHaveLength(1);
+    expect(harness.graphStore.listObjects(kbCode)).toHaveLength(0);
+    expect(harness.emitted.map((item) => item.eventName)).toContain(ONTOLOGY_EXTRACTION_DEGRADED);
+
+    harness.graphStore.setAvailable(true);
+    harness.ui.searchTest.setKb(kbCode);
+    harness.ui.searchTest.setKeyword('宏远');
+    harness.ui.searchTest.setGraphEnhanced(true);
+    expect(harness.ui.invoke('frmKbSearchTest', 'actKbSearch').ok).toBe(true);
+    expect(harness.ui.searchTest.state().retrievalMode).toBe('本体图谱增强');
+    expect(harness.ui.searchTest.state().degraded).toBe(false);
+  });
+
+  it('FUNC-29 作废联动 B-12/B-11，INV-18 保留其他来源实例', () => {
+    const harness = loadAbox();
+    const kbCode = seedAboxKb(harness);
+    const annotated = parseAboxDoc(harness, kbCode, '供应商准入制度（本体标注）', ABOX_DOC_TEXT);
+    parseAboxDoc(harness, kbCode, '宏远供应商资质', ISOLATED_DOC_TEXT);
+    harness.ui.documentList.select(annotated.document.docCode);
+    const voided = harness.ui.invoke('frmKbDocumentList', 'actDocVoid').data as VoidDocumentResultView;
+    expect(voided.document.docStatus).toBe('已作废');
+    expect(voided.document.indexDocId).toBeUndefined();
+    expect(voided.task.taskStatus).toBe('成功');
+    expect(voided.task.skipReason).toBeUndefined();
+    expect(voided.invalidatedObjectCount).toBe(2);
+    expect(voided.invalidatedLinkCount).toBe(1);
+    expect(voided.documentCount).toBe(1);
+    expect(voided.indexedDocumentCount).toBe(1);
+    expect(
+      harness.store.objectInstances.list().filter((item) => item.objectStatus === '有效').map((item) => item.canonicalName),
+    ).toEqual(['宏远供应商']);
+    expect(harness.graphStore.listObjects(kbCode).every((node) => node.objectStatus === '失效')).toBe(true);
+    expect(harness.graphStore.listLinks(kbCode).every((edge) => edge.linkStatus === '失效')).toBe(true);
+    expect(harness.emitted.map((item) => item.eventName)).toContain(KNOWLEDGE_DOCUMENT_VOIDED);
+
+    harness.ui.ontologyGraphQuery.setCondition('objectStatus', '有效');
+    const valid = harness.ui.invoke('frmOntologyGraphQuery', 'actGraphQuery').data as GraphQueryView;
+    expect(valid.total).toBe(1);
+    expect(valid.summary).toEqual({ objectInstanceCount: 1, validLinkInstanceCount: 0 });
+  });
+
+  it('R-01 有效绑定阻止 FUNC-10，解除后级联作废并发出 LJ-11 事件', () => {
+    const harness = loadAbox();
+    const kbCode = seedAboxKb(harness);
+    parseAboxDoc(harness, kbCode, '供应商准入制度（本体标注）', ABOX_DOC_TEXT);
+    harness.ui.kbList.select(kbCode);
+    harness.ui.invoke('frmKbList', 'actKbToggle');
+    harness.bindings.set([
+      { bindingType: '知识库', bindingTargetKey: kbCode, bindingStatus: '有效', appCode: 'APP-IT', appStatus: '已发布', refHealthStatus: '正常' },
+    ]);
+    const blocked = harness.ui.invoke('frmKbList', 'actKbVoid');
+    expect(blocked.ok).toBe(false);
+    expect(blocked.code).toBe(ERROR_CODES.PRECONDITION_FAILED);
+    expect(blocked.message).toBe('请先解除应用能力绑定或重新发布应用后再作废知识库');
+    expect(harness.store.knowledgeBases.list()[0]?.kbStatus).toBe('已停用');
+    expect(harness.store.objectInstances.list().every((item) => item.objectStatus === '有效')).toBe(true);
+
+    harness.bindings.set([]);
+    const voided = harness.ui.invoke('frmKbList', 'actKbVoid').data as VoidKnowledgeBaseView;
+    expect(voided.kbStatus).toBe('已作废');
+    expect(voided.voidedDocumentCount).toBe(1);
+    expect(voided.invalidatedObjectCount).toBe(2);
+    expect(voided.invalidatedLinkCount).toBe(1);
+    expect(harness.store.documents.list().every((item) => item.docStatus === '已作废')).toBe(true);
+    expect(harness.store.dataSources.list()).toHaveLength(0);
+    const emitted = harness.emitted.map((item) => item.eventName);
+    expect(emitted).toContain(ONTOLOGY_INSTANCES_INVALIDATED);
+    expect(emitted).toContain(KNOWLEDGE_BASE_VOIDED);
+  });
+
+  it('缺省插件配置保持纯解析索引：R-05 跳过抽取，作废记录未装配图存储', () => {
+    const harness = load();
+    const { docCode } = seedIndexed(harness);
+    const skipped = harness.store.extractionTasks.list()[0];
+    expect(skipped?.taskStatus).toBe('成功');
+    expect(skipped?.objectCount).toBe(0);
+    expect(skipped?.skipReason).toContain('知识库本体抽取条件校验不通过');
+    expect(harness.store.objectInstances.list()).toHaveLength(0);
+
+    harness.ui.documentList.select(docCode);
+    const voided = harness.ui.invoke('frmKbDocumentList', 'actDocVoid').data as VoidDocumentResultView;
+    expect(voided.document.docStatus).toBe('已作废');
+    expect(voided.invalidatedObjectCount).toBe(0);
+    expect(voided.invalidatedLinkCount).toBe(0);
+    expect(voided.task.skipReason).toBe(GRAPH_STORE_NOT_CONFIGURED_REASON);
+    expect(() =>
+      tool(harness, 'kb_extraction_task_run').handler({ extractionTaskId: skipped?.extractionTaskId ?? '' }),
+    ).toThrowError('本体抽取任务不处于待执行状态');
   });
 });

@@ -181,7 +181,7 @@ describe('知识库域 DSH 组合包声明一致性', () => {
     };
     createKnowledgePlugin({ store: createMemoryKnowledgeStore() }).apply(ctx);
     expect(hostJson.dsh.plugin.tools).toEqual(registered.map((tool) => tool.name));
-    expect(registered).toHaveLength(10);
+    expect(registered).toHaveLength(16);
   });
 
   it('Client 插件 manifest 的入口、菜单与屏幕清单与代码一致', () => {
@@ -195,7 +195,7 @@ describe('知识库域 DSH 组合包声明一致性', () => {
 });
 
 describe('知识库组合包装载（本地 DSH 契约桩，未在真实 DSH 运行时验证）', () => {
-  it('两个插件同时装载后贡献两个服务并注册 10 个工具', () => {
+  it('两个插件同时装载后贡献两个服务并注册 16 个工具', () => {
     const provided = new Map<string, unknown>();
     const registered: ToolDefinitionLike[] = [];
     const ctx: CordisContextLike = {
@@ -207,7 +207,7 @@ describe('知识库组合包装载（本地 DSH 契约桩，未在真实 DSH 运
     createKnowledgePlugin({ store: createMemoryKnowledgeStore() }).apply(ctx);
     uiKnowledgePlugin.apply(ctx);
     expect([...provided.keys()]).toEqual([KNOWLEDGE_SERVICE_KEY, KNOWLEDGE_UI_SERVICE_KEY]);
-    expect(registered).toHaveLength(10);
+    expect(registered).toHaveLength(16);
     expect(provided.get(KNOWLEDGE_UI_SERVICE_KEY)).toBe(knowledgeClientManifest);
   });
 

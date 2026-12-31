@@ -8,6 +8,7 @@ const outDir = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'knowledge-base-dem
 const report = runKbDemo(outDir);
 console.log(`产物目录：${outDir}`);
 console.log(`HTML：${report.htmlPath}`);
+console.log(`ABox HTML：${report.aboxHtmlPath}`);
 console.log(`日志：${report.logPath}`);
 console.log(`报告：${report.reportPath}`);
 for (const path of report.exportPaths) {

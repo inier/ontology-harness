@@ -10,7 +10,7 @@ yaml 未建模或口径不同的增补项单独标注 `sourceRef` / `openItemRef
 | `base-record.ts` | 默认字段 `id/createdAt/updatedAt/createdBy/updatedBy/flag`、`touchRecord`、`markDeleted`、`generateCode` | 工单架构约束 3 |
 | `errors.ts` | `DomainError { code, message, details }`、`ERROR_CODES`（含 INV-18/INV-19）、`isDomainError` | M1/M3 violationMessage |
 | `behaviors.ts` | 31 条行为台账（D1 14 条 + D2 17 条：FUNC-06~11/29/33/34、Q-02/Q-06、B-07/B-09~B-13），含 ownerAggregate / requiredPermissions / syncTriggers | M2 |
-| `permissions.ts` | ROLE-01/02、ROLE-AUTO-01/02 与 29 条权限，`findRole` / `permissionsOfRoles` | M5 |
+| `permissions.ts` | ROLE-01/02、ROLE-AUTO-01/02 与 30 条权限，`findRole` / `permissionsOfRoles` | M5 |
 | `report-rep01.ts` | REP-01 参数 C01~C06、10 列结果列与中文表头、排序与分页口径；§5.2.1 增补口径（见下） | M7 + 需求 §5.2.1 |
 | `report-rep02.ts` | REP-02 参数 C01~C06、11 列结果列与中文表头、排序与分页口径；§5.2.2 增补口径 | M7 + 需求 §5.2.2 |
 | `report-rep06.ts` | REP-06 参数 C01~C06、11 列结果列与中文表头、J01~J05 关联、linkAgg 预聚合、排序与分页；§5.2.6 增补口径（见下） | M7 + 需求 §5.2.6 |
@@ -21,6 +21,7 @@ yaml 未建模或口径不同的增补项单独标注 `sourceRef` / `openItemRef
 | `knowledge-base-port.ts` | LJ-07 知识库侧端口 `KnowledgeBaseBindingPort`、默认实现 `EventOnlyKnowledgeBaseBindingPort` | M2 B-06 / M3 R-04 |
 | `agent-app-binding-query-port.ts` | R-01 只读查询端口 `AgentAppBindingQueryPort`、绑定/应用状态投影枚举、默认实现 `EmptyAgentAppBindingQueryPort` | M3 R-01 + M1 D4 属性 |
 | `ontology-extraction-port.ts` | B-09 抽取输入端口 `OntologyExtractionSchemaPort`、`ExtractionSchemaSnapshot`、默认实现 `UnavailableExtractionSchemaPort` | M2 B-09 + M3 R-05 |
+| `ontology-model-query-port.ts` | Q-06 J02 模型名称只读端口 `OntologyModelQueryPort`、默认实现 `EmptyOntologyModelQueryPort`（LEFT JOIN 缺失落 null） | M7 REP-06 J02 |
 | `events.ts` | `ONTOLOGY_RELEASE_INVALIDATED` 事件契约与 `InMemoryEventSink` | M2 B-06 |
 | `knowledge-events.ts` | `KnowledgeDomainEvent` 联合（LJ-07 停用、LJ-11 知识库作废、LJ-12 文档作废、B-11 失效明细、B-09 抽取降级）与 `InMemoryKnowledgeEventSink` | M2 B-06/B-09/B-11/B-12 + 需求 §4.1 |
 | `dsh-contracts.ts` | DSH / Cordis 最小本地类型契约（`provide` / `tools.register` / `emit`、Client 与 Bundle 清单类型） | 工单架构约束 1 |

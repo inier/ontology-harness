@@ -1,8 +1,10 @@
 # ontology-harness
 
-本体驱动 Harness 的 DSH 插件 monorepo。当前交付 **阶段三 Slice 3：知识库域（D2）核心链路**
+本体驱动 Harness 的 DSH 插件 monorepo。当前交付 **阶段三 Slice 3 + Slice 4：知识库域（D2）端到端链路**
 （知识库/数据源/文档维护、四种接入方式、多模态异步解析任务与文档状态机、分块与向量索引、
-普通 RAG 检索、Q-02 / REP-02 查询与导出、S05~S09 完整界面），
+普通 RAG 检索、Q-02 / REP-02 查询与导出；Slice 4 追加 D1 发布版本 Schema 驱动的 B-09/B-10 ABox
+对象与链接实例、图谱投影与增强检索、FUNC-29/FUNC-10 作废与 B-12/B-11 清理失效、
+Q-06 / REP-06 图谱查询与双表导出、S05~S10 完整界面），
 并已合并 **Slice P：可运行平台基座**（锁定 DSH 运行时 + `ontology-harness` profile + 一键安装/启动/停止/冒烟），
 把插件组合成可浏览器访问的平台实例。
 Slice 2 的本体建模域（D1）端到端收口已交付并在本仓库内保留，两个域各自独立成包（C-03）。
@@ -11,7 +13,8 @@ Slice P 不新增业务功能，Slice 3~8 的域能力与回归都以本基座�
 语义唯一来源是仓库根目录 `yaml/` 下的七模型（M1/M2/M3/M5/M6/M7/MU）。代码中的枚举、字段、状态机、
 校验项、权限、报表口径、屏幕元素与界面操作点均逐条溯源到 yaml 编号；yaml 只在开发期作为规格读取，
 **不作为运行期依赖解析**。需求规格说明书中 yaml 未建模的差异以 `supplementRef` / `openItemRef`
-显式标注为增补口径（D1：OPEN-01~04；D2：§5.2.2 关键词/文件大小范围/分组汇总/导出/分页与空值位置），
+显式标注为增补口径（D1：OPEN-01~04；D2：§5.2.2 关键词/文件大小范围/分组汇总/导出/分页与空值位置，
+§5.2.6 链接类型与状态过滤/关键词 OR 双字段/顶部汇总/XLSX 双表与 CSV 单表），
 不冒充 yaml 建模内容。
 
 ## 目录结构
@@ -19,16 +22,19 @@ Slice P 不新增业务功能，Slice 3~8 的域能力与回归都以本基座�
 ```
 packages/
   shared/contracts          跨包契约：枚举、默认字段、错误、行为台账、权限、报表口径与增补、
-                            Client 界面/网关契约、B-06 跨域端口、DSH 最小类型契约、领域事件
+                            Client 界面/网关契约、B-06 跨域端口、抽取 Schema/模型查询/绑定查询端口、
+                            DSH 最小类型契约、领域事件
   ontology/modeling         D1 Host 服务插件：模型/规则/仓储/应用服务/读接口/资产导出/权限守卫/
                             工具/Client 网关/插件入口/smoke
   client/ui-ontology        D1 Client 界面插件：MU 菜单与 S01~S04 完整屏幕规格、21 行动点控制器、纯 TS 渲染器
   bundle/ontology-harness   D1 DSH 组合包：dsh.bundle + cordis.patch.yml，并承载 Host↔Client 真实链路集成与 UI 端到端演示
-  knowledge/knowledge-base  D2 Host 服务插件：知识库/数据源/文档/分块/解析任务模型与状态机、规则、仓储、
-                            应用服务、分块与索引、检索、REP-02 查询与导出、外部适配器契约与本地实现、
-                            凭据加解密与脱敏、权限守卫、10 个 kb_* 工具、Client 网关、插件入口
-  client/ui-knowledge       D2 Client 界面插件：MU menu-kb 与 S05~S09 完整屏幕规格、17 行动点控制器、纯 TS 渲染器
+  knowledge/knowledge-base  D2 Host 服务插件：知识库/数据源/文档/分块/解析任务/ABox 实例/抽取与作废任务模型与状态机、
+                            规则、仓储、应用服务、分块与索引、检索、REP-02/REP-06 查询与导出、
+                            抽取/失效/图投影服务、外部适配器契约与本地实现、
+                            凭据加解密与脱敏、权限守卫、16 个 kb_* 工具、Client 网关、插件入口
+  client/ui-knowledge       D2 Client 界面插件：MU menu-kb 与 S05~S10 完整屏幕规格、19 行动点控制器、纯 TS 渲染器
   bundle/knowledge-base     D2 DSH 组合包：dsh.bundle + cordis.patch.yml，并承载 Host↔Client 真实链路集成与知识库端到端演示
+                            （另依赖 D1 包，仅用于组合根装配抽取 Schema 端口，不挂载为插件）
 platform/                   平台装配层：运行时版本锁定、profile 安装、启动/停止/冒烟脚本与其单元测试
 yaml/                       七模型 YAML（语义来源，只读）
 ```
@@ -52,7 +58,7 @@ pnpm test:platform    # 只跑 platform/tests（不触网、不依赖真实 DSH�
 pnpm test:coverage    # 根聚合覆盖率（行/分支/函数/语句阈值 80%，含 platform）
 pnpm smoke            # 编译后运行 D1 Host 端到端 smoke（19 步真实断言，失败返回非零退出码）
 pnpm demo:ui          # 编译后运行 D1 UI 端到端演示（21 行动点，产出 HTML/日志/JSON 报告/CSV+XLSX）
-pnpm demo:kb          # 编译后运行 D2 知识库端到端演示（17 行动点，产出 HTML/日志/JSON 报告/REP-02 CSV+XLSX）
+pnpm demo:kb          # 编译后运行 D2 知识库端到端演示（19 行动点、两套插件配置，产出两份 HTML/日志/JSON 报告/REP-02+REP-06 导出）
 pnpm platform:install # 安装锁定版 DSH 运行时并组装 ontology-harness profile
 pnpm platform:start   # 后台启动 Web 平台，打印可访问地址（含 token）
 pnpm platform:stop    # 停止平台并有界等待端口释放
@@ -92,7 +98,7 @@ pnpm platform:stop
   该覆盖层只属平台基座，不进业务组合包。
 - 完整环境变量、装载机制、7 项断言口径与故障排查表见 [`platform/README.md`](platform/README.md)。
 
-## 本切片范围（Slice 3：知识库域 D2）
+## 本切片范围（Slice 3 + Slice 4：知识库域 D2）
 
 | 能力 | yaml 行为 / 需求编号 | 落地位置 |
 | --- | --- | --- |
@@ -104,37 +110,49 @@ pnpm platform:stop
 | 触发文档解析与索引 | FUNC-08 → B-07 | `KnowledgeApi.triggerParse` |
 | 异步解析任务执行、失败原因与重试计数 | B-07 / R-07 | `ParseWorker` + `ParseTask` 持久化 |
 | 分块（定长 + 重叠）与向量索引写入 | B-07 | `splitIntoChunks` + `IndexProvider` |
-| 普通 RAG 检索测试与图谱增强降级 | FUNC-11 | `KnowledgeSearchService` + `RetrievalProvider` |
+| 普通 RAG 检索测试与本体图谱增强（一跳扩展，不可用时降级） | FUNC-11 | `KnowledgeSearchService` + `RetrievalProvider` / `GraphStoreProvider` |
 | 文档与索引状态查询、分组汇总、排序分页 | Q-02 / REP-02 | `KnowledgeQueryService` |
 | REP-02 CSV/XLSX 导出 | 需求 §5.2.2 增补 | `services/export/` |
-| 界面支撑读接口（列表/详情/选项） | UI 原型 S05~S09 | `KnowledgeReadService` |
-| S05~S09 完整屏幕规格与 17 行动点交互 | MU / UI 原型 S05~S09 | `packages/client/ui-knowledge` |
-| Host↔Client 真实链路集成与端到端演示 | 工单验收 | `packages/bundle/knowledge-base` |
+| D1 可用发布版本编译 Schema 端口与 R-05 前置判定 | B-09 前置 / R-05 / LJ-09 | `OntologyExtractionSchemaPort`（D1 `PublishedReleaseExtractionSchemaAdapter` 注入）+ `rules/r05.ts` |
+| ABox 对象实例隔离合并与链接实例去重建链 | B-09 / B-10、INV-18 / INV-19 | `OntologyExtractionService` + `ExtractionWorker` |
+| 图谱投影镜像与图存储故障降级（不阻塞主链路） | B-09 步骤 4 / LJ-09 | `services/graph-projection.ts` + `GraphStoreProvider` |
+| 作废知识文档与异步清理（清索引 + 重算计数） | FUNC-29 → B-12 / LJ-12 | `DocumentService.voidDocument` + `VoidWorker` |
+| 本体实例失效（无其他有效来源才失效） | B-11 / LJ-11 / LJ-12 | `OntologyInvalidationService` |
+| 作废知识库（R-01 绑定边界 + 级联作废与停用数据源） | FUNC-10 → B-11 / LJ-11 | `KnowledgeBaseService.voidKnowledgeBase` + `rules/r01.ts` |
+| 本体对象与链接实例查询、顶部汇总、XLSX 双表 / CSV 单表导出 | Q-06 / REP-06 | `OntologyGraphQueryService` |
+| 界面支撑读接口（列表/详情/选项） | UI 原型 S05~S10 | `KnowledgeReadService` |
+| S05~S10 完整屏幕规格与 19 行动点交互 | MU / UI 原型 S05~S10 | `packages/client/ui-knowledge` |
+| Host↔Client 真实链路集成与端到端演示（两套插件配置） | 工单验收 | `packages/bundle/knowledge-base` |
 
 ### jonex 链路映射（只参考设计与分层，不复制代码）
 
 | jonex 链路环节 | 本仓库对位实现 | 说明 |
 | --- | --- | --- |
 | `access_type: file / api / storage / api_push` | `ACCESS_TYPES` 四类接入 + `DataSourceProvider` | 文件上传直接入库；API 拉取/对象存储经 `pull` 出站后复用 B-13；API 推送经 ingest key 校验后复用 FUNC-07 |
-| 文档状态 `pending/parsing/ready/failed/deleting/deleted` | `DOC_STATUSES` 待解析/解析中/已索引/解析失败/作废中/已作废 | 逐字取自 yaml m1，后两态属 Slice 4，本切片一律拒绝迁移 |
+| 文档状态 `pending/parsing/ready/failed/deleting/deleted` | `DOC_STATUSES` 待解析/解析中/已索引/解析失败/作废中/已作废 | 逐字取自 yaml m1；Slice 4 落地 `作废中 → 已作废` 与清理失败退回 `解析失败`，`已作废` 为终态 |
 | 异步解析任务与重试 | `ParseTask` + `ParseWorker` | 任务持久化在仓储内，`attemptCount` 累加；失败不回滚 FUNC-07/08 的录入 |
 | 多模态解析 | `ParseProvider` + `LocalParseProvider` | `PARSE_MODALITIES` 六类片段；本地适配器解析入库正文，扫描件/音视频真实 OCR/ASR provider 可替换注入 |
 | 分块 | `splitIntoChunks`（`services/chunk-service.ts`） | 定长 + 重叠，`chunkSeq` 从 1 连续唯一，`charCount>0` |
 | LightRAG + Milvus 向量索引 | `IndexProvider` + `LocalVectorIndexProvider` | 返回 `indexDocId`（对位 `rag_doc_ids`）与逐块 `indexRefs`；本地为确定性词袋索引，不下载模型 |
 | 普通 RAG 检索 | `RetrievalProvider` + `LocalRetrievalProvider` | 命中分块 + 来源文档，`topK` 1~50 |
-| 图谱增强检索 | `GraphRetrievalProvider` + `UnavailableGraphRetrievalProvider` | **仅扩展点 + 降级开关**，不可用时降级普通 RAG 并带中文原因 |
+| 图谱增强检索（LightRAG 图谱侧） | `GraphRetrievalProvider` + `LocalGraphStoreProvider`（缺省 `UnavailableGraphRetrievalProvider`） | 有效对象实例为种子沿有效链接**一跳扩展**后在向量索引上打分，命中只增不减；图存储不可用/未装配时降级普通 RAG 并带中文原因 |
+| ABox 抽取与建链（jonex 无对位，按需求 §2.2.7） | `ExtractionProvider` + `OntologyExtractionService` | 只消费 D1 可用发布版本的编译 Schema；INV-18 按 `(kbCode, objectTypeKey, canonicalName)` 隔离合并，INV-19 校验端点与归属，重解析幂等收敛为 `失效` |
+| 文档删除清理（`deleting/deleted`） | `VoidTask` + `VoidWorker` + `OntologyInvalidationService` | 清向量索引 → 同事务 B-11 失效 + 文档 `已作废` + 按有效文档重算计数；知识库级作废走聚合级联（FUNC-10） |
 | 凭据加密保存、展示脱敏 | `CredentialCipher` + `LocalCredentialCipher` / `credential-mask` | AES-256-GCM；密钥经配置或环境变量注入，缺省时进程内临时生成并标记 `ephemeral`；对外只出 `accessConfigMasked` |
 
 jonex 未声明开源许可，故本仓库**不复制其任何代码**，仅按上表对位设计。
 
-### 本切片非目标（Slice 4 及以后）
+### 本切片非目标（后续切片）
 
-FUNC-10 / FUNC-29 作废、B-09~B-12 本体抽取/ABox 写入/失效/清理、Q-06 / REP-06 / S10 本体图谱查询、
-图谱增强检索的真实实现、D3 技能与 D4 Agent 应用内部实现、真实 DSH 全量装载验收（Slice 8）。
-`actKbVoid` / `actDocVoid` 保留 MU 元数据但执行时如实拒绝并给出中文提示；
-`menu-kb-graph-query` 叶子不贡献死菜单项，剔除项与理由在 `client/ui-knowledge/src/menus.ts` 显式登记。
-B-06 知识库侧只交付**端口契约 + 默认事件实现**：停用时发 `KNOWLEDGE_BASE_DISABLED`，
-联动失效绑定/标记应用计数如实返回 0（D4 未落地），不实现 R-04 判定与 D4 落库。
+D3 技能与 D4 Agent 应用内部实现、D5 插件管理扩展、真实 Neo4j / Milvus / 真实 LLM 抽取服务部署与调优、
+真实 DSH 全量装载与浏览器验收（Slice 8）、MQ / 调度器接入。
+B-06 知识库侧仍只交付**端口契约 + 默认事件实现**：停用时发 `KNOWLEDGE_BASE_DISABLED`，
+联动失效绑定/标记应用计数如实返回 0（D4 未落地），不实现 R-04 判定与 D4 落库；
+FUNC-10 的 R-01 判定经 `AgentAppBindingQueryPort` 取有效绑定，缺省空实现恒通过，D4 落地后注入真实查询。
+
+Slice 4 已把原「如实拒绝」的占位收口：`actKbVoid` / `actDocVoid` 成为真实作废入口，
+S10（`frmOntologyGraphQuery`）补齐后 MU 六个叶子全部有屏幕，
+`client/ui-knowledge/src/menus.ts` 的剔除登记随之移除。
 
 ## Slice 2 范围（本体建模域 D1，已交付）与平台基座（Slice P）
 
@@ -162,15 +180,17 @@ D2 知识库、D3 技能、D4 Agent 应用内部实现、D5 插件管理扩展�
 账号/多租户/审批流、真实 LLM 与图数据库均不在本切片。B-06 只交付**端口契约 + 默认事件实现 + 可注入桩**，
 不实现 Agent 应用本体。
 
-## 回溯矩阵（Slice 3 / D2：语义 ↔ yaml/需求 ↔ 代码 ↔ 测试）
+## 回溯矩阵（Slice 3 + Slice 4 / D2：语义 ↔ yaml/需求 ↔ 代码 ↔ 测试）
 
 | 语义项 | yaml / 需求编号 | 契约 | 实现 | 测试 |
 | --- | --- | --- | --- | --- |
-| 知识库/文档/任务状态、接入方式、文档类型枚举 | m1 | `contracts/src/enums.ts` | `knowledge/src/models/` | `models.test.ts` |
-| 默认字段与业务编码（`KB_ / DS_ / DOC_ / CHK_ / TASK_`） | 工单架构约束 3 | `contracts/src/base-record.ts` | `knowledge/src/repository/`、`services/support.ts` | `repository.test.ts` |
-| D2 行为台账与同步触发链 | m2（FUNC-06~09/11/33/34、Q-02、B-07/B-13） | `contracts/src/behaviors.ts` | `knowledge/src/api/knowledge-api.ts` | `tools.test.ts`、`client-gateway.test.ts` |
+| 知识库/文档/任务状态、ABox 实例状态、接入方式、文档类型枚举 | m1 | `contracts/src/enums.ts`（`OBJECT_STATUSES` / `LINK_STATUSES`） | `knowledge/src/models/` | `models.test.ts`、`slice4-contracts.test.ts` |
+| 默认字段与业务编码（`KB_ / DS_ / DOC_ / CHK_ / TASK_ / OBJ_ / LNK_ / EXT_ / VOID_`） | 工单架构约束 3 | `contracts/src/base-record.ts` | `knowledge/src/repository/`、`services/support.ts` | `repository.test.ts`、`abox-repository.test.ts` |
+| D2 行为台账与同步触发链 | m2（FUNC-06~11/29/33/34、Q-02/Q-06、B-07/B-09~B-13） | `contracts/src/behaviors.ts` | `knowledge/src/api/knowledge-api.ts` | `tools.test.ts`、`client-gateway.test.ts`、`api-slice4.test.ts` |
 | REF-04~09 | m1 refRules / m3 | `contracts/src/errors.ts` | `knowledge/src/rules/ref-rules.ts` | `rules.test.ts`、`knowledge-base-service.test.ts`、`document-service.test.ts` |
 | INV-07/08/09/10/20 | m3 | 同上 | `knowledge/src/rules/invariants.ts` | `rules.test.ts`、`data-source-service.test.ts`、`parse-worker.test.ts` |
+| INV-18 隔离合并 / INV-19 端点与归属 | m1 / m3（需求 §2.2.7） | 同上 | `knowledge/src/rules/invariants.ts`、`services/ontology-extraction-service.ts` | `abox-rules.test.ts`、`abox-extraction-service.test.ts`、`kb-integration.test.ts` |
+| R-05 抽取前置 / R-01 作废绑定边界 | m3（需求 §2.2.7、§3.18） | `ERROR_CODES.R01`、`PRECONDITION_FAILED` | `knowledge/src/rules/r05.ts`、`r01.ts` | `abox-rules.test.ts`、`extraction-worker.test.ts`、`void-knowledge-base.test.ts` |
 | R-07 解析结果判定 | m3（reusedBy B-07） | — | `knowledge/src/rules/r07.ts` | `rules.test.ts`、`parse-worker.test.ts` |
 | 知识库/文档状态机与非法迁移拒绝 | m1 lifecycle | `knowledge/src/models/` 迁移表 | `KnowledgeBaseService`、`DocumentService` | `models.test.ts`、`knowledge-base-service.test.ts`、`document-service.test.ts` |
 | 四类接入与同步准入 | m1 accessType / FUNC-34 | `contracts/src/enums.ts` | `DataSourceService`、`integrations/local-data-source-provider.ts` | `data-source-service.test.ts`、`integrations.test.ts` |
@@ -180,24 +200,36 @@ D2 知识库、D3 技能、D4 Agent 应用内部实现、D5 插件管理扩展�
 | 分块定长 + 重叠、序号连续唯一 | B-07 | `knowledge/src/models/document-chunk.ts` | `services/chunk-service.ts` | `chunk-service.test.ts` |
 | 向量索引写入与 `indexDocId` | B-07（对位 jonex `rag_doc_ids`） | `contracts/index-provider.ts` | `integrations/local-index-provider.ts`、`local-index-store.ts` | `integrations.test.ts`、`parse-worker.test.ts` |
 | 普通 RAG 检索与 topK 边界 | FUNC-11 | `contracts/retrieval-provider.ts` | `KnowledgeSearchService`、`local-retrieval-provider.ts` | `search-service.test.ts`、`integrations.test.ts` |
-| 图谱增强降级开关与中文原因 | Q-3-01（Slice 4 扩展点） | `GraphRetrievalProvider` | `integrations/unavailable-graph-provider.ts` | `search-service.test.ts`、`e2e-demo.test.ts` |
+| 图谱增强一跳扩展（只增不减）与降级中文原因 | FUNC-11 / Q-3-01 | `GraphRetrievalProvider`、`GraphStoreProvider` | `integrations/local-graph-store-provider.ts`、`unavailable-graph-provider.ts`、`KnowledgeSearchService` | `search-service.test.ts`、`graph-store-provider.test.ts`、`e2e-demo.test.ts` |
+| D1 可用发布版本编译 Schema 端口 | B-09 前置（需求 §2.2.7） | `contracts/src/ontology-extraction-port.ts` | `modeling/src/services/ontology-extraction-schema-adapter.ts`、`ontology-schema-compiler.ts` | `extraction-schema-adapter.test.ts`、`schema-compiler.test.ts` |
+| 确定性标注行抽取 provider（可替换 LLM） | B-09 步骤 1 | `knowledge/src/contracts/extraction-provider.ts` | `integrations/local-rule-extraction-provider.ts` | `extraction-provider.test.ts` |
+| 图谱投影 upsert 镜像与故障降级事件 | B-09 步骤 4 / LJ-09 | `knowledge-events.ts`（`ONTOLOGY_EXTRACTION_DEGRADED`） | `services/graph-projection.ts` | `graph-store-provider.test.ts`、`extraction-worker.test.ts`、`kb-integration.test.ts` |
+| 抽取任务台账、R-05 跳过与重解析幂等 | B-09/B-10（需求 §2.2.7 增补） | `PARSE_TASK_STATUSES` 复用、`ExtractionTaskRecord` | `workers/extraction-worker.ts`、`services/ontology-extraction-service.ts` | `extraction-worker.test.ts`、`abox-extraction-service.test.ts`、`api-slice4.test.ts` |
+| FUNC-29 作废文档入队与守卫 | m2 FUNC-29 → B-12 | `knowledge-client-gateway.ts`（`VoidDocumentView`） | `DocumentService.voidDocument` | `void-document.test.ts`、`client-gateway.test.ts` |
+| B-12 清索引、重算计数与失败退回 | m2 B-12（需求 §2.2.7） | `VoidTaskRecord`、`VoidDocumentResultView` | `workers/void-worker.ts`、`DocumentService.recomputeKbCounts` | `void-worker.test.ts`、`kb-integration.test.ts` |
+| B-11 实例失效（保留其他有效来源） | m2 B-11 / LJ-11 / LJ-12 | `ONTOLOGY_INSTANCES_INVALIDATED`、`KNOWLEDGE_DOCUMENT_VOIDED` | `services/ontology-invalidation-service.ts` | `ontology-invalidation.test.ts`、`void-worker.test.ts`、`kb-integration.test.ts` |
+| FUNC-10 作废知识库、R-01 边界与 LJ-11 级联 | m2 FUNC-10 → B-11 / LJ-11 | `KNOWLEDGE_BASE_VOIDED`、`AgentAppBindingQueryPort` | `KnowledgeBaseService.voidKnowledgeBase` | `void-knowledge-base.test.ts`、`kb-integration.test.ts`、`e2e-demo.test.ts` |
+| REP-06 条件/11 列/排序/分页与链接聚合 | m7 | `contracts/src/report-rep06.ts` | `knowledge/src/services/ontology-graph-query-service.ts` | `graph-query-service.test.ts` |
+| §5.2.6 链接过滤、关键词 OR、顶部汇总、双表导出 | 需求 §5.2.6 | `REP06_SUPPLEMENT_*`、`REP06_SUMMARY_METRICS` | 同上 + `services/export/`（多表 XLSX） | `graph-query-service.test.ts`、`controllers-ontology-graph-query.test.ts`、`e2e-demo.test.ts` |
+| 模型名称 LEFT JOIN 端口 | REP-06 结果列 | `contracts/src/ontology-model-query-port.ts` | `modeling/src/services/ontology-model-query-adapter.ts` | `model-query-adapter.test.ts`、`graph-query-service.test.ts` |
 | 角色与权限台账（ROLE-02 / ROLE-AUTO-02） | m5 | `contracts/src/permissions.ts` | `knowledge/src/api/permission-guard.ts` | `permission-guard.test.ts`、`tools.test.ts` |
 | REP-02 条件/11 列/排序/分页 | m7 | `contracts/src/report-rep02.ts` | `knowledge/src/services/knowledge-query-service.ts` | `query-service.test.ts` |
 | §5.2.2 关键词与文件大小范围 | 需求 §5.2.2 | `REP02_SUPPLEMENT_KEYWORD`、`REP02_SUPPLEMENT_PARAMETERS` | 同上 | `query-service.test.ts`、`controllers-document-query-search.test.ts` |
 | §5.2.2 按知识库分组汇总五指标 | 需求 §5.2.2 | `REP02_SUMMARY_METRICS` | 同上（过滤后全量） | `query-service.test.ts`、`e2e-demo.test.ts` |
 | §5.2.2 CSV/XLSX 导出与空值位置、每页可选 | 需求 §5.2.2 | `REP02_EXPORT_FORMATS`、`REP02_NULLS_POSITION`、`REP02_PAGE_SIZE_OPTIONS` | `services/export/` | `query-service.test.ts`、`kb-integration.test.ts` |
 | B-06 知识库停用跨域联动（LJ-07） | m2 B-06 / LJ-07 | `contracts/src/knowledge-base-port.ts`、`knowledge-events.ts` | `KnowledgeBaseService.toggleKnowledgeBase`（`KnowledgeApi` 事务内） | `knowledge-base-service.test.ts`、`kb-integration.test.ts` |
-| Client 网关与视图契约 | UI 原型 S05~S09 | `contracts/src/knowledge-client-gateway.ts` | `knowledge/src/api/client-gateway.ts` | `client-gateway.test.ts` |
+| Client 网关与视图契约 | UI 原型 S05~S10 | `contracts/src/knowledge-client-gateway.ts` | `knowledge/src/api/client-gateway.ts` | `client-gateway.test.ts`、`api-slice4.test.ts` |
 | MU menu-kb / 屏幕 / 元素 / 行动点 | mu | `contracts/src/client-ui-contracts.ts` | `ui-knowledge/src/screens/`、`menus.ts` | `ui-knowledge.test.ts`、`ui-layout-contract.test.ts` |
 | MU layout 逐字保真 | mu block scalar | — | `ui-knowledge/src/screens/layouts.ts` | `ui-yaml-fidelity.test.ts`（重读 yaml 逐字节比对） |
-| 17 行动点交互与中文提示 | mu + UI 原型 | `knowledge-client-gateway.ts` | `ui-knowledge/src/controllers/` | `controllers-kb-datasource.test.ts`、`controllers-document-query-search.test.ts`、`controllers-index.test.ts` |
-| Slice 4 行动点如实拒绝 | 工单非目标 | `behaviors.ts`（`implementedInSlice:false`） | `controllers/support.ts` | `controllers-index.test.ts`、`e2e-demo.test.ts` |
+| 19 行动点交互与中文提示 | mu + UI 原型 | `knowledge-client-gateway.ts` | `ui-knowledge/src/controllers/` | `controllers-kb-datasource.test.ts`、`controllers-document-query-search.test.ts`、`controllers-ontology-graph-query.test.ts`、`controllers-index.test.ts` |
+| S10 增补元素与导出格式守卫 | mu + 需求 §5.2.6 | `GraphQueryConditions`、`EXPORT_FORMAT_MESSAGE` | `ui-knowledge/src/controllers/ontology-graph-query.ts` | `controllers-ontology-graph-query.test.ts`、`render-html.test.ts` |
+| B-06 仍为跨域端口（唯一 `implementedInSlice:false`） | 工单非目标（D4 / Slice 6） | `behaviors.ts`、`knowledge-base-port.ts` | `EventOnlyKnowledgeBaseBindingPort` | `knowledge-base-service.test.ts`、`kb-integration.test.ts` |
 | 离线 HTML 渲染 | mu layout | `client-ui-contracts.ts` | `ui-knowledge/src/render/html.ts` | `render-html.test.ts` |
 | Host↔Client 全链路 + 端到端演示 | 工单验收 | 上述全部 | `bundle/knowledge-base/src/e2e-demo.ts` | `kb-integration.test.ts`、`e2e-demo.test.ts` |
 | DSH 挂载补丁 | 工单架构约束 1 / C-01 | `contracts/src/dsh-contracts.ts` | `bundle/knowledge-base/cordis.patch.yml`、`src/bundle.ts` | `bundle/knowledge-base/tests/bundle.test.ts` |
 
-屏幕元素与行动点数量：S05 / S06 / S07 / S08 / S09 共 **17 个行动点**
-（S05 5、S06 5、S07 4、S08 2、S09 1），`demo:kb` 逐个执行并断言全覆盖。
+屏幕元素与行动点数量：S05 / S06 / S07 / S08 / S09 / S10 共 **19 个行动点**
+（S05 5、S06 5、S07 4、S08 2、S09 1、S10 2），`demo:kb` 逐个执行并断言全覆盖。
 
 ## 回溯矩阵（Slice 2 / D1：语义 ↔ yaml/需求 ↔ 代码 ↔ 测试）
 
@@ -292,17 +324,21 @@ D2 追加约定（与上述一致，仅登记差异）：
   补丁为 DSH 操作数组语法（`- insert:` + `{id, name, config?}`），行内不写 `runtime/entry`。
   上游 `parseDshBundle` **只读 `patch`**，`id`/`plugins` 是本项目台账。
 - Host 插件 `packages/knowledge/knowledge-base`：`dsh.plugin` 声明 `entry=./dist/plugin.js`、`provides=["knowledgeBase"]`
-  与 10 个 `kb_*` 工具（`kb_save`、`kb_toggle`、`kb_data_source_save`、`kb_data_source_sync`、`kb_document_upload`、
-  `kb_document_push`、`kb_document_parse`、`kb_parse_task_run`、`kb_document_query`、`kb_search`）。
+  与 16 个 `kb_*` 工具（`kb_save`、`kb_toggle`、`kb_void`、`kb_data_source_save`、`kb_data_source_sync`、
+  `kb_document_upload`、`kb_document_push`、`kb_document_parse`、`kb_parse_task_run`、`kb_document_void`、
+  `kb_extraction_task_run`、`kb_void_task_run`、`kb_document_query`、`kb_graph_query`、`kb_graph_export`、`kb_search`）。
   `apply(ctx, config?)` 把补丁 `config` 与构造期选项合并后 `ctx.provide('knowledgeBase', api)`，
-  解析/索引/出站/检索/图谱 provider 与凭据密钥、分块参数、跨域端口均可注入替换；
-  `kb_parse_task_run` 不带 `parseTaskId` 时排空全部待执行任务，便于宿主定时驱动。
-- Client 插件 `packages/client/ui-knowledge`：`dsh.client` 声明 `entry=./dist/client.js`、菜单 `menu-kb` 与 5 个屏幕；
-  `apply(ctx)` 贡献 `knowledge-ui` 清单。交付完整屏幕规格（元素/表格列/对话框/分页/汇总）、17 行动点控制器
+  解析/索引/出站/检索/图谱 provider、抽取 Schema 与抽取 provider、图存储、绑定查询与模型查询端口、
+  凭据密钥与分块参数均可注入替换；
+  `kb_parse_task_run` / `kb_extraction_task_run` / `kb_void_task_run` 不带任务号时排空全部待执行任务，便于宿主定时驱动。
+- Client 插件 `packages/client/ui-knowledge`：`dsh.client` 声明 `entry=./dist/client.js`、菜单 `menu-kb` 与 6 个屏幕；
+  `apply(ctx)` 贡献 `knowledge-ui` 清单。交付完整屏幕规格（元素/表格列/对话框/分页/汇总）、19 行动点控制器
   与纯 TS 离线 HTML 渲染器；界面经 `KnowledgeClientGateway` 访问 Host，本仓库内由
   `createKnowledgeClientGateway(api, actor)` 提供进程内真实实现。
 - 组合包 `packages/bundle/knowledge-base`：`dsh.bundle` + `cordis.patch.yml` 只新增两个插件挂载项，
   Host 行 `config.dataFile=data/knowledge-base.json`，同样不改动 DSH 核心配置（C-01）。
+  组合包另依赖 D1 包，**只在 e2e 演示与集成测试的组合根**注入 `PublishedReleaseExtractionSchemaAdapter`，
+  不新增挂载行、不产生两个 Host 包之间的直接依赖（C-03）。
 
 **DSH 运行时验证口径**：仓库不引入 `@deepseek-ai/dsh` 运行期硬依赖（仅 optional peerDependency），
 插件只依赖 `packages/shared/contracts/src/dsh-contracts.ts` 中的最小结构化契约，契约形状已按上游源码逐条对齐
@@ -311,8 +347,9 @@ D2 追加约定（与上述一致，仅登记差异）：
 **D1/平台基座的真实 install/start/stop/smoke 已在 Slice P 自测步执行**：`platform:smoke` 7 项断言全部 PASS，
 启动 stderr 为空（无 `skippedBundles`、无 `failed to import` / `entry did not activate`），
 Host 7 个 `ontology_*` 工具注册回执与 Client combo 产物均取回成功；证据见交付目录 `evidence/`。
-**D2 知识库插件未在真实 DSH 运行时中装载验证**（真实全量装载属 Slice 8）；接入时需由宿主把
-`provide / tools.register / emit` 与 Client 网关适配到既有 seam。
+**D2 知识库插件的 Slice 3 基线已在隔离 profile（D1+D2 并存）装载冒烟 10/10**（证据口径见该包 README「验证状态」）；
+**Slice 4 的 16 工具装载冒烟尚未执行**，与编译/测试/增量覆盖率一并在自测步统一执行，真实全量业务装载验收属 Slice 8。
+接入时需由宿主把 `provide / tools.register / emit` 与 Client 网关适配到既有 seam。
 真实浏览器渲染与全量业务装载验收仍属 Slice 8。`demo:ui` / `demo:kb` 验证的是
 「Client 控制器 → 进程内真实 Host 服务 → 仓储」的完整业务链路，不等同于真实 DSH 前端渲染验收。
 
@@ -330,7 +367,26 @@ yaml REP-02 建模口径保持不变，需求 §5.2.2 的增补以 `sourceRef=�
 | 最后索引时间 DESC NULLS LAST | 无 `lastIndexTime` 的文档排在末尾；索引时间范围过滤会排除这类文档 | `REP02_NULLS_POSITION` |
 | 解析任务状态四态 | 待执行/执行中/成功/失败（B-07 异步任务持久化载体，非新增 M1 业务对象） | `PARSE_TASK_STATUSES`、`PARSE_TASK_STATUS_SOURCE_REF`（§2.2.7） |
 
-`作废中` 指标按契约保留并参与统计，但本切片无法产生该状态（FUNC-29 属 Slice 4），故正常为 0。
+`作废中` 指标按契约保留并参与统计；Slice 4 起 FUNC-29 会真实产生该状态（入队后、B-12 执行前），
+清理完成后文档转 `已作废` 并退出统计口径，故稳态下仍可能为 0。
+
+## Slice 4 增补口径（需求 §5.2.6 / §2.2.7，yaml REP-06 与任务台账未建模）
+
+yaml REP-06 的 C01~C06、11 结果列、排序与分页口径保持不变，增补以
+`sourceRef=需求规格说明书-V9 §5.2.6` 显式溯源：
+
+| 增补项 | 实现 | 溯源标记 |
+| --- | --- | --- |
+| 关键词扩为规范名称 OR 属性值 | `keyword` 对 `canonicalName` / `attributeValues` 任一 `includes` 命中 | `REP06_SUPPLEMENT_KEYWORD`（C06，LIKE + OR） |
+| 链接类型标识 / 链接状态过滤 | 以「该对象为源且存在满足条件的链接」的 EXISTS 语义过滤；C07 只保留有**有效**链接的对象 | `REP06_SUPPLEMENT_PARAMETERS`（C07/C08） |
+| 来源文档名称关键字 | `sourceDocKeyword` 对 `docName` `includes` 命中 | `REP06_SUPPLEMENT_PARAMETERS`（C09） |
+| 顶部汇总两指标 | 对象实例数 / 有效链接实例数，基于**过滤后全量**，与分页无关 | `REP06_SUMMARY_METRICS` |
+| 计算列：有效链接数与链接摘要 | 只数有效链接、按链接实例编码去重；摘要 `链接类型→目标规范名称`，`；` 分隔 | `REP06_SUPPLEMENT_LINK_AGG`、`REP06_LINK_SUMMARY_ARROW` / `SEPARATOR` |
+| XLSX 双表 / CSV 单表导出 | XLSX = 对象主表 + 链接明细表；CSV 只导出对象主表（`linkRowCount=0`）；导出过滤后全量 | `REP06_EXPORT_FORMATS`、`REP06_EXPORT_SHEETS`、`REP06_CSV_SCOPE`、`buildXlsxWorkbook`（多表） |
+| 每页 20 条、可选 20/50/100 | 默认 20，页大小切换后回到首页 | `REP06_PAGINATION`、`REP06_PAGE_SIZE_OPTIONS` |
+| 模型名称 LEFT JOIN | 模型不存在时 `modelName` 落 `null`，查询与导出不失败 | `OntologyModelQueryPort` + `EmptyOntologyModelQueryPort` |
+| 抽取 / 作废任务台账四态 | 复用 `PARSE_TASK_STATUSES`（待执行/执行中/成功/失败）；跳过落 `成功` + `skipReason` + 零计数 | `ExtractionTaskRecord`、`VoidTaskRecord`（需求 §2.2.7 增补，yaml 未建模该实体） |
+| ABox 实例编码与状态 | `OBJ_` / `LNK_` 本地生成，状态只有 `有效` / `失效`（逻辑失效，不物理删除） | m1 `OBJECT_STATUSES` / `LINK_STATUSES`、INV-18 / INV-19 |
 
 ## Slice 1 差异闭环（OPEN-01~04）
 
@@ -354,9 +410,9 @@ Slice 1 遗留的四项需求 §5.2.1 与 yaml REP-01 差异，本切片按「ya
    保存期拒绝路径由 INV-16/INV-17 覆盖，INV-01 由规则层单测覆盖。
 4. 真实 DSH 装载（D1/平台基座）已由 `platform:smoke` 验证（7/7 PASS，自建 esbuild 工厂外壳被真实 Loader 接受）；
    但断言止于 HTTP 取回产物与启动图，**未在真实浏览器中执行渲染**；
-   **D2 知识库插件未在真实 DSH 运行时中装载验证**（见上，真实全量装载属 Slice 8）。
+   **D2 知识库插件的 Slice 3 基线已在隔离 profile 装载冒烟 10/10，Slice 4 的 16 工具冒烟尚未执行**（见上，真实全量装载属 Slice 8）。
    离线 HTML 渲染器为纯 TS 字符串渲染，不含浏览器事件绑定与真实前端框架。
-5. `PERM-Q-06` 按 yaml/m5 登记，但 Q-06 本体图谱查询不在本切片实现范围。
+5. `PERM-Q-06` 按 yaml/m5 登记在 ROLE-01 与 ROLE-02 两侧，Q-06 查询行为由 D2 知识库域落地（REP-06）。
 6. 组合包实际包名为 `@ontology-harness/ontology-harness-bundle`，与验收文字里的
    `@ontology-harness/bundle-ontology-harness` 不一致；本切片保持既有包名不变，差异登记在组合包 README，待评审确认。
 
@@ -370,12 +426,32 @@ Slice 3 / D2 追加：
 9. **解析任务无外部调度与自动对账**：任务已持久化，但推进需宿主调用 `kb_parse_task_run`
    （不带任务号即排空）或 `KnowledgeApi.drainParseTasks`；`执行中` 任务若进程中断不会自动回到 `待执行`，
    需宿主自行对账。`attemptCount` 只累加，不做自动重试上限判定。
-10. **图谱增强检索只交付扩展点与降级**：默认实现恒不可用，检索结果带 `degraded` 与中文原因；
-    B-06 知识库停用只发 `KNOWLEDGE_BASE_DISABLED` 事件，失效绑定/标记应用计数如实为 0（D4 未落地）。
-11. **`作废中` / `已作废` 状态本切片不可达**：FUNC-10 / FUNC-29 属 Slice 4，
-    对应行动点执行时返回 `PRECONDITION_FAILED` 中文提示；REP-02 的 `deletingDocs` 指标正常为 0。
+10. **图谱增强检索是进程内投影实现**：`LocalGraphStoreProvider` 以有效对象实例为种子沿有效链接一跳扩展，
+    不是真实图数据库；未注入图存储时默认 `UnavailableGraphRetrievalProvider` 恒不可用，
+    检索结果带 `degraded` 与中文原因。B-06 知识库停用只发 `KNOWLEDGE_BASE_DISABLED` 事件，
+    失效绑定/标记应用计数如实为 0（D4 未落地）。
+11. **FUNC-10 级联不清向量索引**：知识库级作废直接置文档 `已作废` 并逻辑删除分块，
+    不调用 `indexProvider.removeDocument`（单文档索引清理属 B-12 职责），真实向量库中的残留条目需宿主自行清理；
+    检索出口按文档状态过滤，已作废文档不会被命中。REP-02 的 `deletingDocs` 只在 FUNC-29 入队后、B-12 完成前非 0。
 12. **业务编码不可预测**（含时间戳 + 序列），演示与测试一律从返回视图取编码；
     宿主若需要稳定外部标识，应自行维护映射，不要依赖编码格式。
-13. **向量索引不持久化**：索引存于进程内 `LocalIndexStore`，`JsonFileKnowledgeStore` 只落盘知识库/数据源/文档/分块/解析任务五类记录；
-    重启后文档仍显示 `已索引` 且分块可读，但检索命中为空。FUNC-08 只允许 `待解析`/`解析失败` 触发，`已索引` 文档无法经界面重新索引，
-    生产接入须注入可持久化的 index provider。
+13. **向量索引与图投影都不持久化**：索引存于进程内 `LocalIndexStore`，图投影存于 `LocalGraphStoreProvider`；
+    `JsonFileKnowledgeStore` 落盘知识库/数据源/文档/分块/解析任务/对象实例/链接实例/抽取任务/作废任务九类记录；
+    重启后文档仍显示 `已索引`、分块与 ABox 可读，但检索命中与图投影为空。FUNC-08 只允许 `待解析`/`解析失败` 触发，
+    `已索引` 文档无法经界面重新索引，生产接入须注入可持久化的 index provider 与图存储实现。
+
+Slice 4 / D2 追加：
+
+14. **抽取 provider 是确定性标注行解析**：`LocalRuleExtractionProvider` 只识别 `[对象]` / `[链接]` 标注行，
+    不是 LLM 语义抽取；真实抽取需按 `contracts/extraction-provider.ts` 注入替换。
+    Schema 只取 D1 **可用发布版本**的冻结快照，草稿期改动不影响已抽取实例。
+15. **图存储只有 upsert、没有 delete**：失效经 upsert 覆盖为 `失效`，图存储始终镜像权威记录；
+    不可用时跳过投影并发 `ONTOLOGY_EXTRACTION_DEGRADED`，ABox 仍落库，主链路不阻塞。
+16. **R-01 缺省恒通过**：`AgentAppBindingQueryPort` 缺省为空实现（D4 未落地），
+    因此有效应用能力绑定当前不会阻止 FUNC-10；这是显式降级而非遗漏，D4 接入后必须注入真实绑定查询。
+17. **抽取与作废任务同样无外部调度与自动对账**（同第 9 条）：抽取任务在解析成功后由应用服务同一事务内自动续跑，
+    作废清理需宿主调用 `kb_void_task_run`（不带任务号即排空）或 `drainVoidTasks`；
+    `kb_extraction_task_run` / `drainExtractionTasks` 只作对账重试入口。
+    终态任务不可重跑，`执行中` 任务进程中断后不会自动回到 `待执行`。
+18. **Slice 4 的编译、测试、增量覆盖率与 16 工具装载冒烟尚未执行**：编码步只做文件编辑与 commit，
+    结论以自测步证据为准，未通过前不宣称已验证。

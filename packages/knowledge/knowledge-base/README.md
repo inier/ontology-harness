@@ -1,12 +1,15 @@
 # @ontology-harness/knowledge-base
 
-知识库域（AGG-KNOWLEDGE-BASE）DSH **Host 插件包**。阶段三 Slice 3 / D2 端到端切片，
-交付「知识库 → 数据源 → 文档 → 异步解析 → 分块与向量索引 → 普通 RAG 检索 → REP-02 查询」核心链路。
+知识库域（AGG-KNOWLEDGE-BASE）DSH **Host 插件包**。阶段三 Slice 3 / D2 端到端切片交付
+「知识库 → 数据源 → 文档 → 异步解析 → 分块与向量索引 → 普通 RAG 检索 → REP-02 查询」核心链路；
+Slice 4 在其上补齐「D1 发布版本编译 Schema → B-09/B-10 ABox 对象与链接实例 → 图谱投影与增强检索 →
+FUNC-29/FUNC-10 作废（B-12 清理 + B-11 失效）→ Q-06/REP-06 图谱查询与导出」。
 
 - 插件标识：`knowledge-base`（`package.json` 的 `dsh.plugin`）
 - 服务键：`knowledgeBase`（`ctx.provide`）
-- 工具：10 个（`ctx.tools.register`）
-- 只依赖 `@ontology-harness/contracts`，不依赖 DSH 核心源码，不复制 jonex / code-paas / techbase 代码。
+- 工具：16 个（`ctx.tools.register`）
+- 只依赖 `@ontology-harness/contracts`，不依赖 DSH 核心源码，不依赖 D1 Host 包，
+  不复制 jonex / code-paas / techbase 代码。D1 能力只经契约端口注入（见「Provider 扩展点」）。
 
 ## 能力与行为映射
 
@@ -14,16 +17,25 @@
 | --- | --- | --- | --- | --- |
 | FUNC-06 | 新建/维护知识库 | `saveKnowledgeBase` / `listKnowledgeBases` / `getKnowledgeBase` | `kb_save` | PERM-FUNC-06 |
 | FUNC-09 | 启用/停用知识库 | `toggleKnowledgeBase` | `kb_toggle` | PERM-FUNC-09 |
+| FUNC-10 | 作废知识库 | `voidKnowledgeBase` | `kb_void` | PERM-FUNC-10 |
 | FUNC-33 | 登记/维护知识数据源 | `saveDataSource` / `toggleDataSource` / `listDataSources` | `kb_data_source_save` | PERM-FUNC-33 |
 | FUNC-34 | 触发数据源同步 | `syncDataSource` | `kb_data_source_sync` | PERM-FUNC-34 |
 | FUNC-07 | 上传/录入知识文档 | `uploadDocument` / `pushDocument` / `listDocuments` / `getDocumentDetail` | `kb_document_upload`、`kb_document_push` | PERM-FUNC-07 |
 | FUNC-08 | 触发文档解析与索引 | `triggerParse` | `kb_document_parse` | PERM-FUNC-08 |
 | B-07 | 解析文档并生成分块 | `runParseTask` / `drainParseTasks` | `kb_parse_task_run` | 无（系统行为） |
+| B-09 | 抽取本体对象实例 | `runExtractionTask` / `drainExtractionTasks` | `kb_extraction_task_run` | 无（系统行为） |
+| B-10 | 建立本体链接实例 | 与 B-09 同一事务，`runExtractionTask` 内部 | `kb_extraction_task_run` | 无（系统行为） |
+| FUNC-29 | 作废知识文档 | `voidKnowledgeDocument` | `kb_document_void` | PERM-FUNC-29 |
+| B-12 | 作废清理（索引与计数） | `runVoidTask` / `drainVoidTasks` | `kb_void_task_run` | 无（系统行为） |
+| B-11 | 本体实例失效 | B-12 / FUNC-10 内部（`OntologyInvalidationService`） | — | 无（系统行为） |
 | B-13 | 数据源文档入库 | `syncDataSource` / `pushDocument` 内部 | — | 无（系统行为） |
 | Q-02 | 查询知识库文档与索引状态 | `queryDocuments` / `exportDocuments` | `kb_document_query` | PERM-Q-02 |
+| Q-06 | 查询本体对象与链接实例 | `queryOntologyGraph` / `exportOntologyGraph` | `kb_graph_query`、`kb_graph_export` | PERM-Q-06 |
 | FUNC-11 | 知识检索测试 | `searchKnowledge` | `kb_search` | PERM-FUNC-11 |
 
-角色：`ROLE-02` 知识库管理员（11 项权限）、`ROLE-AUTO-02` 文档索引器（B-07/09/10/11/12/13）。
+角色：`ROLE-02` 知识库管理员（11 项权限，含 PERM-FUNC-10 / PERM-FUNC-29 / PERM-Q-06）、
+`ROLE-AUTO-02` 文档索引器（B-07/09/10/11/12/13）。B-09~B-12 的 `requiredPermissions` 按 yaml 为空，
+权限元数据仍按 M5 登记；`ROLE-AUTO-02` 不含 FUNC-10 / FUNC-29 / Q-06 三项角色权限。
 权限守卫在事务外执行，`DomainError.message` 为 yaml `violationMessage` 中文原文。
 
 ## 目录结构（jonex 能力分层）
@@ -31,42 +43,64 @@
 ```
 src/
   api/          应用服务编排、权限守卫、工具注册、Client 网关适配
-  models/       聚合与实体记录 + 状态机迁移表
-  rules/        REF-04~09、INV-07/08/09/10/20、R-07 判定
+  models/       聚合与实体记录（含 ABox 对象/链接实例、抽取任务、作废任务）+ 状态机迁移表
+  rules/        REF-04~09、INV-07/08/09/10/18/19/20、R-01/R-05/R-07 判定
   repository/   仓储接口 + 内存实现 + JSON 文件实现（事务快照回滚）
-  services/     知识库/数据源/文档/分块/查询/检索/读服务 + 导出写盘器
-  workers/      B-07 异步解析任务执行器
-  integrations/ 凭据加解密与脱敏、解析/索引/检索/出站拉取适配器、图谱增强占位
+  services/     知识库/数据源/文档/分块/查询/检索/读服务 + 抽取/失效/图投影/图谱查询 + 导出写盘器
+  workers/      B-07 解析、B-09/B-10 抽取、B-12 作废清理三个异步任务执行器
+  integrations/ 凭据加解密与脱敏、解析/索引/检索/出站拉取适配器、规则抽取、本地图存储、图谱增强降级
   contracts/    provider 扩展点接口（本包内定义，宿主可替换实现）
   dtos/         入参 DTO 与 ActorContext
   plugin.ts     DSH Host 插件入口
 ```
 
-## 文档状态机
+跨域端口（`OntologyExtractionSchemaPort`、`OntologyModelQueryPort`、`AgentAppBindingQueryPort`）
+定义在 `@ontology-harness/contracts`，本包只消费接口，不 import D1/D4 实现。
 
-`待解析 → 解析中 → 已索引`，失败分支 `解析中 → 解析失败`，`解析失败 → 解析中` 可重试。
-`作废中 / 已作废` 属 Slice 4（FUNC-10 / FUNC-29 / B-11 / B-12），本切片只登记台账与枚举，不实现迁移。
+## 状态机
 
-知识库状态机：`草稿 → 已启用 → 已停用 → 已启用`；`已作废` 不可维护。
+文档：`待解析 → 解析中 → 已索引`，失败分支 `解析中 → 解析失败`，`解析失败 → 解析中` 可重试；
+Slice 4 落地作废边 `待解析 / 已索引 / 解析失败 → 作废中 → 已作废`，
+清理失败分支 `作废中 → 解析失败`（写 `parseFailureReason`，可重试）。`已作废` 为终态。
+
+知识库：`草稿 → 已启用 → 已停用 → 已启用`；`草稿 / 已停用 → 已作废`，`已作废` 为终态且不可维护。
 仅「已启用」的知识库可接收文档、触发同步与执行检索测试。
 
-## 异步解析任务语义（诚实说明）
+ABox 对象实例与链接实例状态只有 `有效 / 失效`，失效是逻辑状态而非物理删除（`flag=0` 保留历史）。
+
+## 异步任务语义（诚实说明）
 
 `FUNC-08 triggerParse` 只做入队：写入 `ParseTask`（`待执行`）、文档置 `解析中`、
 `attemptCount` 取该文档历史任务数 + 1，然后**立即返回**。
 `B-07` 由 `ParseWorker.execute(parseTaskId)` / `drain()` 独立执行：取正文 → 切分 → 写向量索引 →
 落分块 → 回写文档终态与任务终态。
 
-本切片**没有接入真实消息队列或定时器**：任务队列持久化在仓储中，执行时机由宿主（工具
-`kb_parse_task_run`、Client 行动点或 e2e 演示）显式驱动。接入 MQ / 调度器是后续切片的工作。
+Slice 4 追加两条同构的任务链，同样**入队与执行分离**：
+
+- `LJ-09`：B-07 成功后按 R-05 判定入队 `ExtractionTask`。R-05 通过 → `待执行`；
+  不通过 → 直接落一条 `成功` 终态任务并写 `skipReason`（供对账），文档仍为 `已索引`。
+  与解析任务不同，抽取任务由 `KnowledgeApi.parseWithExtraction` 在**同一事务内立即续跑**
+  （入队 → `ExtractionWorker.execute`），因此 `runParseTask` 的返回视图已带终态 `extractionTask`；
+  `kb_extraction_task_run` / `drainExtractionTasks` 是对账重试入口。B-09/B-10 同一事务写入对象与链接实例。
+- `FUNC-29`：文档置 `作废中` 并入队 `VoidTask`（`待执行`）后**立即返回**，不自动续跑；
+  `B-12` 由 `VoidWorker.execute` / `drain()` 执行：清向量索引 → 同一事务内 B-11 失效 + 文档置 `已作废` +
+  按有效文档重算知识库计数。Client 的 `actDocVoid` 显式先 FUNC-29 再 B-12（无消息队列）。
+
+本包**没有接入真实消息队列或定时器**：三类任务队列都持久化在仓储中，解析与作废清理的执行时机由宿主
+（工具 `kb_parse_task_run` / `kb_void_task_run`、Client 行动点或 e2e 演示）显式驱动，
+抽取任务则在解析成功后由应用服务自动续跑。
+接入 MQ / 调度器是后续切片的工作。终态任务不可重跑（`本体抽取任务不处于待执行状态` /
+`作废清理任务不处于待执行状态`）。
 
 失败处理按需求 Q-2-01：解析失败**不回滚** FUNC-07 / FUNC-08 已提交的文档与任务，
 只把文档置 `解析失败` 并写 `parseFailureReason`、任务置 `失败`，不向调用方抛异常。
 索引写入先于分块落库，索引不可用时不会留下半截分块。
+B-09/B-10 失败整体回滚 ABox 写入并记录任务失败原因，**不回滚已成功的解析/索引**；
+B-12 失败把文档退回 `解析失败` 并记原因，不留半截清理。
 
 ## Provider 扩展点
 
-`KnowledgeApiDependencies` 注入六个 provider，默认实现全部为本地零外部依赖版本：
+`KnowledgeApiDependencies` 的六个必选 provider，默认实现全部为本地零外部依赖版本：
 
 | 扩展点 | 默认实现 | 替换目标 |
 | --- | --- | --- |
@@ -75,11 +109,89 @@ src/
 | `IndexProvider` | `LocalVectorIndexProvider` + `LocalIndexStore`（词元倒排） | Milvus 类向量库 |
 | `RetrievalProvider` | `LocalRetrievalProvider`（词元重合打分） | LightRAG 类检索服务 |
 | `DataSourceProvider` | `LocalDataSourceProvider`（从接入配置读 `documents`） | 真实出站 API / 对象存储 |
-| `GraphRetrievalProvider` | `UnavailableGraphRetrievalProvider` | Slice 4 本体图谱增强检索 |
+| `GraphRetrievalProvider` | `UnavailableGraphRetrievalProvider`（恒不可用） | `LocalGraphStoreProvider` 或 Neo4j 类图数据库 |
 
-图谱增强检索本切片**只留扩展点与降级开关**：`searchKnowledge({ graphEnhanced: true })`
-在图 provider 不可用时降级为普通 RAG，返回 `degraded: true` 与
-`degradeReason = 本体图谱增强检索属 Slice 4，当前不可用，已降级普通 RAG`。
+Slice 4 追加的可选依赖（未注入时走各自的降级/空实现，不抛错）：
+
+| 依赖键 | 缺省行为 | 装配后 |
+| --- | --- | --- |
+| `extractionSchemaPort` | `KnowledgeApi` 直连时为 `undefined` → 抽取链未装配；插件缺省 `UnavailableExtractionSchemaPort`（返回 `null`） | D1 `PublishedReleaseExtractionSchemaAdapter` 取最新可用发布版本的冻结 Schema |
+| `extractionProvider` | 直连时 `undefined`；插件缺省 `LocalRuleExtractionProvider` | 真实 LLM 抽取服务 |
+| `graphStore` | `undefined` → 跳过投影，`skipReason = 未装配本体图存储，已跳过图谱投影` | `LocalGraphStoreProvider`（同时充当 `graphProvider`） |
+| `bindingQueryPort` | `EmptyAgentAppBindingQueryPort`（R-01 恒通过） | D4 应用能力绑定查询（Slice 6） |
+| `modelQueryPort` | `EmptyOntologyModelQueryPort`（REP-06 `modelName` 落 `null`） | D1 `OntologyModelQueryAdapter` |
+| `bindingPort` / `events` | 只发事件、不落库绑定（LJ-07 计数如实为 0） | 宿主事件通道 |
+| `chunkOptions` | 默认分块上限 | 宿主按标注行长度调大（见组合包 README） |
+
+`extractionSchemaPort` 与 `extractionProvider` **任一为 `undefined` 时抽取链不装配**，
+`runExtractionTask` 抛 `PRECONDITION_FAILED`「本体抽取链未装配，无法执行抽取任务」；
+`createKnowledgePlugin` 两者都有缺省值，因此插件形态默认装配抽取链并走 R-05 跳过路径。
+
+图谱增强检索：`searchKnowledge({ graphEnhanced: true })` 在图 provider 不可用时降级为普通 RAG，
+返回 `degraded: true` 与 `degradeReason`。未装配图存储时逐字为
+`本体图谱增强检索当前不可用，已降级普通 RAG`（`GRAPH_ENHANCEMENT_PENDING_REASON`）；
+装配了 `LocalGraphStoreProvider` 但被置为不可用时为
+`本体图存储不可用，已跳过图谱投影并降级普通 RAG`（`GRAPH_STORE_UNAVAILABLE_REASON`）。
+增强检索只做**一跳扩展且只增不减**：以有效对象实例为种子，沿有效链接扩展一跳，
+再对扩展后的词元集合在向量索引上打分，因此命中数是普通 RAG 的超集；失效实例不参与扩展。
+
+## ABox 抽取与建链（B-09 / B-10）
+
+- **R-05 前置**：知识库 `ontologyEnabled = 启用`、关联本体模型存在**可用发布版本**、文档 `已索引`，
+  三者缺一即跳过抽取并逐字记录
+  `知识库本体抽取条件校验不通过：本体启用状态必须为启用、关联本体模型存在可用发布版本，且文档状态必须为已索引`。
+  跳过**不阻塞**解析、索引与知识库启用。
+- **Schema 来源**：只消费 D1 发布版本的编译快照（`entityTypes` / `relationTypes`，含启用状态与属性），
+  不读 D1 草稿态元素；只有 Schema 中定义且启用的对象类型/属性/链接类型才会落库。
+- **INV-18 隔离合并**：按 `(kbCode, objectTypeKey, canonicalName)` 查既有实例，存在则键级合并
+  `attributeValues`（新值覆盖同键）、刷新来源文档/分块与 `updatedAt`、状态回 `有效`；
+  不存在则本地生成编码新建。规范名称经归一化（去首尾空白、压缩内部空白、小写）后参与键比对。
+  不同来源文档提供的同名实例合并为一条，作废其一不会误伤其他来源。
+- **INV-19 端点与归属**：链接端点必须落在**本次抽取生成的对象集合**内，且与链接类型的
+  source/target 对象类型一致；`modelCode` 必须等于知识库 `ontologyModelCode`。
+- **幂等重解析**：同一文档重解析时，来源仍指向该文档但本次未再抽出的实例/链接收敛为 `失效`，
+  不产生物理删除、不产生重复行；链接按 `(kbCode, linkTypeKey, src, tgt)` 去重更新。
+- **图投影只是镜像**：`GraphStoreProvider` 只有 `upsertObjects` / `upsertLinks`，
+  失效同样经 upsert 覆盖为 `失效`，图存储不自行推导状态。不可用时跳过投影并发
+  `ONTOLOGY_EXTRACTION_DEGRADED`（LJ-09），ABox 权威记录照常落库。
+
+默认 `LocalRuleExtractionProvider` 是**确定性标注行解析**（`[对象] 类型|规范名称|属性=值…`、
+`[链接] 类型|源->目标`），不是 LLM，仅为让链路可离线跑通；真实抽取由宿主替换该 provider。
+
+## 作废链路（FUNC-29 / FUNC-10 / B-12 / B-11）
+
+- `FUNC-29 voidKnowledgeDocument`：守卫「仅待解析、已索引或解析失败的文档可作废」与
+  「所属知识库已作废，不能作废文档」，置 `作废中` 并入队 `VoidTask`，立即返回。
+- `B-12 runVoidTask`：向量索引不可用 → `PROVIDER_UNAVAILABLE`「向量索引服务不可用，无法清理文档索引」；
+  可用则 `removeDocument` 后在同一事务内 B-11 失效、文档置 `已作废`（清 `indexDocId` /
+  `parseFailureReason`）、按有效文档重算 `documentCount` / `indexedDocumentCount`
+  （`已作废` 文档保留历史但不计入统计）。任务 `成功`，未装配图存储时写 `skipReason`。
+- `B-11`：先失效来源文档（或所属知识库）的链接实例，再对**无其他有效来源**的对象实例置失效 ——
+  判定口径是「是否仍被任一有效链接引用为源或目标」，因此 INV-18 的其他来源实例保持 `有效`。
+  发 `ONTOLOGY_INSTANCES_INVALIDATED`（LJ-12 / LJ-11）与 `KNOWLEDGE_DOCUMENT_VOIDED`（LJ-12）。
+- `FUNC-10 voidKnowledgeBase`：守卫「仅草稿或已停用的知识库可作废」；**R-01** 存在有效应用能力绑定时
+  以 `PRECONDITION_FAILED` 出口，逐字「请先解除应用能力绑定或重新发布应用后再作废知识库」，
+  `details.behaviorRef = FUNC-10`、`details.ruleRef = R-01`，状态与实例均不变。
+  通过后级联作废该库全部未作废文档、逻辑删除分块、停用启用中的数据源，再 B-11 失效该库全部实例，
+  发 `ONTOLOGY_INSTANCES_INVALIDATED` 与 `KNOWLEDGE_BASE_VOIDED`（LJ-11）。
+  级联是聚合行为，`解析中` 文档无到作废态的单文档迁移边，此处直接置 `已作废`。
+
+## Q-06 / REP-06 查询与导出
+
+`queryOntologyGraph` 逐字实现 yaml REP-06 的 C01~C06、11 结果列、排序与分页；
+需求 §5.2.6 的增补以 `REP06_SUPPLEMENT_*` 显式登记并标注 `sourceRef`：
+C06 关键词扩为 `canonicalName OR attributeValues`、C07 链接类型标识、C08 链接状态、
+C09 来源文档名称关键字、顶部两项汇总（对象实例数 / 有效链接实例数）、
+计算列 `validLinkCount`（只数有效链接、按链接实例编码去重）与
+`linkSummary`（`链接类型→目标规范名称`，`；` 分隔）。
+C07/C08 以「该对象为**源**且存在满足条件的链接」的 EXISTS 语义过滤，C07 只保留有有效链接的对象。
+`modelName` 经 `OntologyModelQueryPort` LEFT JOIN，模型缺失落 `null` 而不报错。
+汇总与导出行数基于**过滤后全量结果集**，与分页无关；每页条数 20/50/100。
+
+`exportOntologyGraph`：XLSX 为**双表**（对象主表 + 链接明细表），CSV **只导出对象主表**
+（`linkRowCount = 0`）；文件名 `REP-06-本体对象实例与链接实例.{xlsx,csv}`。
+格式仅支持 XLSX 与 CSV。CSV 为 RFC4180 + UTF-8 BOM + CRLF；
+XLSX 为最小 OOXML（inlineStr）+ 自写 ZIP，零第三方依赖。
 
 ## 凭据处理
 
@@ -94,6 +206,7 @@ src/
 - `createMemoryKnowledgeStore()`：内存仓储，事务用快照 / 还原实现回滚。
 - `createJsonFileKnowledgeStore(dataFile)`：JSON 文件仓储，事务提交后 `tmp + rename` 原子落盘，
   默认路径 `data/knowledge-base.json`（相对进程工作目录）。
+- ABox 对象/链接实例、抽取任务、作废任务与既有聚合同库同事务，重载后状态一致。
 
 ## REP-02 查询与导出
 
@@ -114,27 +227,40 @@ import {
   createKnowledgePlugin,
   LocalCredentialCipher,
   LocalParseProvider,
+  LocalIndexStore,
   LocalVectorIndexProvider,
   LocalRetrievalProvider,
   LocalDataSourceProvider,
-  UnavailableGraphRetrievalProvider,
+  LocalGraphStoreProvider,
+  LocalRuleExtractionProvider,
 } from '@ontology-harness/knowledge-base';
 
 const store = createMemoryKnowledgeStore();
 const indexStore = new LocalIndexStore();
+// 检索/图存储按 docCode 回查文档类型（多模态口径），不是常量字符串
+const resolveDocType = (docCode: string) =>
+  store.documents.list().find((doc) => doc.docCode === docCode)?.docType;
+// graphStore 同时充当图投影与图谱增强检索实现；不传则增强检索降级、投影跳过
+const graphStore = new LocalGraphStoreProvider(indexStore, resolveDocType);
 const api = new KnowledgeApi(store, {
   cipher: new LocalCredentialCipher(process.env.ONTOLOGY_HARNESS_KB_SECRET),
   parseProvider: new LocalParseProvider(),
   indexProvider: new LocalVectorIndexProvider(indexStore),
   dataSourceProvider: new LocalDataSourceProvider(),
-  retrievalProvider: new LocalRetrievalProvider(indexStore),
-  graphProvider: new UnavailableGraphRetrievalProvider(),
+  retrievalProvider: new LocalRetrievalProvider(indexStore, resolveDocType),
+  graphProvider: graphStore,
+  graphStore,
+  // 抽取链只在两个端口都注入时装配；schemaPort 由组合根从 D1 适配器注入
+  extractionProvider: new LocalRuleExtractionProvider(),
 });
 const gateway = createKnowledgeClientGateway(api, { actorId: 'admin', roles: ['ROLE-02'] });
 ```
 
 作为 DSH 插件装载时由 `createKnowledgePlugin(config)` 构造，`runtimeConfig` 覆盖构造期配置；
 事件通道优先级为 `config.events` → `ctx.emit` → 内存收集器。
+`KnowledgePluginConfig` 在 Slice 3 键之外新增 `graphStoreProvider`、`extractionSchemaPort`、
+`extractionProvider`、`agentAppBindingQueryPort`、`ontologyModelQueryPort`；
+`graphProvider` 缺省依次取 `graphStoreProvider` → `UnavailableGraphRetrievalProvider`。
 
 插件形状按上游真实 seam 对齐（与 D1 同构）：模块导出 `inject = ['tools']`（cordis 据此注入服务，
 不声明则 `ctx.tools` 不被注入、工具注册静默失效）；包根入口 `dist/index.js` 的 `default` 即插件对象
@@ -148,33 +274,51 @@ const gateway = createKnowledgeClientGateway(api, { actorId: 'admin', roles: ['R
 宿主 `dsh-util-values.walkJsonValue` 对 `undefined` 返回 `void 0`，且要求对象/数组是普通原型、
 数字有限且非 `-0`；`dsh-tools.snapshotToolValue`
 据此抛 `INVALID_TOOL_OUTPUT`（`value is not lossless JSON`），整棵返回值被拒、模型拿不到 `kbCode`。
-视图映射恒列出可选键（`kbDescription`/`ontologyModelCode`/`enabledAt`/`parseTaskId`/`degradeReason` 等），
-未设置时值为 `undefined`，因此 `adaptKnowledgeTool` 在 **`execute` 出口**统一递归规范化：
-值为 `undefined` 的对象键省略，数组逐元素递归，`null`/`false`/`0`/`''` 等已定义值逐字保留，
-不修改入参；契约中这些字段均为 `?:` 可选，省略键与类型语义一致，业务口径不变。
+视图映射恒列出可选键（`kbDescription`/`ontologyModelCode`/`enabledAt`/`parseTaskId`/`degradeReason`/
+`skipReason`/`extractionTask` 等），未设置时值为 `undefined`，因此 `adaptKnowledgeTool` 在
+**`execute` 出口**统一递归规范化：值为 `undefined` 的对象键省略，数组逐元素递归，
+`null`/`false`/`0`/`''` 等已定义值逐字保留，不修改入参；契约中这些字段均为 `?:` 可选，
+省略键与类型语义一致，业务口径不变。
 `render` 走 `JSON.stringify` 会天然丢弃这些键，**渲染正常不代表 execute 合规**，不能替代本规范化。
-REP-02 导出的 `content` 是 `Uint8Array`，非普通原型同样被宿主拒绝，故出口转成普通数字数组
+REP-02 / REP-06 导出的 `content` 是 `Uint8Array`，非普通原型同样被宿主拒绝，故出口转成普通数字数组
 （字节值与顺序逐字不变，不引入编码约定或新字段）；同进程 `handler` 与 `client-gateway` 仍返回
 `Uint8Array`，公共签名未变。契约用例一律经 `execute` 断言（`tests/tool-output-contract.test.ts`）。
 
-## 非目标（Slice 4）
+## 非目标（后续切片）
 
-FUNC-10 / FUNC-29 作废、B-09~B-12 本体抽取 / ABox 落库 / 失效 / 清理、Q-06、S10 图谱查询、
-图谱增强检索实现。B-06（LJ-07）只通过 `KnowledgeBaseBindingPort` 发事件并返回零计数，
-不落库应用能力绑定 —— 该聚合属 D4。
+- B-06（LJ-07）应用能力绑定落库属 D4 / Slice 6：本包只经 `KnowledgeBaseBindingPort` 发事件并返回零计数，
+  R-01 所需的绑定查询经 `AgentAppBindingQueryPort` 注入，缺省为空实现（恒通过）。
+- 真实 Neo4j / Milvus / 真实 LLM 抽取服务部署与调优：本包只提供可替换扩展点与本地确定性实现。
+- 真实 DSH 运行时全量装载与浏览器验收属 Slice 8；MQ / 调度器接入亦属后续切片。
+
+## 有意偏离与增补登记
+
+| 项 | 口径 | 理由 |
+| --- | --- | --- |
+| `GraphStoreProvider` 只有 upsert | 无 delete 接口，失效经 upsert 覆盖 | 图存储只镜像权威记录，避免双写推导状态 |
+| `graphProvider` 与 `graphStore` 同一实现 | `GraphStoreProvider extends GraphRetrievalProvider` | 投影与增强检索共用同一份图数据，口径不漂移 |
+| R-01 以 `PRECONDITION_FAILED` 出口 | 规则自身保留 `R01_NOT_PASSED` 供判定侧区分 | 与 FUNC-10 其他前置守卫同一错误码，Client 文案一致 |
+| FUNC-10 不清向量索引、不重算计数 | 级联直接置文档 `已作废` + 逻辑删除分块 | 知识库级作废是聚合行为；单文档索引清理属 B-12 职责 |
+| `OntologyModelQueryPort` 新增端口 | REP-06 `modelName` LEFT JOIN | 保持本包不依赖 D1 Host 包（C-03） |
+| 抽取链为可选依赖 | 两端口缺一即不装配 | Slice 3 主链路不因 D1 未就绪而失败 |
+| LJ-09 抽取任务自动续跑 | 解析成功后同一事务内入队并执行，`kb_extraction_task_run` 只作对账重试 | 无 MQ 时保证「解析即抽取」的联动可观测；B-12 仍由宿主/界面显式驱动 |
+| `buildXlsxWorkbook` 支持多表 | REP-06 XLSX 双表 | REP-02 单表调用签名不变 |
+| 降级原因文案 | `本体图谱增强检索当前不可用，已降级普通 RAG` | 去掉「属 Slice 4」的阶段性措辞，实现已落地 |
 
 ## 验证状态
 
-本包单测覆盖规则、状态机、仓储事务、六个服务、解析 worker、provider 适配器、
-权限守卫、工具与插件装载。同进程接线由 `@ontology-harness/knowledge-base-bundle` 的 e2e 演示覆盖。
-**已在真实 DSH 运行时（隔离 profile，D1+D2 并存）装载验证**：10 个 `kb_*` 工具注册回执出现在启动
-stdout，启动图与 Client 产物齐备，stderr 无装载错误；装载冒烟 10/10 通过。
+本包单测覆盖规则、状态机、仓储事务、各服务、三个 worker、provider 适配器、
+权限守卫、工具与插件装载。同进程接线由 `@ontology-harness/knowledge-base-bundle` 的
+集成测试与 e2e 演示覆盖（含 ABox 全链路、图存储故障降级、INV-18 隔离、R-01 边界、Q-06 双表导出）。
 
-工具输出 lossless-JSON 契约修复（E2E 必做项 V12）已提交并自测通过：`pnpm -r build` / `pnpm build` /
-`pnpm typecheck` 均 exit 0，全仓 1003/1003 用例通过（本包 196/196），`pnpm test:coverage` 同一次运行
-67 文件 / 1003 用例通过，本轮增量行 12/12、增量分支 14/14 均 100%。契约用例
-`tests/tool-output-contract.test.ts` 覆盖十个工具的 `execute` 返回值、嵌套与边界视图、falsy 保真、
-无副作用与 REP-02/导出不回退；另用真实宿主 `dsh-util-values.isJsonValue` / `snapshotJsonValue`
-复核 16/16 个返回值合规（10/10 工具，修复前原始视图作对照仍被拒）。真实 DSH 隔离 profile
-（D1+D2 并存）装载冒烟 10/10、`platform:smoke` 7/7。
-真实浏览器 + agent loop 的 V12 端到端闭环仍由 E2E 角色验收。
+**Slice 3 基线证据（历史，不代表 Slice 4 结果）**：工具输出 lossless-JSON 契约修复（E2E 必做项 V12）
+提交时 `pnpm -r build` / `pnpm build` / `pnpm typecheck` 均 exit 0，全仓 1003/1003 用例通过
+（本包 196/196），`pnpm test:coverage` 同一次运行 67 文件 / 1003 用例通过，该轮增量行 12/12、
+增量分支 14/14 均 100%；真实宿主 `dsh-util-values.isJsonValue` / `snapshotJsonValue` 复核
+16/16 个返回值合规（当时 10 个工具）；真实 DSH 隔离 profile（D1+D2 并存）装载冒烟 10/10、
+`platform:smoke` 7/7，10 个 `kb_*` 工具注册回执出现在启动 stdout。
+
+**Slice 4 尚未运行编译与测试**：按 SDLC 分步约束，编码步只做文件编辑与 commit，
+`pnpm -r build` / `pnpm -r test` / 增量覆盖率（行 ≥80%、分支 ≥80%、场景 100%）与
+16 工具装载冒烟在自测步统一执行并以证据为准，**未通过前不宣称已验证**。
+真实浏览器 + agent loop 的端到端闭环仍由 E2E 角色验收。
