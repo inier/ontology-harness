@@ -51,6 +51,16 @@ export const PERMISSIONS: readonly PermissionDefinition[] = [
   { permissionId: 'PERM-B-11', targetType: 'BEHAVIOR', targetRef: 'B-11', dataScope: 'ALL' },
   { permissionId: 'PERM-B-12', targetType: 'BEHAVIOR', targetRef: 'B-12', dataScope: 'ALL' },
   { permissionId: 'PERM-B-13', targetType: 'BEHAVIOR', targetRef: 'B-13', dataScope: 'ALL' },
+  /* ===== D3 技能管理域 ===== */
+  { permissionId: 'PERM-FUNC-12', targetType: 'BEHAVIOR', targetRef: 'FUNC-12', dataScope: 'ALL' },
+  { permissionId: 'PERM-FUNC-13', targetType: 'BEHAVIOR', targetRef: 'FUNC-13', dataScope: 'ALL' },
+  { permissionId: 'PERM-FUNC-14', targetType: 'BEHAVIOR', targetRef: 'FUNC-14', dataScope: 'ALL' },
+  { permissionId: 'PERM-FUNC-15', targetType: 'BEHAVIOR', targetRef: 'FUNC-15', dataScope: 'ALL' },
+  { permissionId: 'PERM-FUNC-16', targetType: 'BEHAVIOR', targetRef: 'FUNC-16', dataScope: 'ALL' },
+  { permissionId: 'PERM-FUNC-30', targetType: 'BEHAVIOR', targetRef: 'FUNC-30', dataScope: 'ALL' },
+  { permissionId: 'PERM-Q-03', targetType: 'BEHAVIOR', targetRef: 'Q-03', dataScope: 'ALL' },
+  // B-06 由 ROLE-AUTO-03 应用装配器执行，D4 落地；本域只发事件并调用写侧端口
+  { permissionId: 'PERM-B-06', targetType: 'BEHAVIOR', targetRef: 'B-06', dataScope: 'ALL' },
 ];
 
 export const ROLES: readonly RoleDefinition[] = [
@@ -95,6 +105,30 @@ export const ROLES: readonly RoleDefinition[] = [
     roleId: 'ROLE-AUTO-02',
     name: '文档索引器',
     permissions: ['PERM-B-07', 'PERM-B-09', 'PERM-B-10', 'PERM-B-11', 'PERM-B-12', 'PERM-B-13'],
+  },
+  {
+    roleId: 'ROLE-03',
+    name: '技能管理员',
+    permissions: [
+      'PERM-FUNC-12',
+      'PERM-FUNC-13',
+      'PERM-FUNC-14',
+      'PERM-FUNC-15',
+      'PERM-FUNC-16',
+      'PERM-FUNC-30',
+      'PERM-Q-03',
+    ],
+  },
+  {
+    // D4 Agent 应用域角色：本切片只登记与技能域相交的 PERM-Q-03，其余权限随 Slice 6 落地
+    roleId: 'ROLE-04',
+    name: 'Agent 应用管理员',
+    permissions: ['PERM-Q-03'],
+  },
+  {
+    roleId: 'ROLE-AUTO-03',
+    name: '应用装配器',
+    permissions: ['PERM-B-06'],
   },
 ];
 

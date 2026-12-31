@@ -12,6 +12,8 @@
  * `execute` 是宿主实际调用入口，二者共用同一业务实现。
  */
 
+import type { SkillRegistryLike } from './dsh-skill-contracts.js';
+
 /** 上游 ContentBlock 的 text 分支（dsh-llm `TextBlock`） */
 export interface ToolTextBlock {
   readonly type: 'text';
@@ -52,6 +54,7 @@ export interface LoggerLike {
 export interface CordisContextLike {
   provide(name: string, service: unknown): void;
   readonly tools?: ToolRegistryLike;
+  readonly skills?: SkillRegistryLike;
   readonly logger?: LoggerLike;
   emit?(eventName: string, payload: unknown): void;
 }

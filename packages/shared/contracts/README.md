@@ -6,11 +6,11 @@ yaml 未建模或口径不同的增补项单独标注 `sourceRef` / `openItemRef
 
 | 模块 | 内容 | 来源 |
 | --- | --- | --- |
-| `enums.ts` | 元素类型、启用状态、模型状态、校验结论、版本状态、条目状态、知识库/文档状态、文档类型、接入类型、对象实例与链接实例状态、任务状态、分隔符常量 | M1 + 需求 §2.2.7 |
+| `enums.ts` | 元素类型、启用状态、模型状态、校验结论、版本状态、条目状态、知识库/文档状态、文档类型、接入类型、对象实例与链接实例状态、任务状态、技能状态/调用策略/来源类型、分隔符常量 | M1 + 需求 §2.2.7 |
 | `base-record.ts` | 默认字段 `id/createdAt/updatedAt/createdBy/updatedBy/flag`、`touchRecord`、`markDeleted`、`generateCode` | 工单架构约束 3 |
-| `errors.ts` | `DomainError { code, message, details }`、`ERROR_CODES`（含 INV-18/INV-19）、`isDomainError` | M1/M3 violationMessage |
-| `behaviors.ts` | 31 条行为台账（D1 14 条 + D2 17 条：FUNC-06~11/29/33/34、Q-02/Q-06、B-07/B-09~B-13），含 ownerAggregate / requiredPermissions / syncTriggers | M2 |
-| `permissions.ts` | ROLE-01/02、ROLE-AUTO-01/02 与 30 条权限，`findRole` / `permissionsOfRoles` | M5 |
+| `errors.ts` | `DomainError { code, message, details }`、`ERROR_CODES`（含 INV-18/INV-19、REF-10/REF-11、INV-11/INV-12、R02、技能格式三码）、`isDomainError` | M1/M3 violationMessage |
+| `behaviors.ts` | 38 条行为台账（D1 14 条 + D2 17 条 + D3 7 条：FUNC-12~16/30、Q-03），含 ownerAggregate / requiredPermissions / syncTriggers | M2 |
+| `permissions.ts` | ROLE-01/02/03/04、ROLE-AUTO-01/02/03 与 38 条权限，`findRole` / `permissionsOfRoles`（ROLE-04 本切片只登记 PERM-Q-03） | M5 |
 | `report-rep01.ts` | REP-01 参数 C01~C06、10 列结果列与中文表头、排序与分页口径；§5.2.1 增补口径（见下） | M7 + 需求 §5.2.1 |
 | `report-rep02.ts` | REP-02 参数 C01~C06、11 列结果列与中文表头、排序与分页口径；§5.2.2 增补口径 | M7 + 需求 §5.2.2 |
 | `report-rep06.ts` | REP-06 参数 C01~C06、11 列结果列与中文表头、J01~J05 关联、linkAgg 预聚合、排序与分页；§5.2.6 增补口径（见下） | M7 + 需求 §5.2.6 |
@@ -24,7 +24,13 @@ yaml 未建模或口径不同的增补项单独标注 `sourceRef` / `openItemRef
 | `ontology-model-query-port.ts` | Q-06 J02 模型名称只读端口 `OntologyModelQueryPort`、默认实现 `EmptyOntologyModelQueryPort`（LEFT JOIN 缺失落 null） | M7 REP-06 J02 |
 | `events.ts` | `ONTOLOGY_RELEASE_INVALIDATED` 事件契约与 `InMemoryEventSink` | M2 B-06 |
 | `knowledge-events.ts` | `KnowledgeDomainEvent` 联合（LJ-07 停用、LJ-11 知识库作废、LJ-12 文档作废、B-11 失效明细、B-09 抽取降级）与 `InMemoryKnowledgeEventSink` | M2 B-06/B-09/B-11/B-12 + 需求 §4.1 |
-| `dsh-contracts.ts` | DSH / Cordis 最小本地类型契约（`provide` / `tools.register` / `emit`、Client 与 Bundle 清单类型） | 工单架构约束 1 |
+| `dsh-contracts.ts` | DSH / Cordis 最小本地类型契约（`provide` / `tools.register` / `skills.registerProvider` / `emit`、Client 与 Bundle 清单类型） | 工单架构约束 1 |
+| `dsh-skill-contracts.ts` | `ctx.skills` 契约（provider/control/registry、candidate/definition/summary、lookup options）、名称语法、rank 阶梯、目录描述上限、四种调用策略双布尔映射 | DSH 0.4.0-rc.2 `dsh-skill` / `dsh-skill-filesystem` / `dsh-tool-skill` |
+| `report-rep03.ts` | REP-03 参数 C01~C04、10 列结果列与中文表头、绑定预聚合、排序与分页；§5.2.3 增补口径（见下） | M7 + 需求 §5.2.3 |
+| `skill-client-gateway.ts` | `SkillClientGateway` 接口与技能域视图/命令 DTO（技能来源、技能、技能版本、导入、策略、启停、下架、删除、REP-03 查询导出） | UI 原型 S11~S13 |
+| `skill-events.ts` | `SKILL_DISABLED`（LJ-08）事件契约与 `InMemorySkillEventSink` | M2 B-06 + 需求 §4.1 LJ-08 |
+| `skill-binding-port.ts` | LJ-08 技能侧写端口 `SkillBindingPort`、默认实现 `EventOnlySkillBindingPort` | M2 B-06 / M3 R-04 |
+| `skill-binding-query-port.ts` | R-02 与 REP-03 统计只读端口 `SkillBindingQueryPort`、`SkillBindingView`、默认实现 `EmptySkillBindingQueryPort` | M3 R-02 + M7 REP-03 |
 
 ## REP-01 需求增补口径（Slice 1 OPEN-01~04 闭环）
 
@@ -102,6 +108,43 @@ J01~J05 关联、`groupBy: []` / `having: []`、三键升序与分页锚点 `*id
 `DOC_VOIDED_TASK_SKIP_REASON` / `DOC_MISSING_TASK_SKIP_REASON` / `STALE_TASK_SKIP_REASON`）。
 放在契约包是因为 Host 与 Client 都要用同一口径，而 `ui-knowledge` 只依赖本包、不依赖 Host 包。
 
+## REP-03 需求增补口径（Slice 5）
+
+yaml REP-03 的 C01~C04、10 列结果列与中文表头、J01/J02 关联、`bindingAgg` 预聚合
+（`COUNT_DISTINCT appCode`）、`groupBy: []` / `having: []`、有效绑定数 DESC + 技能编码 ASC 与分页锚点
+`*id001` **原样保留不变**。与需求 §5.2.3 口径不同或 yaml 未建模的部分独立导出并携带 `sourceRef`：
+
+| 导出 | 口径 |
+| --- | --- |
+| `REP03_SUPPLEMENT_HAS_VALID_BINDING` | C05 `hasValidBinding`：是=`validAppCount > 0`，否=`= 0` |
+| `REP03_SUPPLEMENT_BOUND_APP` | C06 `boundAppCode`：存在该应用对该技能的**有效**绑定（EXISTS 半连接） |
+| `REP03_SUPPLEMENT_KEYWORD_FIELDS` | C04 关键词由 yaml 单字段 `skill.displayName` 扩为 `skill.skillKey` OR `skill.displayName` |
+| `REP03_SUPPLEMENT_COLUMN`、`REP03_FULL_RESULT_COLUMNS`、`REP03_FULL_COLUMN_LABELS`、`Rep03FullRow` | 第 11 列「绑定应用」= 有效绑定的应用名称去重列表；基准 10 列名/列序/标签不改，增补列追加在后 |
+| `REP03_SUMMARY_METRICS` | `totalSkills` / `enabledSkills` / `boundSkills`，基于过滤后全量结果集（与分页无关） |
+| `REP03_EXPORT_FORMATS`、`REP03_PAGE_SIZE_OPTIONS` | XLSX/CSV 格式与 MIME、每页 20/50/100 |
+
+裁决原则：**列名/列序/标签/排序/分页以 yaml 为准，绑定统计与过滤口径以 V9 §5.2.3 计算列与参考 SQL 为准**；
+有效/失效绑定应用数均按 `appCode` 去重（Q-5-03 已确认），先按 `bindingTargetKey` 预聚合再关联主表。
+`REP03_SUPPLEMENT_SOURCE_REF = '需求规格说明书-V9 §5.2.3'`。
+
+## DSH 技能子系统契约口径（Slice 5 硬要求 B）
+
+`dsh-skill-contracts.ts` 按上游 **0.4.0-rc.2** 已发布包只读核对（不改 DSH 核心、不引入运行时硬依赖）：
+
+| 契约点 | 口径 |
+| --- | --- |
+| 注册 | `ctx.skills.registerProvider(create)` 同步调用，返回 disposer；provider 名不得为保留名 `runtime` |
+| provider | `list(options)` / `get(candidate, options)` **异步**；list 可返回候选数组或 `{candidates, complete}` |
+| 生命周期 | `control.signal` 在注册失败或该注册被 dispose 时 abort；`control.invalidate()` 仅在注册存活时失效缓存 |
+| 名称语法 | `^[a-z0-9]+(?:-[a-z0-9]+)*$`（`isDshSkillName`） |
+| 描述长度 | `DSH_CATALOG_DESCRIPTION_MAX_LENGTH = 500`（`dsh-tool-skill` 的 `catalogDescriptionMaxLength` 默认值） |
+| rank 阶梯 | project-dsh 100 < project-agents 200 < custom 300 < **本体 350** < user-dsh 400 < user-agents 500 < bundled 600 |
+| 调用策略 | 四种 M1 枚举 ↔ `{modelInvocable, userInvocable}` 一一映射；`均不可调用` = `false/false`（上游允许，由消费侧过滤） |
+| 变更事件 | `skills/change`（`DSH_SKILLS_CHANGE_EVENT`） |
+
+本项目只注册**一个**自定义 provider `ontology-harness-skills`（`ONTOLOGY_SKILL_PROVIDER_NAME`），
+不重建第二套技能运行时；技能文件仍遵循 DSH 格式 `<name>/SKILL.md` 或 `<name>.md`。
+
 ## 边界
 
 B-06 属 Agent 应用域（D4）：本包只定义端口契约与默认的事件型实现（`EventOnlyAgentAppBindingPort`
@@ -111,6 +154,10 @@ R-01 判定所需的绑定/应用状态由 `AgentAppBindingQueryPort` 只读投�
 B-09 抽取消费的发布版本编译 Schema 由 `OntologyExtractionSchemaPort` 提供，D1 适配器在 `ontology-modeling`
 包内实现并由组合根注入，默认 `UnavailableExtractionSchemaPort` 返回 `null`（R-05 不通过，降级跳过不阻塞主链路）。
 Q-06 / REP-06 已在 Slice 4 落地，查询权限仍只绑定 Q-06 行为，不直接绑定 REP 对象（需求 §5.4 第 3 条）。
+技能侧同口径：LJ-08（FUNC-15 停用 → B-06）只经 `SkillBindingPort` 发事件并返回零计数，
+R-02 判定与 REP-03 绑定统计所需投影由 `SkillBindingQueryPort` 提供，默认空实现使 R-02 恒通过、统计恒为 0；
+D4（Slice 6）落地后由组合根注入实现替换默认端口。**D2 的 `AgentAppBindingQueryPort` 签名保持不变**，
+技能侧并列新增端口而非扩展旧接口，避免波及 D2 既有实现与测试。
 
 DSH 运行时不引入硬依赖，`dsh-contracts.ts` 是兜底的结构化契约，形状按上游真实 seam 对齐：
 `ToolDefinitionLike` 含 `output { schema, render }` 与异步 `execute`（`ToolRuntime.register` 要求），
