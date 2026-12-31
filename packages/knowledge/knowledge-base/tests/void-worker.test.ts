@@ -121,7 +121,9 @@ describe('B-12 主路径：清理索引 → 失效实例 → 重算统计 → �
     const kb = harness.store.knowledgeBases.list()[0];
     expect(kb?.documentCount).toBe(1);
     expect(kb?.indexedDocumentCount).toBe(1);
-    expect(harness.store.documents.list().map((item) => item.docCode)).toEqual([kept.document.docCode]);
+    // 已作废文档保留历史（flag=0）仍在 list() 中，只是不计入统计
+    expect(harness.store.documents.list().map((item) => item.docCode)).toEqual([docCode, kept.document.docCode]);
+    expect(harness.store.documents.list().find((item) => item.docCode === docCode)?.docStatus).toBe('已作废');
     expect(harness.indexStore.list()).toHaveLength(1);
   });
 

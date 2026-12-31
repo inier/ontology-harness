@@ -8,6 +8,7 @@ import {
   MODEL_CODE,
   REPARSE_CONTENT,
   SCHEMA,
+  StubExtractionSchemaPort,
   createOntologyKb,
   createSlice4Harness,
   parseIndexedDoc,

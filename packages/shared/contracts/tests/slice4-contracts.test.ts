@@ -70,7 +70,8 @@ function sectionItems(section: string): Record<string, string>[] {
   let current: Record<string, string> | undefined;
   for (let index = start + 1; index < lines.length; index += 1) {
     const line = lines[index] as string;
-    if (/^  \S/.test(line)) break;
+    // yaml 用无缩进序列（`  - key:`），故只在遇到下一个二级键时收束，不能按「两空格+非空白」判定
+    if (/^  [A-Za-z]/.test(line)) break;
     const itemMatch = /^  - (\w+): (.*)$/.exec(line);
     if (itemMatch) {
       current = { [itemMatch[1] as string]: itemMatch[2] as string };

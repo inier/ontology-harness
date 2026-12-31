@@ -674,7 +674,14 @@ describe('ABox 抽取链经组合包配置接线（D1 发布版本端口 + 本�
     expect(
       harness.store.objectInstances.list().filter((item) => item.objectStatus === '有效').map((item) => item.canonicalName),
     ).toEqual(['宏远供应商']);
-    expect(harness.graphStore.listObjects(kbCode).every((node) => node.objectStatus === '失效')).toBe(true);
+    // 图镜像是 upsert-only：本文档来源的节点转失效，隔离文档的节点仍保持有效
+    const nodes = harness.graphStore.listObjects(kbCode);
+    expect(
+      nodes
+        .filter((node) => node.sourceDocCode === annotated.document.docCode)
+        .every((node) => node.objectStatus === '失效'),
+    ).toBe(true);
+    expect(nodes.find((node) => node.canonicalName === '宏远供应商')?.objectStatus).toBe('有效');
     expect(harness.graphStore.listLinks(kbCode).every((edge) => edge.linkStatus === '失效')).toBe(true);
     expect(harness.emitted.map((item) => item.eventName)).toContain(KNOWLEDGE_DOCUMENT_VOIDED);
 

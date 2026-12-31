@@ -284,7 +284,7 @@ describe('B-10 链接实例去重建链（INV-19）', () => {
 });
 
 describe('B-09/B-10 幂等重解析收敛', () => {
-  it('本文档不再抽出的实例与链接收敛为失效，其他文档来源不受影响', () => {
+  it('本文档不再抽出的实例与链接收敛为失效，其他文档独占来源不受影响', () => {
     const store = createMemoryKnowledgeStore();
     const kb = seedKb(store);
     merge(
@@ -293,7 +293,7 @@ describe('B-09/B-10 幂等重解析收敛', () => {
       'DOC-1',
       outcome([obj('Supplier', 'ACME'), obj('Material', '螺栓')], [lnk('ACME', '螺栓')]),
     );
-    merge(store, kb, 'DOC-2', outcome([obj('Material', '垫片')], []));
+    merge(store, kb, 'DOC-2', outcome([obj('Material', '垫片'), obj('Material', '螺母')], []));
     const result = merge(
       store,
       kb,
@@ -303,15 +303,21 @@ describe('B-09/B-10 幂等重解析收敛', () => {
     expect(result.convergedObjectCodes).toHaveLength(1);
     expect(result.convergedLinkCodes).toHaveLength(1);
     const objects = store.objectInstances.list();
-    expect(objects).toHaveLength(3);
+    expect(objects).toHaveLength(4);
     expect(objects.find((item) => item.canonicalName === '螺栓')?.objectStatus).toBe('失效');
     expect(objects.find((item) => item.canonicalName === 'acme')?.objectStatus).toBe('有效');
-    expect(objects.find((item) => item.sourceDocCode === 'DOC-2')?.objectStatus).toBe('有效');
+    // 来源文档随最近一次抽取更新：垫片被 DOC-1 重新抽出后归 DOC-1，收敛只作用于本文档当前拥有的实例
+    expect(objects.find((item) => item.canonicalName === '垫片')?.sourceDocCode).toBe('DOC-1');
+    expect(objects.find((item) => item.canonicalName === '垫片')?.objectStatus).toBe('有效');
+    // DOC-2 独占的螺母不被 DOC-1 的重解析收敛波及
+    const nut = objects.find((item) => item.canonicalName === '螺母');
+    expect(nut?.sourceDocCode).toBe('DOC-2');
+    expect(nut?.objectStatus).toBe('有效');
     const links = store.linkInstances.list();
     expect(links).toHaveLength(2);
     expect(links.filter((item) => item.linkStatus === '失效')).toHaveLength(1);
     // 收敛保留历史：不物理删除
-    expect(store.objectInstances.listAll()).toHaveLength(3);
+    expect(store.objectInstances.listAll()).toHaveLength(4);
     expect(store.objectInstances.listAll().every((item) => item.flag === 0)).toBe(true);
   });
 
