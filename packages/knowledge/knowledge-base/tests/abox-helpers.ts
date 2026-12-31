@@ -1,14 +1,25 @@
 import {
+  EventOnlyKnowledgeBaseBindingPort,
+  InMemoryKnowledgeEventSink,
   createBaseRecord,
   type ExtractionSchemaSnapshot,
   type KnowledgeBaseView,
   type OntologyExtractionSchemaPort,
   type ParseDocumentView,
 } from '@ontology-harness/contracts';
+import { KnowledgeApi, type KnowledgeApiDependencies } from '../src/api/knowledge-api.js';
 import type { VoidTaskRecord } from '../src/models/void-task.js';
+import { LocalCredentialCipher } from '../src/integrations/credential-cipher.js';
+import { LocalDataSourceProvider } from '../src/integrations/local-data-source-provider.js';
+import { LocalGraphStoreProvider } from '../src/integrations/local-graph-store-provider.js';
 import { LocalVectorIndexProvider } from '../src/integrations/local-index-provider.js';
+import { LocalIndexStore } from '../src/integrations/local-index-store.js';
+import { LocalParseProvider } from '../src/integrations/local-parse-provider.js';
+import { LocalRetrievalProvider } from '../src/integrations/local-retrieval-provider.js';
+import { LocalRuleExtractionProvider } from '../src/integrations/local-rule-extraction-provider.js';
+import { createMemoryKnowledgeStore } from '../src/repository/repository.js';
 import { uniqueCode } from '../src/services/support.js';
-import { ACTOR, INDEXER, uploadDoc, type Harness } from './helpers.js';
+import { ACTOR, INDEXER, TEST_SECRET, uploadDoc, type Harness } from './helpers.js';
 
 /** 测试用本体模型编码：与 D1 发布版本无关，由 Stub 端口直接提供编译 Schema */
 export const MODEL_CODE = 'MDL-TEST-1';
@@ -141,4 +152,38 @@ export function enqueueVoidTask(harness: Harness, docCode: string, kbCode: strin
     taskStatus: '待执行',
     attemptCount: 0,
   });
+}
+
+export interface Slice4Harness extends Harness {
+  graph: LocalGraphStoreProvider;
+  schemaPort: StubExtractionSchemaPort;
+}
+
+/**
+ * 装配 Slice 4 全链路的 harness：LJ-09 抽取链 + 图存储投影 + 事件出口。
+ * 图存储与向量索引共用同一索引仓储，图谱增强检索的命中结果可复算。
+ */
+export function createSlice4Harness(overrides: Partial<KnowledgeApiDependencies> = {}): Slice4Harness {
+  const store = createMemoryKnowledgeStore();
+  const events = new InMemoryKnowledgeEventSink();
+  const indexStore = new LocalIndexStore();
+  const resolveDocType = (docCode: string) =>
+    store.documents.list().find((doc) => doc.docCode === docCode)?.docType;
+  const graph = new LocalGraphStoreProvider(indexStore, resolveDocType);
+  const schemaPort = new StubExtractionSchemaPort();
+  const api = new KnowledgeApi(store, {
+    cipher: new LocalCredentialCipher(TEST_SECRET),
+    parseProvider: new LocalParseProvider(),
+    indexProvider: new LocalVectorIndexProvider(indexStore),
+    dataSourceProvider: new LocalDataSourceProvider(),
+    retrievalProvider: new LocalRetrievalProvider(indexStore, resolveDocType),
+    graphProvider: graph,
+    bindingPort: new EventOnlyKnowledgeBaseBindingPort(events),
+    events,
+    extractionSchemaPort: schemaPort,
+    extractionProvider: new LocalRuleExtractionProvider(),
+    graphStore: graph,
+    ...overrides,
+  });
+  return { store, api, events, indexStore, graph, schemaPort };
 }

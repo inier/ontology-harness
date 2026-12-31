@@ -5,15 +5,21 @@ import {
   DomainError,
   ENABLED_STATUSES,
   ERROR_CODES,
+  LINK_STATUSES,
+  OBJECT_STATUSES,
   REP02_EXPORT_FORMATS,
+  REP06_EXPORT_FORMATS,
   type AccessType,
   type DocStatus,
   type DocType,
   type EnabledStatus,
+  type LinkStatus,
+  type ObjectStatus,
   type Rep02ExportFormat,
+  type Rep06ExportFormat,
   type ToolDefinitionLike,
 } from '@ontology-harness/contracts';
-import type { ActorContext } from '../dtos/index.js';
+import type { ActorContext, GraphQueryInput } from '../dtos/index.js';
 import type { KnowledgeApi } from './knowledge-api.js';
 import { adaptKnowledgeTool, type KnowledgeToolSpec } from './tool-adapter.js';
 
@@ -106,6 +112,38 @@ function optionalEnumArray<T extends string>(
 const STRING_SCHEMA = { type: 'string' } as const;
 const NUMBER_SCHEMA = { type: 'number' } as const;
 const EXPORT_FORMATS = REP02_EXPORT_FORMATS.map((item) => item.format);
+const GRAPH_EXPORT_FORMATS = REP06_EXPORT_FORMATS.map((item) => item.format);
+
+/** Q-06 查询条件（yaml C01~C06 + V9 §5.2.6 增补 C07~C09），查询与导出共用 */
+const GRAPH_QUERY_PROPERTIES = {
+  kbCode: STRING_SCHEMA,
+  modelCode: STRING_SCHEMA,
+  objectTypeKey: STRING_SCHEMA,
+  canonicalName: STRING_SCHEMA,
+  objectStatus: { type: 'array', items: { type: 'string', enum: [...OBJECT_STATUSES] } },
+  linkTypeKey: STRING_SCHEMA,
+  linkStatus: { type: 'array', items: { type: 'string', enum: [...LINK_STATUSES] } },
+  sourceDocKeyword: STRING_SCHEMA,
+  keyword: STRING_SCHEMA,
+  page: NUMBER_SCHEMA,
+  pageSize: NUMBER_SCHEMA,
+} as const;
+
+function graphQueryOf(input: Record<string, unknown>): GraphQueryInput {
+  return {
+    kbCode: optionalString(input, 'kbCode'),
+    modelCode: optionalString(input, 'modelCode'),
+    objectTypeKey: optionalString(input, 'objectTypeKey'),
+    canonicalName: optionalString(input, 'canonicalName'),
+    objectStatus: optionalEnumArray<ObjectStatus>(input, 'objectStatus', OBJECT_STATUSES),
+    linkTypeKey: optionalString(input, 'linkTypeKey'),
+    linkStatus: optionalEnumArray<LinkStatus>(input, 'linkStatus', LINK_STATUSES),
+    sourceDocKeyword: optionalString(input, 'sourceDocKeyword'),
+    keyword: optionalString(input, 'keyword'),
+    page: optionalNumber(input, 'page'),
+    pageSize: optionalNumber(input, 'pageSize'),
+  };
+}
 
 /** 面向模型的 kb_* 工具：behaviorRef 与 yaml/m2 一一对应，权限由 KnowledgeApi 守卫 */
 export function createKnowledgeTools(api: KnowledgeApi, actor: ActorContext): ToolDefinitionLike[] {
@@ -148,6 +186,17 @@ export function createKnowledgeTools(api: KnowledgeApi, actor: ActorContext): To
           kbCode: requireString(input, 'kbCode'),
           action: requireEnum(input, 'action', ['启用', '停用'] as const),
         }),
+    },
+    {
+      name: 'kb_void',
+      description: '作废知识库（FUNC-10）；R-01 校验绑定后级联作废文档并同步失效本体实例（B-11）',
+      behaviorRef: 'FUNC-10',
+      parameters: {
+        type: 'object',
+        properties: { kbCode: STRING_SCHEMA },
+        required: ['kbCode'],
+      },
+      handler: (input) => api.voidKnowledgeBase(actor, { kbCode: requireString(input, 'kbCode') }),
     },
     {
       name: 'kb_data_source_save',
@@ -275,6 +324,47 @@ export function createKnowledgeTools(api: KnowledgeApi, actor: ActorContext): To
       },
     },
     {
+      name: 'kb_document_void',
+      description: '作废知识文档（FUNC-29）；置作废中并登记异步清理任务（B-12）',
+      behaviorRef: 'FUNC-29',
+      parameters: {
+        type: 'object',
+        properties: { docCode: STRING_SCHEMA },
+        required: ['docCode'],
+      },
+      handler: (input) => api.voidKnowledgeDocument(actor, { docCode: requireString(input, 'docCode') }),
+    },
+    {
+      name: 'kb_extraction_task_run',
+      description: '执行本体抽取与建链任务（B-09/B-10）；省略 extractionTaskId 时排空全部待执行任务',
+      behaviorRef: 'B-09',
+      parameters: {
+        type: 'object',
+        properties: { extractionTaskId: STRING_SCHEMA },
+        required: [],
+      },
+      handler: (input) => {
+        const extractionTaskId = optionalString(input, 'extractionTaskId');
+        return extractionTaskId === undefined
+          ? api.drainExtractionTasks(actor)
+          : api.runExtractionTask(actor, { extractionTaskId });
+      },
+    },
+    {
+      name: 'kb_void_task_run',
+      description: '执行文档作废清理任务（B-12）；省略 voidTaskId 时排空全部待执行任务',
+      behaviorRef: 'B-12',
+      parameters: {
+        type: 'object',
+        properties: { voidTaskId: STRING_SCHEMA },
+        required: [],
+      },
+      handler: (input) => {
+        const voidTaskId = optionalString(input, 'voidTaskId');
+        return voidTaskId === undefined ? api.drainVoidTasks(actor) : api.runVoidTask(actor, { voidTaskId });
+      },
+    },
+    {
       name: 'kb_document_query',
       description: '查询知识库文档与索引状态（Q-02 / REP-02），支持分组汇总与 CSV/XLSX 导出',
       behaviorRef: 'Q-02',
@@ -315,6 +405,32 @@ export function createKnowledgeTools(api: KnowledgeApi, actor: ActorContext): To
           ? api.queryDocuments(actor, query)
           : api.exportDocuments(actor, { ...query, format });
       },
+    },
+    {
+      name: 'kb_graph_query',
+      description: '查询本体对象实例与链接实例（Q-06 / REP-06），含有效链接数、链接摘要与顶部汇总',
+      behaviorRef: 'Q-06',
+      parameters: {
+        type: 'object',
+        properties: GRAPH_QUERY_PROPERTIES,
+        required: [],
+      },
+      handler: (input) => api.queryOntologyGraph(actor, graphQueryOf(input)),
+    },
+    {
+      name: 'kb_graph_export',
+      description: '导出本体对象实例与链接实例（Q-06 / REP-06）；XLSX 双工作表，CSV 仅对象实例主表',
+      behaviorRef: 'Q-06',
+      parameters: {
+        type: 'object',
+        properties: { ...GRAPH_QUERY_PROPERTIES, format: { type: 'string', enum: GRAPH_EXPORT_FORMATS } },
+        required: ['format'],
+      },
+      handler: (input) =>
+        api.exportOntologyGraph(actor, {
+          ...graphQueryOf(input),
+          format: requireEnum<Rep06ExportFormat>(input, 'format', GRAPH_EXPORT_FORMATS),
+        }),
     },
     {
       name: 'kb_search',

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ERROR_CODES, type DocType } from '@ontology-harness/contracts';
 import type { GraphRetrievalProvider, RetrievalProvider } from '../src/contracts/retrieval-provider.js';
+import { GRAPH_ENHANCEMENT_PENDING_REASON } from '../src/integrations/unavailable-graph-provider.js';
 import { DEFAULT_SEARCH_TOP_K, MAX_SEARCH_TOP_K } from '../src/services/knowledge-search-service.js';
 import {
   ACTOR,
@@ -140,11 +141,11 @@ describe('图谱增强检索扩展点与降级开关（需求 Q-3-01）', () => 
     const view = harness.api.searchKnowledge(ACTOR, { kbCode: kb.kbCode, keyword: '检索', graphEnhanced: true });
     expect(view.retrievalMode).toBe('普通 RAG');
     expect(view.degraded).toBe(true);
-    expect(view.degradeReason).toBe('本体图谱增强检索属 Slice 4，当前不可用，已降级普通 RAG');
+    expect(view.degradeReason).toBe(GRAPH_ENHANCEMENT_PENDING_REASON);
     expect(view.totalHits).toBe(1);
   });
 
-  it('图存储可用时走图谱增强模式（Slice 4 注入点）', () => {
+  it('图存储可用时走图谱增强模式', () => {
     const graph: GraphRetrievalProvider = {
       name: 'stub-graph',
       available: () => true,
