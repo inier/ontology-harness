@@ -1,11 +1,13 @@
 # 平台可观测性覆盖层（只由 platform:start / platform:install --patch 叠加，不进业务组合包）。
 # web 模板不自带 cordis logger exporter，ctx.logger.info 会被静默丢弃
-# （vendor/cordis/src/logger.ts:155 按 exporter 阈值过滤，无 exporter 即无输出），
-# Host 插件的 ontology_* 注册回执因此不可验证。这里挂载上游 console exporter 补齐该出口。
-# levels.default=1 即 INFO：导出 info/warn/error，抑制 debug，避免启动噪声。
+# （vendor/cordis/src/logger.ts:152-155 按 exporter 阈值过滤，无 exporter 即无输出），
+# Host 插件的 ontology_* / kb_* 注册回执因此不可验证。这里挂载上游 console exporter 补齐该出口。
+# 阈值口径随 DSH 0.4.0-rc.2 附带的 cordis ~4.3.0 变化：LoggerLevel 为 ERROR=0 WARN=1 INFO=2 DEBUG=3
+# （0.2.1-alpha.4 附带的 4.0.5-alpha.2 是 ERROR=0 INFO=1 WARN=2 DEBUG=3）。
+# 因此 levels.default=2 才放行 info 回执并抑制 debug；沿用旧值 1 会把 info 全部过滤掉。
 - insert:
     - id: logger-console
       name: '@deepseek-ai/cordis-plugin-logger-console'
       config:
         levels:
-          default: 1
+          default: 2

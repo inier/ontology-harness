@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { isDirectInvocation } from '../lib/cli.mjs';
@@ -5,7 +7,7 @@ import { main as installMain } from '../install.mjs';
 import { main as startMain, waitForReady } from '../start.mjs';
 import { main as stopMain } from '../stop.mjs';
 import { main as smokeMain } from '../smoke.mjs';
-import { RUNTIME_VERSION } from '../lib/env.mjs';
+import { REPO_ROOT, RUNTIME_VERSION } from '../lib/env.mjs';
 
 const READY_LINE = 'dsh web: http://127.0.0.1:3080/?token=super-secret';
 
@@ -60,7 +62,7 @@ describe('platform:install', () => {
     };
   }
 
-  it('npm 模式：隔离 manifest + 安装 + 建 profile + 4 个 link + exporter + 落盘组合树', async () => {
+  it('npm 模式：隔离 manifest + 安装 + 建 profile + 全部 link + exporter + 落盘组合树', async () => {
     const h = harness();
     await expect(installMain(h.options)).resolves.toBe(0);
     expect(Object.keys(h.written).some((file) => file.endsWith('package.json'))).toBe(true);
@@ -71,6 +73,17 @@ describe('platform:install', () => {
     expect(h.calls.filter((args) => args.includes('add'))).toHaveLength(adds);
     expect(h.calls.some((args) => args.includes(RUNTIME_VERSION.observabilityPackages[0]))).toBe(true);
     expect(h.lines.join('\n')).toContain('平台安装完成');
+  });
+
+  it('link 清单覆盖 D1+D2 的组合包 / Host / Client，exporter 按锁定版本单独安装', async () => {
+    const h = harness();
+    await expect(installMain(h.options)).resolves.toBe(0);
+    const specs = h.calls.filter((args) => args.includes('add')).map((args) => args[args.length - 1]);
+    for (const dir of RUNTIME_VERSION.linkedPackages) {
+      expect(specs).toContain(`link:${path.resolve(REPO_ROOT, dir)}`);
+    }
+    expect(specs.filter((spec) => spec.startsWith('link:'))).toHaveLength(RUNTIME_VERSION.linkedPackages.length);
+    expect(specs).toContain(RUNTIME_VERSION.observabilityPackages[0]);
   });
 
   it('组合树导出叠加可观测性覆盖层，否则 exporter 行不在树里', async () => {
@@ -107,6 +120,26 @@ describe('platform:install', () => {
     await expect(installMain(options)).resolves.toBe(0);
     expect(h.calls.some((args) => args.includes('--from-default-profile'))).toBe(false);
     expect(h.lines.join('\n')).toContain('profile 已存在');
+  });
+});
+
+describe('可观测性覆盖层', () => {
+  const overlay = readFileSync(new URL('../cordis.observability.yml', import.meta.url), 'utf8');
+  // cordis ~4.3.0（0.4.0-rc.2 附带）是 ERROR=0 WARN=1 INFO=2 DEBUG=3；0.2 附带的 4.0.5-alpha.2 是 INFO=1 WARN=2，
+  // 沿用旧阈值 1 会把 Host 的 info 注册回执全部滤掉。
+  const INFO = 2;
+  const DEBUG = 3;
+
+  it('只插入 console exporter 一行，包名与锁定清单一致', () => {
+    expect(overlay).toContain('id: logger-console');
+    expect(overlay).toContain(`name: '${RUNTIME_VERSION.observabilityPackages[0].replace(/@[^@]*$/, '')}'`);
+    expect(overlay.match(/- id:/g)).toHaveLength(1);
+  });
+
+  it('阈值放行 info 注册回执且抑制 debug', () => {
+    const threshold = Number(/default:\s*(\d+)/.exec(overlay)?.[1]);
+    expect(threshold).toBeGreaterThanOrEqual(INFO);
+    expect(threshold).toBeLessThan(DEBUG);
   });
 });
 
