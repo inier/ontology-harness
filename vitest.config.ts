@@ -19,6 +19,12 @@ export default defineConfig({
       '@ontology-harness/ui-knowledge': fileURLToPath(
         new URL('./packages/client/ui-knowledge/src/index.ts', import.meta.url),
       ),
+      '@ontology-harness/skill-management': fileURLToPath(
+        new URL('./packages/skill/management/src/index.ts', import.meta.url),
+      ),
+      '@ontology-harness/ui-skill': fileURLToPath(
+        new URL('./packages/client/ui-skill/src/index.ts', import.meta.url),
+      ),
     },
   },
   test: {

@@ -1,20 +1,25 @@
 # ontology-harness
 
-本体驱动 Harness 的 DSH 插件 monorepo。当前交付 **阶段三 Slice 3 + Slice 4：知识库域（D2）端到端链路**
+本体驱动 Harness 的 DSH 插件 monorepo。当前交付 **阶段三 Slice 5：技能管理域（D3）端到端链路**
+（技能来源登记/维护/启停、导入与版本追加、调用策略、启用/停用与 B-06 联动端口、R-02 下架校验、
+删除已下架技能、Q-03 / REP-03 查询与双格式导出、S11~S13 完整界面与 13 行动点），
+并经**唯一自定义 SkillProvider** `ontology-harness-skills` 向 DSH `ctx.skills` 供料，不新建第二套技能运行时。
+
+已交付并在本仓库内保留：**Slice 3 + Slice 4 知识库域（D2）**
 （知识库/数据源/文档维护、四种接入方式、多模态异步解析任务与文档状态机、分块与向量索引、
 普通 RAG 检索、Q-02 / REP-02 查询与导出；Slice 4 追加 D1 发布版本 Schema 驱动的 B-09/B-10 ABox
 对象与链接实例、图谱投影与增强检索、FUNC-29/FUNC-10 作废与 B-12/B-11 清理失效、
-Q-06 / REP-06 图谱查询与双表导出、S05~S10 完整界面），
-并已合并 **Slice P：可运行平台基座**（锁定 DSH 运行时 + `ontology-harness` profile + 一键安装/启动/停止/冒烟），
-把插件组合成可浏览器访问的平台实例。
-Slice 2 的本体建模域（D1）端到端收口已交付并在本仓库内保留，两个域各自独立成包（C-03）。
-Slice P 不新增业务功能，Slice 3~8 的域能力与回归都以本基座为统一启动入口。
+Q-06 / REP-06 图谱查询与双表导出、S05~S10 完整界面）与 **Slice 2 本体建模域（D1）**。
+三个域各自独立成包（C-03），互不 import 内部实现。
+**Slice P：可运行平台基座**（锁定 DSH 运行时 + `ontology-harness` profile + 一键安装/启动/停止/冒烟）
+把插件组合成可浏览器访问的平台实例；Slice P 不新增业务功能，Slice 3~8 的域能力与回归都以本基座为统一启动入口。
 
 语义唯一来源是仓库根目录 `yaml/` 下的七模型（M1/M2/M3/M5/M6/M7/MU）。代码中的枚举、字段、状态机、
 校验项、权限、报表口径、屏幕元素与界面操作点均逐条溯源到 yaml 编号；yaml 只在开发期作为规格读取，
 **不作为运行期依赖解析**。需求规格说明书中 yaml 未建模的差异以 `supplementRef` / `openItemRef`
 显式标注为增补口径（D1：OPEN-01~04；D2：§5.2.2 关键词/文件大小范围/分组汇总/导出/分页与空值位置，
-§5.2.6 链接类型与状态过滤/关键词 OR 双字段/顶部汇总/XLSX 双表与 CSV 单表），
+§5.2.6 链接类型与状态过滤/关键词 OR 双字段/顶部汇总/XLSX 双表与 CSV 单表；
+D3：§5.2.3 关键词 OR 双字段/C05 是否被有效绑定/C06 绑定应用/第 11 列绑定应用/顶部三汇总/导出与分页），
 不冒充 yaml 建模内容。
 
 ## 目录结构
@@ -35,11 +40,18 @@ packages/
   client/ui-knowledge       D2 Client 界面插件：MU menu-kb 与 S05~S10 完整屏幕规格、19 行动点控制器、纯 TS 渲染器
   bundle/knowledge-base     D2 DSH 组合包：dsh.bundle + cordis.patch.yml，并承载 Host↔Client 真实链路集成与知识库端到端演示
                             （另依赖 D1 包，仅用于组合根装配抽取 Schema 端口，不挂载为插件）
+  skill/management          D3 Host 服务插件：技能来源/技能/技能版本模型与状态机、REF-10 与 INV-11/12、
+                            R-02 下架校验、DSH 技能文件格式与正文规范化、仓储、应用服务、
+                            REP-03 查询与导出、ctx.skills 供料 provider 与目录失效信号、
+                            B-06 绑定端口、权限守卫、9 个 skill_* 工具、Client 网关、插件入口
+  client/ui-skill           D3 Client 界面插件：MU menu-skill 与 S11~S13 完整屏幕规格、13 行动点控制器、纯 TS 渲染器
+  bundle/skill-management   D3 DSH 组合包：dsh.bundle + cordis.patch.yml，并承载 Host↔Client 真实链路集成与技能管理端到端演示
+                            （含按 rc.2 口径实现的 ctx.skills 宿主替身，仅用于契约级验证）
 platform/                   平台装配层：运行时版本锁定、profile 安装、启动/停止/冒烟脚本与其单元测试
 yaml/                       七模型 YAML（语义来源，只读）
 ```
 
-D1 与 D2 之间不互相 import 内部实现，只共用 `shared/contracts`（C-03）。
+D1 / D2 / D3 之间不互相 import 内部实现，只共用 `shared/contracts`（C-03）。
 
 运行期还会生成两个**不入库**目录：`platform/.runtime/`（npm 模式隔离安装的 DSH）与
 `.dsh-home/`（项目自包含 DSH home：profile、日志、运行状态、冒烟报告）。
@@ -54,7 +66,7 @@ Node 22/23/25 与低于 24.22.3 的 24.x 会直接报错退出（升级办法见
 
 ```bash
 pnpm install          # 安装工作区依赖
-pnpm build            # tsc -b 逐包编译 + 生成两个 Client 浏览器产物 lib/client.js（ui-ontology / ui-knowledge）
+pnpm build            # tsc -b 逐包编译 + 生成三个 Client 浏览器产物 lib/client.js（ui-ontology / ui-knowledge / ui-skill）
 pnpm typecheck        # 类型检查（只做 tsc -b）
 pnpm test             # 各包 vitest run + 平台装配层 vitest run
 pnpm test:platform    # 只跑 platform/tests（不触网、不依赖真实 DSH）
@@ -62,31 +74,33 @@ pnpm test:coverage    # 根聚合覆盖率（行/分支/函数/语句阈值 80%�
 pnpm smoke            # 编译后运行 D1 Host 端到端 smoke（19 步真实断言，失败返回非零退出码）
 pnpm demo:ui          # 编译后运行 D1 UI 端到端演示（21 行动点，产出 HTML/日志/JSON 报告/CSV+XLSX）
 pnpm demo:kb          # 编译后运行 D2 知识库端到端演示（19 行动点、两套插件配置，产出两份 HTML/日志/JSON 报告/REP-02+REP-06 导出）
+pnpm demo:skill       # 编译后运行 D3 技能管理端到端演示（13 行动点、两套端口组合，产出两份 HTML/日志/JSON 报告/REP-03 导出）
 pnpm platform:install # 安装锁定版 DSH 运行时并组装 ontology-harness profile
 pnpm platform:start   # 后台启动 Web 平台，打印可访问地址（含 token）
 pnpm platform:stop    # 停止平台并有界等待端口释放
-pnpm platform:smoke   # 对运行中的平台做 7 项装载断言，产出脱敏报告
+pnpm platform:smoke   # 对运行中的平台做 8 项装载断言，产出脱敏报告
 ```
 
 测试不需要先构建：各包 `vitest.config.ts` 与根 `vitest.config.ts` 均把工作区包名别名到 `src/index.ts`。
 `platform/tests` 全部走依赖注入，不触网、不依赖真实 DSH 安装。
-`smoke`、`demo:ui` 与 `demo:kb` 加载 `dist`，故必须先 build（脚本已内置 `pnpm -r build`）；
+`smoke`、`demo:ui`、`demo:kb` 与 `demo:skill` 加载 `dist`，故必须先 build（脚本已内置 `pnpm -r build`）；
 `platform:start` 同样加载 `dist` 与 `lib/client.js`，故必须先 `pnpm build`。
 
-`demo:ui` / `demo:kb` 可指定产物目录，便于把证据落到工单产物区：
+`demo:ui` / `demo:kb` / `demo:skill` 可指定产物目录，便于把证据落到工单产物区：
 
 ```bash
 pnpm --filter @ontology-harness/ontology-harness-bundle demo:ui <输出目录>
 pnpm --filter @ontology-harness/knowledge-base-bundle demo:kb <输出目录>
+pnpm --filter @ontology-harness/skill-management-bundle demo:skill <输出目录>
 ```
 
 ## 平台启动（Slice 3~8 统一基线）
 
 ```bash
 pnpm install && pnpm build     # 先产出 dist 与 Client 浏览器产物 lib/client.js
-pnpm platform:install          # 装 DSH 运行时 + 建 profile + link 七个包（D1+D2）+ 装 logger exporter + 落盘组合树
+pnpm platform:install          # 装 DSH 运行时 + 建 profile + link 十个包（D1+D2+D3）+ 装 logger exporter + 落盘组合树
 pnpm platform:start            # 打印 dsh web: http://127.0.0.1:3080/?token=...
-pnpm platform:smoke            # 7 项装载断言，全部 PASS 才算平台可用
+pnpm platform:smoke            # 8 项装载断言，全部 PASS 才算平台可用
 pnpm platform:stop
 ```
 
@@ -101,9 +115,46 @@ pnpm platform:stop
   `platform/cordis.observability.yml`（上游 console exporter `@1.3.0`）补齐日志出口，Host 工具注册回执才可断言。
   阈值 `levels.default=2` 对应 0.4.0-rc.2 附带 cordis `~4.3.0` 的 INFO（旧版 `4.0.5-alpha.2` 的 INFO 是 1，
   沿用旧值会滤掉全部 info 回执）。该覆盖层只属平台基座，不进业务组合包。
-- 完整环境变量、装载机制、7 项断言口径与故障排查表见 [`platform/README.md`](platform/README.md)。
+- 完整环境变量、装载机制、8 项断言口径与故障排查表见 [`platform/README.md`](platform/README.md)。
 
-## 本切片范围（Slice 3 + Slice 4：知识库域 D2）
+## 本切片范围（Slice 5：技能管理域 D3）
+
+| 能力 | yaml 行为 / 需求编号 | 落地位置 |
+| --- | --- | --- |
+| 登记/维护技能来源（名称长度与重名、REF-11 路径非空、维护不改状态） | FUNC-12 | `SkillSourceService` |
+| 启用/停用技能来源（停用不级联技能，但阻断导入） | FUNC-12 | `SkillSourceService.toggleSkillSource` + `SkillService.importSkill` 前置 |
+| 导入/安装技能与追加版本（新建/追加双模式、跨来源拒绝） | FUNC-13 | `SkillService.importSkill` |
+| DSH 技能文件格式校验与正文规范化（kebab-case、描述 ≤500、frontmatter 自洽） | 硬性要求 B / DSH 技能格式 | `rules/skill-format.ts` + `integrations/skill-document.ts` |
+| 版本号唯一与唯一当前版本 | INV-11 / INV-12 | `rules/invariants.ts` |
+| 设置调用策略并同步技能文件调用开关（四策略 → 双布尔） | FUNC-14 | `SkillService.setSkillPolicy` + `renderSkillDocumentForPolicy` |
+| 启用/停用技能并联动 D4 绑定失效端口 | FUNC-15 → B-06 / LJ-08 | `SkillService.toggleSkill` + `SkillBindingPort` |
+| 下架技能（R-02 有效绑定 / 需重新发布应用两条阻断分支） | FUNC-16 / R-02 | `SkillService.removeSkill` + `rules/r02.ts` |
+| 删除已下架技能并逻辑删除全部版本 | FUNC-30 | `SkillService.deleteSkill` |
+| 技能目录查询、11 列、三项汇总、C01~C06 条件与排序分页 | Q-03 / REP-03 | `SkillQueryService` |
+| REP-03 CSV/XLSX 导出（过滤后全量、绑定应用名称聚合） | 需求 §5.2.3 增补 | `services/export/` |
+| 向 DSH `ctx.skills` 供料：唯一自定义 provider、rank 350、目录失效广播 | 硬性要求 B | `integrations/skill-provider.ts` + `integrations/skill-catalog.ts` |
+| 界面支撑读接口（来源列表/技能列表/详情与版本） | UI 原型 S11~S13 | `SkillService.listSkills` / `getSkillDetail` + `SkillSourceService.listSkillSources` |
+| S11~S13 完整屏幕规格与 13 行动点交互（下架/删除二次确认） | MU / UI 原型 S11~S13 | `packages/client/ui-skill` |
+| Host↔Client 真实链路集成与端到端演示（两套端口组合） | 工单验收 | `packages/bundle/skill-management` |
+
+### DSH ctx.skills 对位（只扩展宿主既有 seam，不新建技能运行时）
+
+| DSH rc.2 seam | 本仓库对位实现 | 说明 |
+| --- | --- | --- |
+| `ctx.skills.registerProvider(create)` | `registerOntologySkillProvider(skills, reader, signal)` | **同步**返回 disposer，在 `ctx.effect` 内注册，作用域销毁即注销；`inject=['tools','skills']` 缺一即静默失效，故冒烟单列 provider 回执断言 |
+| provider `list()` / `get(name)` | `createOntologySkillProvider` | 均为**异步**契约；只贡献「来源已启用 + 技能已启用」的当前版本，`get` 返回规范化正文与 `whenToUse` |
+| 候选字段 `name/description/rank/provider/source` | `ONTOLOGY_SKILL_PROVIDER_NAME` / `ONTOLOGY_SKILL_PROVIDER_RANK=350` / `ONTOLOGY_SKILL_SOURCE` | 名称 `ontology-harness-skills`（保留名 `runtime` 不占用）；描述上限 `DSH_CATALOG_DESCRIPTION_MAX_LENGTH=500` |
+| 同名合并 precedence | rank 升序 → 注册顺序 → provider 内顺序 | 显式 rank 350 落在 filesystem 阶梯 100/200/300/400/500/600 之间：被 300 项目目录覆盖、覆盖 400 用户目录，已有用例固化 |
+| `control.invalidate()` | `createSkillCatalogSignal()` + 每次写变更调用 | 失效目录缓存并广播 `skills/change`；provider 内按 revision 缓存，未变更不重复取数 |
+| 技能文件 `<name>/SKILL.md` / `<name>.md` | `defaultInstructionPath` + `parseSkillDocument` / `renderSkillDocument` | 目录形式为缺省；单文件形式经 Host `instructionPath` 指定（Client 导入表单不透传该字段） |
+| 四种调用策略 | `modelInvocable` / `userInvocable` 双布尔 | 「模型与用户均可调用 / 仅模型调用 / 仅用户调用 / 均不可调用」逐条映射，并同步 frontmatter 开关 |
+
+### 本切片非目标（后续切片）
+
+不重建 DSH 技能运行时；D1/D2/D4/D5 主实现不动（B-06 真实绑定失效属 Slice 6，本切片只交付**端口契约 + 默认事件实现 + 可注入演示桩**）；
+真实 DSH 全量装载与浏览器渲染验收（Slice 8）、账号/多租户/审批流均不在本切片；不复制 code-paas / jonex / DSH 核心代码。
+
+## Slice 3 + Slice 4 范围（知识库域 D2，已交付）
 
 | 能力 | yaml 行为 / 需求编号 | 落地位置 |
 | --- | --- | --- |
@@ -147,9 +198,9 @@ pnpm platform:stop
 
 jonex 未声明开源许可，故本仓库**不复制其任何代码**，仅按上表对位设计。
 
-### 本切片非目标（后续切片）
+### D2 非目标（后续切片）
 
-D3 技能与 D4 Agent 应用内部实现、D5 插件管理扩展、真实 Neo4j / Milvus / 真实 LLM 抽取服务部署与调优、
+D4 Agent 应用内部实现（D3 技能管理已由 Slice 5 交付）、D5 插件管理扩展、真实 Neo4j / Milvus / 真实 LLM 抽取服务部署与调优、
 真实 DSH 全量装载与浏览器验收（Slice 8）、MQ / 调度器接入。
 B-06 知识库侧仍只交付**端口契约 + 默认事件实现**：停用时发 `KNOWLEDGE_BASE_DISABLED`，
 联动失效绑定/标记应用计数如实返回 0（D4 未落地），不实现 R-04 判定与 D4 落库；
@@ -184,6 +235,35 @@ Slice P 只新增装配层与插件装载适配，业务能力沿用下表（Sli
 D2 知识库、D3 技能、D4 Agent 应用内部实现、D5 插件管理扩展、真实 DSH 全量装载验收（Slice 8）、
 账号/多租户/审批流、真实 LLM 与图数据库均不在本切片。B-06 只交付**端口契约 + 默认事件实现 + 可注入桩**，
 不实现 Agent 应用本体。
+
+## 回溯矩阵（Slice 5 / D3：语义 ↔ yaml/需求 ↔ 代码 ↔ 测试）
+
+| 语义项 | yaml / 需求编号 | 契约 | 实现 | 测试 |
+| --- | --- | --- | --- | --- |
+| 技能来源类型/状态、技能状态、调用策略、版本状态枚举 | m1 | `contracts/src/enums.ts` | `skill/src/models/` | `models-repository.test.ts` |
+| 默认字段与业务编码（`SKILLSRC_ / SKILL_ / SKILLVER_`） | 工单架构约束 3 | `contracts/src/base-record.ts` | `skill/src/repository/`、`services/support.ts` | `models-repository.test.ts` |
+| D3 行为台账与同步触发链 | m2（FUNC-12~16/30、Q-03、B-06） | `contracts/src/behaviors.ts` | `skill/src/api/skill-api.ts` | `tools.test.ts`、`client-gateway.test.ts` |
+| REF-10 技能标识长度 / REF-11 来源路径非空 | m1 refRules / m3 | `contracts/src/errors.ts` | `skill/src/rules/ref-rules.ts` | `rules.test.ts`、`skill-service.test.ts`、`skill-source-service.test.ts` |
+| INV-11 版本号唯一 / INV-12 唯一当前版本 | m3 | 同上 | `skill/src/rules/invariants.ts` | `rules.test.ts`、`skill-service.test.ts`、`skill-integration.test.ts` |
+| R-02 下架绑定边界（有效绑定 / 需重新发布应用） | m3 | `ERROR_CODES.R02` | `skill/src/rules/r02.ts` | `rules.test.ts`、`skill-service.test.ts`、`e2e-demo.test.ts` |
+| 技能/来源/版本状态机与非法迁移拒绝 | m1 lifecycle | `skill/src/models/` 迁移表 | `SkillService`、`SkillSourceService` | `models-repository.test.ts`、`skill-service.test.ts` |
+| DSH 技能格式与 kebab-case / 描述 500 上限 / frontmatter 自洽 | 硬性要求 B | `dsh-skill-contracts.ts`（`DSH_CATALOG_DESCRIPTION_MAX_LENGTH`）、`ERROR_CODES.SKILL_NAME_INVALID` / `SKILL_DESCRIPTION_TOO_LONG` / `INVALID_SKILL_FORMAT` | `skill/src/rules/skill-format.ts`、`integrations/skill-document.ts` | `rules.test.ts`、`skill-document.test.ts`、`skill-integration.test.ts` |
+| 唯一自定义 provider、rank 350、双布尔映射、opaque 资源基址 | 硬性要求 B | `ONTOLOGY_SKILL_PROVIDER_NAME` / `_RANK` / `ONTOLOGY_SKILL_SOURCE` | `integrations/skill-provider.ts` | `skill-provider.test.ts`、`bundle.test.ts`、`e2e-demo.test.ts` |
+| 目录 revision 缓存与写变更 `control.invalidate()` | 硬性要求 B | `DSH_SKILLS_CHANGE_EVENT` | `integrations/skill-catalog.ts` + 各写路径 | `skill-provider.test.ts`、`skill-integration.test.ts` |
+| rank 合并 precedence（300 < 350 < 400）与作用域销毁注销 | 硬性要求 B | `dsh-skill-contracts.ts` | `ctx.effect` 内注册 + disposer | `bundle.test.ts`、`skill-integration.test.ts`、`e2e-demo.test.ts` |
+| 角色与权限台账（ROLE-03 / ROLE-04 只读 / ROLE-AUTO-03） | m5 | `contracts/src/permissions.ts` | `skill/src/api/permission-guard.ts` | `tools.test.ts`、`client-gateway.test.ts`、`e2e-demo.test.ts` |
+| REP-03 条件/10 列/排序/分页 | m7 | `contracts/src/report-rep03.ts` | `skill/src/services/skill-query-service.ts` | `skill-query-service.test.ts` |
+| §5.2.3 关键词 OR 双字段、C05/C06、第 11 列、三汇总、导出与每页可选 | 需求 §5.2.3 | `REP03_SUPPLEMENT_*`、`REP03_SUMMARY_METRICS`、`REP03_EXPORT_FORMATS`、`REP03_PAGE_SIZE_OPTIONS` | 同上 + `services/export/` | `skill-query-service.test.ts`、`controllers-skill-query.test.ts`、`e2e-demo.test.ts` |
+| B-06 技能停用跨域联动（LJ-08） | m2 B-06 / LJ-08 | `contracts/src/skill-binding-port.ts`、`skill-events.ts` | `SkillService.toggleSkill`（`SkillApi` 事务内） | `skill-service.test.ts`、`skill-integration.test.ts`、`e2e-demo.test.ts` |
+| B-06 仍为跨域端口（D4 / Slice 6 边界） | 工单非目标 | `skill-binding-query-port.ts`（`EmptySkillBindingQueryPort`）、`EventOnlySkillBindingPort` | 缺省组合只发 `SKILL_DISABLED`、计数如实为 0 | `skill-integration.test.ts`、`e2e-demo.test.ts` |
+| Client 网关与视图契约 | UI 原型 S11~S13 | `contracts/src/skill-client-gateway.ts` | `skill/src/api/client-gateway.ts` | `client-gateway.test.ts` |
+| MU menu-skill / 屏幕 / 元素 / 行动点 | mu | `contracts/src/client-ui-contracts.ts` | `ui-skill/src/screens/`、`menus.ts` | `ui-skill.test.ts`、`ui-layout-contract.test.ts` |
+| MU layout 逐字保真 | mu block scalar | — | `ui-skill/src/screens/layouts.ts` | `ui-yaml-fidelity.test.ts`（重读 yaml 逐字节比对） |
+| 13 行动点交互与中文提示、下架/删除二次确认 | mu + UI 原型 | `skill-client-gateway.ts` | `ui-skill/src/controllers/` | `controllers-skill-source.test.ts`、`controllers-skill-list.test.ts`、`controllers-skill-query.test.ts`、`controllers-index.test.ts` |
+| 离线 HTML 渲染 | mu layout | `client-ui-contracts.ts` | `ui-skill/src/render/html.ts` | `render-html.test.ts` |
+| 工具出口 lossless JSON 契约 | C-01 / 上游 ToolDefinition | `dsh-contracts.ts` | `skill/src/api/tool-adapter.ts` | `tool-output-contract.test.ts`、`skill-integration.test.ts` |
+| Host↔Client 全链路 + 端到端演示 | 工单验收 | 上述全部 | `bundle/skill-management/src/e2e-demo.ts` | `skill-integration.test.ts`、`e2e-demo.test.ts` |
+| DSH 挂载补丁与 provider 冒烟断言 | 工单架构约束 1 / C-01 / 硬性要求 B | `contracts/src/dsh-contracts.ts` | `bundle/skill-management/cordis.patch.yml`、`src/bundle.ts`、`platform/lib/verify.mjs` | `bundle/skill-management/tests/bundle.test.ts`、`platform/tests/verify.test.ts` |
 
 ## 回溯矩阵（Slice 3 + Slice 4 / D2：语义 ↔ yaml/需求 ↔ 代码 ↔ 测试）
 
@@ -311,6 +391,21 @@ D2 追加约定（与上述一致，仅登记差异）：
   但 FUNC-34 同步是**整批事务**，批内任一文档违反 REF-07 则整批回滚。
 - **索引先写后落块**：先调 `IndexProvider.upsertDocument` 再落分块，索引抛错时不留半成品分块。
 
+D3 追加约定（与上述一致，仅登记差异）：
+
+- **业务编码**：`SKILLSRC_ / SKILL_ / SKILLVER_`，本地生成且唯一，同样含时间戳与序列、**不保证可预测**。
+- **持久化隔离**：D3 默认 JSON 文件仓储 `data/skill-management.json`，与 D1/D2 数据文件互不影响；
+  三个仓储（source / skill / version）共用同一 `transaction` 快照回滚，B-06 端口调用同样在事务内。
+- **Client 分层**：`client/ui-skill` 只依赖 `@ontology-harness/contracts`，经 `SkillClientGateway` 访问 Host；
+  真实装配放在 `bundle/skill-management`。补丁 YAML 解析同样各自实现（C-03）。
+- **技能正文是唯一权威载体**：`instructionContent` 入库前一律经 `renderSkillDocument` 规范化为合法 DSH 技能文件
+  （frontmatter 的 `name`/`description` 与记录自洽），调用策略变更经 `renderSkillDocumentForPolicy` 同步双布尔开关；
+  追加版本只更新 `currentVersionNo`，**不改已有技能的 `instructionPath`**。
+- **目录供料只读已启用**：provider 只贡献「来源已启用 + 技能已启用」的当前版本；
+  每次写变更都调 `control.invalidate()`，provider 内按 revision 缓存，`list`/`get` 保持异步契约。
+- **二次确认在界面层**：下架/删除首次点击只登记确认态并返回中文提示，不进 Host；
+  切换选中行即撤销确认态（沿用 S-06 先例），Host 侧守卫仍是最终判定。
+
 ## DSH 接入
 
 - Host 插件 `packages/ontology/modeling`：`apply(ctx)` 通过 `ctx.provide('ontology', api)` 贡献应用服务，
@@ -345,18 +440,38 @@ D2 追加约定（与上述一致，仅登记差异）：
   组合包另依赖 D1 包，**只在 e2e 演示与集成测试的组合根**注入 `PublishedReleaseExtractionSchemaAdapter`，
   不新增挂载行、不产生两个 Host 包之间的直接依赖（C-03）。
 
+- Host 插件 `packages/skill/management`：`dsh.plugin` 声明 `entry=./dist/plugin.js`、`provides=["skillsManagement"]`
+  与 9 个 `skill_*` 工具（`skill_source_save`、`skill_source_toggle`、`skill_import`、`skill_policy_set`、
+  `skill_toggle`、`skill_remove`、`skill_delete`、`skill_catalog_query`、`skill_catalog_export`）。
+  `apply(ctx, config?)` 合并补丁 `config` 与构造期选项后 `ctx.provide('skillsManagement', api)`，
+  并在 `ctx.effect` 内 `ctx.skills.registerProvider(...)` 注册**唯一**自定义 provider `ontology-harness-skills`，
+  作用域销毁时注销注册并退订目录信号；`inject=['tools','skills']`（模块级导出同一常量）。
+  绑定失效写侧端口、绑定只读查询端口、数据文件、主体与事件汇均可注入替换。
+- Client 插件 `packages/client/ui-skill`：`dsh.client` 声明 `platform="web"`、`entry=./dist/client.js`、
+  菜单 `menu-skill` 与 3 个屏幕（S11~S13）；浏览器入口取 `exports["./client"].default = ./lib/client.js`。
+  `apply(ctx)` 贡献 `skill-ui` 清单；13 行动点控制器经 `SkillClientGateway` 访问 Host，
+  本仓库内由 `createSkillClientGateway(api, actor)` 提供进程内真实实现。
+- 组合包 `packages/bundle/skill-management`：`dsh.bundle` + `cordis.patch.yml` 只新增两个插件挂载项，
+  Host 行 `config.dataFile=data/skill-management.json`，不改动 DSH 核心配置（C-01）。
+  组合包另提供按 rc.2 口径实现的 `ctx.skills` **宿主替身**（`src/demo-host.ts`）用于契约级验证，
+  以及**显式标注的 D4 演示桩端口**（不落库绑定、不改应用状态、不实现 R-04），只用于演示与集成测试。
+
 **DSH 运行时验证口径**：仓库不引入 `@deepseek-ai/dsh` 运行期硬依赖（仅 optional peerDependency），
 插件只依赖 `packages/shared/contracts/src/dsh-contracts.ts` 中的最小结构化契约，契约形状已按上游源码逐条对齐
 （`ToolRuntime.register` 的 `output`/`execute`、JSON Schema 支持子集、`TextBlock`、`inject` 解析、
 `unwrapExports`、`parseDshClient` 的 `platform` 与浏览器入口、启动图 `__DSH_BOOT__` 与 combo 产物地址）。
-**D1/平台基座的真实 install/start/stop/smoke 已在 Slice P 自测步执行**：`platform:smoke` 7 项断言全部 PASS，
+**D1/平台基座的真实 install/start/stop/smoke 已在 Slice P 自测步执行**：`platform:smoke` 当时 7 项断言全部 PASS（现已新增 `skill-provider`，共 8 项），
 启动 stderr 为空（无 `skippedBundles`、无 `failed to import` / `entry did not activate`），
 Host 7 个 `ontology_*` 工具注册回执与 Client combo 产物均取回成功；证据见交付目录 `evidence/`。
 **D2 知识库插件的 Slice 3 基线已在隔离 profile（D1+D2 并存）装载冒烟 10/10**（证据口径见该包 README「验证状态」）；
 **Slice 4 的 16 工具装载冒烟尚未执行**，与编译/测试/增量覆盖率一并在自测步统一执行，真实全量业务装载验收属 Slice 8。
+**D3 技能管理插件同样尚未在真实 DSH 运行时中装载**：`@deepseek-ai/dsh@0.4.0-rc.2` 要求 Node `^24.22.3 || >=26.13.1`，
+本胶囊运行时不满足，故 D3 的装载与 `ctx.skills` 供料证据全部来自契约级替身，如实登记为 **BLOCKED（真实运行时）**。
+平台冒烟因此新增第 8 项 `skill-provider`：工具注册成功不代表供料成功（`inject` 少了 `'skills'` 时 provider 注册会静默失效），
+必须单独核对 Host 的 `registered skill provider: ontology-harness-skills` 回执。
 接入时需由宿主把 `provide / tools.register / emit` 与 Client 网关适配到既有 seam。
-真实浏览器渲染与全量业务装载验收仍属 Slice 8。`demo:ui` / `demo:kb` 验证的是
-「Client 控制器 → 进程内真实 Host 服务 → 仓储」的完整业务链路，不等同于真实 DSH 前端渲染验收。
+真实浏览器渲染与全量业务装载验收仍属 Slice 8。`demo:ui` / `demo:kb` / `demo:skill` 验证的是
+「Client 控制器 → 进程内真实 Host 服务 → 仓储 / `ctx.skills` 供料」的完整业务链路，不等同于真实 DSH 前端渲染验收。
 
 ## Slice 3 增补口径（需求 §5.2.2，yaml REP-02 未建模）
 
@@ -392,6 +507,18 @@ yaml REP-06 的 C01~C06、11 结果列、排序与分页口径保持不变，增
 | 模型名称 LEFT JOIN | 模型不存在时 `modelName` 落 `null`，查询与导出不失败 | `OntologyModelQueryPort` + `EmptyOntologyModelQueryPort` |
 | 抽取 / 作废任务台账四态 | 复用 `PARSE_TASK_STATUSES`（待执行/执行中/成功/失败）；跳过落 `成功` + `skipReason` + 零计数 | `ExtractionTaskRecord`、`VoidTaskRecord`（需求 §2.2.7 增补，yaml 未建模该实体） |
 | ABox 实例编码与状态 | `OBJ_` / `LNK_` 本地生成，状态只有 `有效` / `失效`（逻辑失效，不物理删除） | m1 `OBJECT_STATUSES` / `LINK_STATUSES`、INV-18 / INV-19 |
+
+## Slice 5 增补口径（需求 §5.2.3，yaml REP-03 未建模）
+
+| 增补项 | 需求口径 | 本切片实现 | 溯源标记 |
+| --- | --- | --- | --- |
+| 关键词覆盖范围 | 同时匹配技能标识与显示名称（yaml 仅 `displayName`） | `keyword` 去空格转小写后对 `skillKey`/`displayName` 任一命中 | `REP03_SUPPLEMENT_KEYWORD_FIELDS` |
+| C05 是否被有效绑定 | 是/否 | `validAppCount > 0` 判真；界面层把「是/否」转布尔后传 Host | `REP03_SUPPLEMENT_HAS_VALID_BINDING` |
+| C06 绑定应用 | 按应用编码筛选存在有效绑定的技能 | 只对**有效**绑定匹配 `appCode` | `REP03_SUPPLEMENT_BOUND_APP` |
+| 第 11 结果列 绑定应用 | 有效绑定的应用名称去重聚合 | `boundAppNames` 去重列表，界面/导出以 `,` 连接；yaml 10 列原样保留在前 | `REP03_SUPPLEMENT_COLUMN`、`REP03_FULL_RESULT_COLUMNS` |
+| 顶部汇总三指标 | 技能总数 / 已启用技能数 / 被有效绑定技能数 | 基于**过滤后全量**结果集，与分页无关 | `REP03_SUMMARY_METRICS` |
+| XLSX / CSV 导出 | 导出过滤后全量（忽略分页） | 列序与中文表头取自契约；CSV 带 BOM + CRLF，XLSX 为合法 ZIP/OOXML；文件名取报表口径 | `REP03_EXPORT_FORMATS`、`REP03_EXPORT_SOURCE_REF` |
+| 每页条数可选 | 默认 20，可选 20/50/100 | 界面与 Host 同一可选集 | `REP03_PAGE_SIZE_OPTIONS` |
 
 ## Slice 1 差异闭环（OPEN-01~04）
 
@@ -459,4 +586,25 @@ Slice 4 / D2 追加：
     `kb_extraction_task_run` / `drainExtractionTasks` 只作对账重试入口。
     终态任务不可重跑，`执行中` 任务进程中断后不会自动回到 `待执行`。
 18. **Slice 4 的编译、测试、增量覆盖率与 16 工具装载冒烟尚未执行**：编码步只做文件编辑与 commit，
+    结论以自测步证据为准，未通过前不宣称已验证。
+
+Slice 5 / D3 追加：
+
+19. **真实 DSH 装载与 `ctx.skills` 供料未在真机验证（BLOCKED）**：`@deepseek-ai/dsh@0.4.0-rc.2` 的
+    `engines.node` 为 `^24.22.3 || >=26.13.1`，本胶囊 Node 为 v22.23.5，无法安装/启动真实运行时。
+    D3 的 provider 注册、候选校验、rank 合并 precedence、`control.invalidate()` 与销毁注销结论
+    全部来自 `bundle/skill-management/src/demo-host.ts` 的契约级替身（按上游源码形状对齐），
+    **不替代真机结论**；平台 `skill-provider` 冒烟断言与真实全量装载验收待运行时满足后执行（Slice 8）。
+20. **provider rank 350 是显式选定而非上游默认**：落在 filesystem 阶梯 300（项目目录）与 400（用户目录）之间，
+    因此同名技能会被项目目录覆盖、并覆盖用户目录。该 precedence 已有用例固化；
+    若产品口径要求平台库优先，需改 `ONTOLOGY_SKILL_PROVIDER_RANK` 并同步用例。
+21. **B-06 缺省只发事件、计数如实为 0**：`EventOnlySkillBindingPort` 发 `SKILL_DISABLED`，
+    失效绑定数与需重新发布应用数返回 0；`EmptySkillBindingQueryPort` 使 R-02 恒通过、REP-03 绑定统计恒 0。
+    这是 D4 未落地的显式降级，Slice 6 必须注入真实端口，不实现 R-04 判定与 D4 落库。
+22. **演示桩端口不落库**：`DemoSkillBindingQueryPort` / `DemoSkillBindingPort` 的绑定数据由演示显式设置，
+    仅用于核对 R-02 两条阻断分支、REP-03 统计与 B-06 计数回传，重启即失；不得当作 D4 实现。
+23. **技能正文不做真实文件系统落盘**：`instructionPath` 是符合 DSH 格式的逻辑路径，正文存于仓储记录；
+    provider 对平台库内正文使用 `opaque` 资源基址而非伪造本地文件 URL。
+    真实技能目录落盘与 DSH filesystem provider 的协同属后续切片。
+24. **Slice 5 的编译、测试、增量覆盖率与装载冒烟尚未执行**：编码步只做文件编辑与 commit，
     结论以自测步证据为准，未通过前不宣称已验证。

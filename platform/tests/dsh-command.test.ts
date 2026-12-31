@@ -41,7 +41,7 @@ describe('link: 安装 spec', () => {
     expect(spec).toContain('my repo');
   });
 
-  it('七个包按锁定清单生成（D1 四包 + D2 三包）', () => {
+  it('十个包按锁定清单生成（D1 四包 + D2 三包 + D3 三包）', () => {
     const specs = linkSpecs('/repo');
     expect(specs).toHaveLength(RUNTIME_VERSION.linkedPackages.length);
     expect(specs[0]).toContain('ontology-harness');
@@ -181,7 +181,9 @@ describe('运行环境常量', () => {
     expect(RUNTIME_VERSION.upstreamTag).toBe('dsh-v0.4.0-rc.2');
     expect(RUNTIME_VERSION.upstreamCommit).toBe('29eacede0b60be1d4943f53ab40854d55a207ffd');
     expect(RUNTIME_VERSION.nodeRange).toBe('^24.22.3 || >=26.13.1');
-    expect(RUNTIME_VERSION.expectedTools).toHaveLength(23);
+    expect(RUNTIME_VERSION.expectedTools).toHaveLength(32);
+    expect(RUNTIME_VERSION.expectedSkillProviders).toEqual(['ontology-harness-skills']);
+    expect(RUNTIME_VERSION.linkedPackages).toHaveLength(10);
     expect(RUNTIME_VERSION.observabilityPackages).toEqual([
       '@deepseek-ai/cordis-plugin-logger-console@1.3.0',
     ]);

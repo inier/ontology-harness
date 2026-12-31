@@ -12,19 +12,23 @@
   "webAppBundle": "@deepseek-ai/dsh-web-app",
   "bundlePackages": [
     "@ontology-harness/ontology-harness-bundle",
-    "@ontology-harness/knowledge-base-bundle"
+    "@ontology-harness/knowledge-base-bundle",
+    "@ontology-harness/skill-management-bundle"
   ],
   "clientPackages": [
     "@ontology-harness/ui-ontology",
-    "@ontology-harness/ui-knowledge"
+    "@ontology-harness/ui-knowledge",
+    "@ontology-harness/ui-skill"
   ],
   "hostRowIds": [
     "ontology-modeling",
-    "knowledge-base"
+    "knowledge-base",
+    "skill-management"
   ],
   "clientRowIds": [
     "ui-ontology",
-    "ui-knowledge"
+    "ui-knowledge",
+    "ui-skill"
   ],
   "linkedPackages": [
     "packages/bundle/ontology-harness",
@@ -33,7 +37,10 @@
     "packages/client/ui-ontology",
     "packages/bundle/knowledge-base",
     "packages/knowledge/knowledge-base",
-    "packages/client/ui-knowledge"
+    "packages/client/ui-knowledge",
+    "packages/bundle/skill-management",
+    "packages/skill/management",
+    "packages/client/ui-skill"
   ],
   "observabilityPackages": [
     "@deepseek-ai/cordis-plugin-logger-console@1.3.0"
@@ -61,7 +68,19 @@
     "kb_document_query",
     "kb_graph_query",
     "kb_graph_export",
-    "kb_search"
+    "kb_search",
+    "skill_source_save",
+    "skill_source_toggle",
+    "skill_import",
+    "skill_policy_set",
+    "skill_toggle",
+    "skill_remove",
+    "skill_delete",
+    "skill_catalog_query",
+    "skill_catalog_export"
+  ],
+  "expectedSkillProviders": [
+    "ontology-harness-skills"
   ],
   "compatibility": {
     "nodeEngines": "0.4.0-rc.2 的 engines.node 为 ^24.22.3 || >=26.13.1（npm view 实测）；平台脚本启动即断言，Node 22/23/25 与低于 24.22.3 的 24.x 均不支持",
@@ -81,6 +100,7 @@
     "hostFailureSignals": "Host 侧五类文案逐字不变：skipping profile bundle（profile.ts:103）、<id> (<name>): failed to import（app-boot/src/index.ts:1210-1211,1261-1264）、N entry/entries did not activate（:1251-1252）、invalid plugin（vendor/cordis/src/registry.ts:319）、disabled expression failed（:1202）；barrel 必须 export { default }（vendor/loader/src/index.ts:230-237）",
     "pageBootWording": "0.4 浏览器端 boot 审计分裂为两种文案（client/web/src/boot-client.ts:120-128）：必需 entry 失败 throw `web boot: N required entry/entries did not activate`，非必需失败 warn `web boot: warning: N entry/entries did not activate`；现有 `\\bentr(?:y|ies) did not activate\\b` 模式对两种形态都命中，已补回归用例",
     "toolContract": "ToolDefinition.output 必填与 lossless-JSON 契约在 0.2 已存在，0.4 仅把类型迁到 core/tools/src/contracts.ts:18-26,57-68、校验抽到 entries.ts:40-48（错误文案不变），新增可选 guidance/timeoutMs；inject=['tools'] 与 ctx.tools.register 路径照旧，Host 插件无需改动",
+    "skillsContract": "0.4.0-rc.2 的 ctx.skills：registerProvider(create) 同步返回 disposer，provider.list/get 异步，list 可返回候选数组或 {candidates,complete}；保留名 runtime 不可占用；control.invalidate() 失效目录缓存并广播 skills/change；同名合并按 rank 升序→注册顺序→provider 内顺序，filesystem 阶梯 100/200/300/400/500/600，本项目 provider 显式 rank 350；目录描述上限 500。装载须 inject 含 'skills'，否则 provider 注册静默失效",
     "runtimeVerification": "真实 install/start/stop/smoke 结论由自测步落证据，未通过前不宣称已验证"
   }
 }

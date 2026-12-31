@@ -14,10 +14,11 @@
 | Node（运行时） | `^24.22.3 || >=26.13.1`（**24.x 与 26.x 各有下限，Node 22/23/25 不受支持**，脚本启动即断言） |
 | 默认端口 | `3080`（沿用上游 web 模板） |
 | profile | `ontology-harness`（模板 `web`，含 `@deepseek-ai/dsh-web-app`） |
-| 组合包 | `@ontology-harness/ontology-harness-bundle`（D1）、`@ontology-harness/knowledge-base-bundle`（D2） |
-| Client 入口 | `@ontology-harness/ui-ontology`、`@ontology-harness/ui-knowledge` |
-| link 装入包 | 7 个：D1 四包 + D2 三包（见 `linkedPackages`） |
-| Host 工具 | 23 个：7 个 `ontology_*` + 16 个 `kb_*`（见 `expectedTools`） |
+| 组合包 | `@ontology-harness/ontology-harness-bundle`（D1）、`@ontology-harness/knowledge-base-bundle`（D2）、`@ontology-harness/skill-management-bundle`（D3） |
+| Client 入口 | `@ontology-harness/ui-ontology`、`@ontology-harness/ui-knowledge`、`@ontology-harness/ui-skill` |
+| link 装入包 | 10 个：D1 四包 + D2 三包 + D3 三包（见 `linkedPackages`） |
+| Host 工具 | 32 个：7 个 `ontology_*` + 16 个 `kb_*` + 9 个 `skill_*`（见 `expectedTools`） |
+| 自定义 SkillProvider | `ontology-harness-skills`（唯一，rank 350，见 `expectedSkillProviders`） |
 | 可观测性 exporter | `@deepseek-ai/cordis-plugin-logger-console@1.3.0`（peer `@deepseek-ai/cordis ~4.3.0`，与 0.4.0-rc.2 的依赖区间一致） |
 
 Node 门禁分两层：仓库根 `engines` 是**构建/测试基线**（`tsc -b`、vitest 不需要新 Node），
@@ -111,13 +112,15 @@ Windows Git Bash 与 PowerShell 行为一致。
 
 1. `dsh --profile ontology-harness --from-default-profile web --dump-config` 从随附 web 模板创建 profile
    （已存在则保留，不覆盖已装插件）。
-2. 对 `linkedPackages` 的 7 个包各执行 `dsh plugin --profile ontology-harness add link:<绝对路径>`
-   （D1：组合包 / contracts / ontology-modeling / ui-ontology；D2：组合包 / knowledge-base / ui-knowledge）。
+2. 对 `linkedPackages` 的 10 个包各执行 `dsh plugin --profile ontology-harness add link:<绝对路径>`
+   （D1：组合包 / contracts / ontology-modeling / ui-ontology；D2：组合包 / knowledge-base / ui-knowledge；
+   D3：组合包 / skill-management / ui-skill）。
    上游把参数原样转发给 profile 目录里的 pnpm；`install-spec` 只接受**绝对路径**的 `link:`/`file:`，
    相对路径与 `workspace:*` 会被拒。`link:` 的 symlink realpath 落回本仓库 `node_modules`，
    包间 `workspace:*` 互依仍可解析——这是官方开发态安装方式。
-3. 两个组合包名进入 `dsh.profile.bundles`；真实挂载来自各自 `cordis.patch.yml` 的两条 insert 行
-   （D1：`ontology-modeling` / `ui-ontology`；D2：`knowledge-base` / `ui-knowledge`），共四行。
+3. 三个组合包名进入 `dsh.profile.bundles`；真实挂载来自各自 `cordis.patch.yml` 的两条 insert 行
+   （D1：`ontology-modeling` / `ui-ontology`；D2：`knowledge-base` / `ui-knowledge`；
+   D3：`skill-management` / `ui-skill`），共六行。
    上游 `dsh.bundle` **只读 `patch`**，`id`/`plugins` 是本项目台账；`dsh.plugin` 字段在上游根本不存在。
 4. 追加安装 `@deepseek-ai/cordis-plugin-logger-console@1.3.0`。它不带 `dsh.bundle`，
    上游按普通依赖装入（会打印 `installed as a plain dependency, not a profile layer`，属预期）。
@@ -138,7 +141,7 @@ Windows Git Bash 与 PowerShell 行为一致。
 否则 app 会报 `error: unknown option '--patch'`。
 
 **前置**：`link:` 指向包的 `dist/`（Host）与 `lib/client.js`（Client），所以安装前先 `pnpm -r build`
-（根 `pnpm build` 也会构建两个 Client 浏览器产物）。
+（根 `pnpm build` 也会构建三个 Client 浏览器产物）。
 
 ## 启动 / 停止 / 健康检查
 
@@ -157,12 +160,13 @@ Windows Git Bash 与 PowerShell 行为一致。
 | 断言 | 依据 |
 | --- | --- |
 | `http-index` | `GET /?token=...` → 303 + `set-cookie` → 带 cookie 重取 `./` 得 200 HTML |
-| `client-composed` | 页面内嵌 `globalThis["__DSH_BOOT__"]` 启动图含 `@ontology-harness/ui-ontology` 与 `@ontology-harness/ui-knowledge` |
-| `client-bundle` | 两个 Client 入口各自的 combo 地址都可取回，且含 `__ModuleLoader__` / 对应包名 / `loader.load(`；任一失败即整体失败 |
+| `client-composed` | 页面内嵌 `globalThis["__DSH_BOOT__"]` 启动图含全部三个 Client 包（`ui-ontology` / `ui-knowledge` / `ui-skill`） |
+| `client-bundle` | 三个 Client 入口各自的 combo 地址都可取回，且含 `__ModuleLoader__` / 对应包名 / `loader.load(`；任一失败即整体失败 |
 | `no-skipped-bundles` | stderr 无 `dsh: skipping profile bundle "..."` |
 | `no-plugin-errors` | 日志无 `failed to import` / `N entry did not activate` / `invalid plugin` / `disabled expression failed` / `is incompatible with dsh`，也无同时含 plugin 与 error/failed 的行 |
-| `host-tools` | 日志含全部 23 个工具名（7 个 `ontology_*` + 16 个 `kb_*`，插件 apply 内 `ctx.logger.info` 输出，经覆盖层的 console exporter 落 stdout） |
-| `cordis-rows` | 组合树含 `ontology-modeling` / `ui-ontology` / `knowledge-base` / `ui-knowledge` 四行 |
+| `host-tools` | 日志含全部 32 个工具名（7 个 `ontology_*` + 16 个 `kb_*` + 9 个 `skill_*`，插件 apply 内 `ctx.logger.info` 输出，经覆盖层的 console exporter 落 stdout） |
+| `skill-provider` | 日志含 `registered skill provider: ontology-harness-skills` 回执。工具齐备**不代表** `ctx.skills` 供料成功：`inject` 少了 `'skills'` 时 provider 注册会静默失效，故单列一项 |
+| `cordis-rows` | 组合树含 `ontology-modeling` / `ui-ontology` / `knowledge-base` / `ui-knowledge` / `skill-management` / `ui-skill` 六行 |
 
 ## 故障排查
 
@@ -176,8 +180,8 @@ Windows Git Bash 与 PowerShell 行为一致。
 | `等待就绪超时` | 看 `web-stderr.log`；常见是 profile 缺 web 模板或插件装载失败 |
 | `skipping profile bundle` | 看 reason：多为版本/peer 不满足或包未装进 profile |
 | `is incompatible with dsh` | 上游版本兼容告警（0.2/0.4 同文案）：核对插件 peer/`engines.dsh` 与运行时版本；**不要用 `dsh plugin allow-version` 豁免掩盖**，应修 manifest 或换运行时版本 |
-| `client-composed` FAIL | 检查 Client 包 `dsh.client.platform=web` 是否缺失（上游必填），以及两个 Client 包是否都已 link 装入 |
-| `client-bundle` FAIL | 检查 `exports["./client"].default` 与 `lib/client.js` 是否已构建（两个 Client 包都要） |
+| `client-composed` FAIL | 检查 Client 包 `dsh.client.platform=web` 是否缺失（上游必填），以及三个 Client 包是否都已 link 装入 |
+| `client-bundle` FAIL | 检查 `exports["./client"].default` 与 `lib/client.js` 是否已构建（三个 Client 包都要） |
 | `http-index` 401 | 上游是 cookie 鉴权：`?token=` 只铸 cookie 并 303，`fetch` 默认跟随重定向会丢掉 `Set-Cookie`，必须 `redirect:'manual'` 两步握手 |
 | `failed to import` / `entry did not activate` | 包根 barrel 缺 `export { default }`：`export *` 不转 default，`unwrapExports` 拿到命名空间对象后 `registry.plugin` 抛 `invalid plugin`，entry 无 fiber |
 | `unknown option '--patch'` | `--patch` 被排到了 app 参数之后，见上文 launcher 旗标顺序 |
@@ -200,7 +204,8 @@ pnpm test:platform          # 等价于 vitest run platform/tests
 `--patch` 旗标顺序、状态读写与陈旧 pid、token 脱敏、cookie 握手（铸出/未铸出/产物携带 cookie）、
 smoke 每条断言的通过与失败分支、上游真实 `failed to import` stderr 的回归、启动图缺条目等。
 本次升级新增：0.4 engines 边界（24.22.3 / 26.13.1 下限与 22/23/25 拒绝）、
-D1+D2 七包 link 清单与四条挂载行、23 个工具齐备、两个 Client 入口各自取产物与任一失败即整体失败、
+D1+D2+D3 十包 link 清单与六条挂载行、32 个工具齐备、三个 Client 入口各自取产物与任一失败即整体失败、
+`skill-provider` 回执缺失（工具齐备但 `ctx.skills` 供料静默失效）时仍判失败、
 不兼容告警文案（`is incompatible with dsh`）的漏判回归、0.4 浏览器端 `web boot:` required/warning 四种写法、
 覆盖层阈值按 cordis `~4.3.0` 的 INFO=2 放行 info。
 命令入口的 `nodeVersion` 可注入（默认仍取真实 `process.version`），用例断言四个入口在低于下限的 Node 上

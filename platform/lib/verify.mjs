@@ -121,7 +121,23 @@ export function verifyToolRegistration(logText, expected = RUNTIME_VERSION.expec
   return check(
     'host-tools',
     missing.length === 0,
-    missing.length === 0 ? `${expected.length} 个 Host 工具（ontology_* / kb_*）均已注册` : `日志缺少工具：${missing.join(', ')}`,
+    missing.length === 0 ? `${expected.length} 个 Host 工具（ontology_* / kb_* / skill_*）均已注册` : `日志缺少工具：${missing.join(', ')}`,
+  );
+}
+
+/**
+ * 硬性要求 B：工具注册成功不代表 ctx.skills 供料成功——inject 少了 'skills' 时
+ * provider 注册会静默失效，故单独核对 Host 的 provider 注册回执。
+ */
+export function verifySkillProvider(logText, expected = RUNTIME_VERSION.expectedSkillProviders) {
+  const text = String(logText);
+  const missing = expected.filter((name) => !text.includes(`registered skill provider: ${name}`));
+  return check(
+    'skill-provider',
+    missing.length === 0,
+    missing.length === 0
+      ? `自定义 SkillProvider ${expected.join(' / ')} 已注册`
+      : `日志缺少 SkillProvider 注册回执：${missing.join(', ')}`,
   );
 }
 
@@ -171,7 +187,7 @@ export async function fetchAuthenticatedIndex({ baseUrl, token, fetchImpl = fetc
 /**
  * 真实 HTTP + 日志断言，不依赖浏览器：
  * 页面可达 → 启动图含全部 Client 包 → 各 combo 产物可加载 → 无 skippedBundles / 插件错误
- * → Host 工具注册清单 → 组合树挂载行。
+ * → Host 工具注册清单 → 自定义 SkillProvider 注册回执 → 组合树挂载行。
  */
 export async function runSmoke({
   baseUrl,
@@ -213,6 +229,7 @@ export async function runSmoke({
   checks.push(verifyStartupLog(stderr));
   checks.push(verifyPluginErrors(`${stdout}\n${stderr}`));
   checks.push(verifyToolRegistration(`${stdout}\n${stderr}`));
+  checks.push(verifySkillProvider(`${stdout}\n${stderr}`));
   checks.push(verifyDumpConfig(readOrEmpty(platformEnv.dumpConfigFile, read)));
 
   return { ok: checks.every((item) => item.ok), checks };
