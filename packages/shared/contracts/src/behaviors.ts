@@ -226,7 +226,7 @@ export const BEHAVIORS: readonly BehaviorDefinition[] = [
     ownerAggregate: 'AGG-KNOWLEDGE-BASE',
     behaviorType: 'COMMAND',
     requiredPermissions: [],
-    // yaml syncTriggers 经 R-05 触发 B-09（本体抽取），B-09 属 Slice 4，此处只登记联动编号
+    // yaml syncTriggers 经 R-05 触发 B-09（本体抽取），LJ-09
     syncTriggers: ['B-09'],
     implementedInSlice: true,
   },
@@ -239,7 +239,6 @@ export const BEHAVIORS: readonly BehaviorDefinition[] = [
     syncTriggers: [],
     implementedInSlice: true,
   },
-  // FUNC-10/FUNC-29 作废属 Slice 4，本切片只登记台账供 Client 行动点禁用提示
   {
     id: 'FUNC-10',
     name: '作废知识库',
@@ -247,7 +246,7 @@ export const BEHAVIORS: readonly BehaviorDefinition[] = [
     behaviorType: 'COMMAND',
     requiredPermissions: ['PERM-FUNC-10'],
     syncTriggers: ['B-11'],
-    implementedInSlice: false,
+    implementedInSlice: true,
   },
   {
     id: 'FUNC-29',
@@ -256,7 +255,53 @@ export const BEHAVIORS: readonly BehaviorDefinition[] = [
     behaviorType: 'COMMAND',
     requiredPermissions: ['PERM-FUNC-29'],
     syncTriggers: ['B-12'],
-    implementedInSlice: false,
+    implementedInSlice: true,
+  },
+  {
+    id: 'Q-06',
+    name: '查询本体对象实例与链接实例',
+    ownerAggregate: 'AGG-ONTOLOGY-OBJECT-INSTANCE',
+    behaviorType: 'QUERY',
+    requiredPermissions: ['PERM-Q-06'],
+    syncTriggers: [],
+    implementedInSlice: true,
+    queryReportRef: 'REP-06',
+  },
+  {
+    id: 'B-09',
+    name: '本体抽取并生成本体对象实例（ABox）',
+    ownerAggregate: 'AGG-ONTOLOGY-OBJECT-INSTANCE',
+    behaviorType: 'COMMAND',
+    requiredPermissions: [],
+    syncTriggers: ['B-10'],
+    implementedInSlice: true,
+  },
+  {
+    id: 'B-10',
+    name: '建立本体链接实例（ABox）',
+    ownerAggregate: 'AGG-ONTOLOGY-LINK-INSTANCE',
+    behaviorType: 'COMMAND',
+    requiredPermissions: [],
+    syncTriggers: [],
+    implementedInSlice: true,
+  },
+  {
+    id: 'B-11',
+    name: '失效本体对象实例与链接实例',
+    ownerAggregate: 'AGG-ONTOLOGY-OBJECT-INSTANCE',
+    behaviorType: 'COMMAND',
+    requiredPermissions: [],
+    syncTriggers: [],
+    implementedInSlice: true,
+  },
+  {
+    id: 'B-12',
+    name: '完成文档作废（清理索引/图谱并置已作废）',
+    ownerAggregate: 'AGG-KNOWLEDGE-BASE',
+    behaviorType: 'COMMAND',
+    requiredPermissions: [],
+    syncTriggers: ['B-11'],
+    implementedInSlice: true,
   },
 ];
 

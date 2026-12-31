@@ -26,7 +26,7 @@ export const PERMISSIONS: readonly PermissionDefinition[] = [
   { permissionId: 'PERM-FUNC-27', targetType: 'BEHAVIOR', targetRef: 'FUNC-27', dataScope: 'ALL' },
   { permissionId: 'PERM-FUNC-28', targetType: 'BEHAVIOR', targetRef: 'FUNC-28', dataScope: 'ALL' },
   { permissionId: 'PERM-Q-01', targetType: 'BEHAVIOR', targetRef: 'Q-01', dataScope: 'ALL' },
-  // Q-06 本体图谱查询属 D1 但不在本切片范围，仅按 yaml 登记权限元数据
+  // Q-06 本体图谱查询：权限按 M5 登记，查询行为由 D2 知识库域落地（REP-06）
   { permissionId: 'PERM-Q-06', targetType: 'BEHAVIOR', targetRef: 'Q-06', dataScope: 'ALL' },
   { permissionId: 'PERM-B-01', targetType: 'BEHAVIOR', targetRef: 'B-01', dataScope: 'ALL' },
   { permissionId: 'PERM-B-02', targetType: 'BEHAVIOR', targetRef: 'B-02', dataScope: 'ALL' },
@@ -45,7 +45,7 @@ export const PERMISSIONS: readonly PermissionDefinition[] = [
   { permissionId: 'PERM-FUNC-34', targetType: 'BEHAVIOR', targetRef: 'FUNC-34', dataScope: 'ALL' },
   { permissionId: 'PERM-Q-02', targetType: 'BEHAVIOR', targetRef: 'Q-02', dataScope: 'ALL' },
   { permissionId: 'PERM-B-07', targetType: 'BEHAVIOR', targetRef: 'B-07', dataScope: 'ALL' },
-  // B-09~B-12 属 Slice 4，仅按 yaml 登记权限元数据
+  // B-09~B-12 本体抽取/链接/失效/作废清理：ROLE-AUTO-02 系统自动执行，行为 requiredPermissions 为空
   { permissionId: 'PERM-B-09', targetType: 'BEHAVIOR', targetRef: 'B-09', dataScope: 'ALL' },
   { permissionId: 'PERM-B-10', targetType: 'BEHAVIOR', targetRef: 'B-10', dataScope: 'ALL' },
   { permissionId: 'PERM-B-11', targetType: 'BEHAVIOR', targetRef: 'B-11', dataScope: 'ALL' },

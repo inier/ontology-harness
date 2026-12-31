@@ -61,22 +61,52 @@ describe('行为与权限台账一致性', () => {
     expect(findBehavior('不存在')).toBeUndefined();
   });
 
-  it('知识库域行为按加法追加在台账尾部，Slice 4 行为只登记不实现', () => {
+  it('知识库域行为按加法追加在台账尾部，Slice 4 作废与 ABox 行为已落地', () => {
     expect(BEHAVIOR_IDS.slice(14)).toEqual([
       'FUNC-06', 'FUNC-07', 'FUNC-08', 'FUNC-09', 'FUNC-11', 'FUNC-33', 'FUNC-34', 'Q-02',
-      'B-07', 'B-13', 'FUNC-10', 'FUNC-29',
+      'B-07', 'B-13', 'FUNC-10', 'FUNC-29', 'Q-06', 'B-09', 'B-10', 'B-11', 'B-12',
     ]);
-    for (const id of BEHAVIOR_IDS.slice(14)) {
+    const knowledgeOwnerIds = [
+      'FUNC-06', 'FUNC-07', 'FUNC-08', 'FUNC-09', 'FUNC-11', 'FUNC-33', 'FUNC-34', 'Q-02',
+      'B-07', 'B-13', 'FUNC-10', 'FUNC-29', 'B-12',
+    ];
+    for (const id of knowledgeOwnerIds) {
       expect(findBehavior(id)?.ownerAggregate).toBe('AGG-KNOWLEDGE-BASE');
     }
+    // ABox 行为的 ownerEntity 逐字取自 yaml/m2，不随知识库域改写
+    expect(findBehavior('Q-06')?.ownerAggregate).toBe('AGG-ONTOLOGY-OBJECT-INSTANCE');
+    expect(findBehavior('B-09')?.ownerAggregate).toBe('AGG-ONTOLOGY-OBJECT-INSTANCE');
+    expect(findBehavior('B-10')?.ownerAggregate).toBe('AGG-ONTOLOGY-LINK-INSTANCE');
+    expect(findBehavior('B-11')?.ownerAggregate).toBe('AGG-ONTOLOGY-OBJECT-INSTANCE');
     expect(findBehavior('FUNC-08')?.syncTriggers).toEqual(['B-07']);
     expect(findBehavior('FUNC-09')?.syncTriggers).toEqual(['B-06']);
     expect(findBehavior('FUNC-34')?.syncTriggers).toEqual(['B-13']);
     expect(findBehavior('Q-02')?.queryReportRef).toBe('REP-02');
+    expect(findBehavior('Q-06')?.queryReportRef).toBe('REP-06');
+    expect(findBehavior('Q-06')?.behaviorType).toBe('QUERY');
     expect(findBehavior('B-07')?.requiredPermissions).toEqual([]);
     expect(findBehavior('B-13')?.requiredPermissions).toEqual([]);
-    expect(findBehavior('FUNC-10')?.implementedInSlice).toBe(false);
-    expect(findBehavior('FUNC-29')?.implementedInSlice).toBe(false);
+    expect(findBehavior('FUNC-10')?.implementedInSlice).toBe(true);
+    expect(findBehavior('FUNC-29')?.implementedInSlice).toBe(true);
+    for (const id of ['Q-06', 'B-09', 'B-10', 'B-11', 'B-12']) {
+      expect(findBehavior(id)?.implementedInSlice).toBe(true);
+    }
+  });
+
+  it('Slice 4 syncTriggers 与 yaml/m2 一致（LJ-09~LJ-12）', () => {
+    expect(findBehavior('B-07')?.syncTriggers).toEqual(['B-09']);
+    expect(findBehavior('B-09')?.syncTriggers).toEqual(['B-10']);
+    expect(findBehavior('B-10')?.syncTriggers).toEqual([]);
+    expect(findBehavior('FUNC-10')?.syncTriggers).toEqual(['B-11']);
+    expect(findBehavior('FUNC-29')?.syncTriggers).toEqual(['B-12']);
+    expect(findBehavior('B-12')?.syncTriggers).toEqual(['B-11']);
+    expect(findBehavior('B-11')?.syncTriggers).toEqual([]);
+    for (const id of ['B-09', 'B-10', 'B-11', 'B-12']) {
+      expect(findBehavior(id)?.requiredPermissions).toEqual([]);
+    }
+    expect(findBehavior('FUNC-10')?.requiredPermissions).toEqual(['PERM-FUNC-10']);
+    expect(findBehavior('FUNC-29')?.requiredPermissions).toEqual(['PERM-FUNC-29']);
+    expect(findBehavior('Q-06')?.requiredPermissions).toEqual(['PERM-Q-06']);
   });
 
   it('syncTriggers 与 yaml/m2 一致', () => {

@@ -12,4 +12,7 @@ export * from './client-gateway.js';
 export * from './report-rep02.js';
 export * from './knowledge-events.js';
 export * from './knowledge-base-port.js';
+export * from './agent-app-binding-query-port.js';
+export * from './ontology-extraction-port.js';
+export * from './report-rep06.js';
 export * from './knowledge-client-gateway.js';
