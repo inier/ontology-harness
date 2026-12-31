@@ -15,8 +15,7 @@ import type { GraphStoreProvider } from '../contracts/graph-store-provider.js';
 import type { ExtractionTaskRecord } from '../models/extraction-task.js';
 import type { KnowledgeBaseRecord } from '../models/knowledge-base.js';
 import type { KnowledgeStore } from '../repository/repository.js';
-import { evaluateR05 } from '../rules/r05.js';
-import { messagesOf } from '../rules/types.js';
+import { evaluateR05, r05SkipReason } from '../rules/r05.js';
 import { OntologyExtractionService } from '../services/ontology-extraction-service.js';
 import {
   chunksOfDoc,
@@ -88,7 +87,7 @@ export class ExtractionWorker {
       return this.store.extractionTasks.insert({
         ...base,
         taskStatus: '成功',
-        skipReason: messagesOf(r05.violations).join('；'),
+        skipReason: r05SkipReason(r05),
         finishedAt: now,
       });
     }
@@ -128,7 +127,7 @@ export class ExtractionWorker {
       const r05 = evaluateR05(kb, document, schema !== null);
       if (!r05.passed || schema === null) {
         const skipReason =
-          messagesOf(r05.violations).join('；') || '关联本体模型无可用发布版本 Schema';
+          r05SkipReason(r05) || '关联本体模型无可用发布版本 Schema';
         running = this.store.extractionTasks.update(
           touchRecord(
             {

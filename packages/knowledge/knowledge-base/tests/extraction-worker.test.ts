@@ -85,7 +85,8 @@ describe('LJ-09 入队：B-07 解析成功后按 R-05 判定', () => {
     const task = worker.enqueueAfterParse(INDEXER, docCode);
     expect(task.taskStatus).toBe('成功');
     expect(task.skipReason).toBe(
-      '知识库本体抽取条件校验不通过：本体启用状态必须为启用、关联本体模型存在可用发布版本，且文档状态必须为已索引',
+      '知识库本体抽取条件校验不通过：本体启用状态必须为启用、关联本体模型存在可用发布版本，且文档状态必须为已索引'
+        + '；失败项：本体启用状态=停用（要求启用）',
     );
     expect(worker.pendingTasks()).toEqual([]);
   });

@@ -10,6 +10,18 @@ export interface R05Result {
 }
 
 /**
+ * 跳过原因 = 规则提示 + 具体失败项。任务台账只存字符串，不带失败项就无法对账定位是哪一项准入不成立。
+ */
+export function r05SkipReason(result: R05Result): string {
+  const base = result.violations.map((violation) => violation.message).join('；');
+  const failedItems = result.violations.flatMap((violation) => {
+    const items = violation.details.failedItems;
+    return Array.isArray(items) ? items.map((item) => String(item)) : [];
+  });
+  return failedItems.length > 0 ? `${base}；失败项：${failedItems.join('、')}` : base;
+}
+
+/**
  * R-05 知识库本体抽取条件校验（yaml/m3 L106~L127，VALIDATION，outputType Boolean，reusedBy B-07）：
  *   knowledgeBase.ontologyEnabled == '启用'
  *     and exists r in ontologyRelease where r.modelCode == knowledgeBase.ontologyModelCode

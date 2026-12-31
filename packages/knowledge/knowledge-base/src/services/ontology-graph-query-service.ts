@@ -178,11 +178,21 @@ export class OntologyGraphQueryService {
         return docName !== undefined && docName.toLowerCase().includes(sourceDocKeyword);
       })
       .filter((object) => {
-        if (linkFilters.linkTypeKey === undefined && linkFilters.linkStatus === undefined) return true;
-        // V9 参考 SQL 的 EXISTS 子查询：以该对象为源对象，C07 额外要求链接有效
-        return (lookups.linksBySource.get(object.objectInstanceCode) ?? []).some((link) =>
-          matchesLinkFilters(link, linkFilters),
-        );
+        const outgoing = lookups.linksBySource.get(object.objectInstanceCode) ?? [];
+        // V9 参考 SQL 的 C07/C08 是两个独立 EXISTS 子查询：不要求同一条链接同时满足类型与状态
+        const typeKey = linkFilters.linkTypeKey;
+        if (
+          typeKey !== undefined &&
+          !outgoing.some(
+            (link) =>
+              link.linkTypeKey === typeKey &&
+              link.linkStatus === REP06_SUPPLEMENT_LINK_AGG.statusFilter,
+          )
+        ) {
+          return false;
+        }
+        const statuses = linkFilters.linkStatus;
+        return statuses === undefined || outgoing.some((link) => statuses.includes(link.linkStatus));
       })
       .map((object) => this.toObjectRow(object, lookups));
 
@@ -295,6 +305,7 @@ export class OntologyGraphQueryService {
   }
 }
 
+/** 链接明细工作表的行过滤：C07 取该类型的有效链接，C08 按状态取；与主表的两个独立 EXISTS 口径不同 */
 function matchesLinkFilters(link: OntologyLinkInstanceRecord, filters: LinkFilters): boolean {
   if (
     filters.linkTypeKey !== undefined &&
