@@ -31,18 +31,21 @@ export function verifyIndexPage({ status, html }) {
   return check('http-index', ok, ok ? 'Web 首页 200 且返回 HTML' : `首页不可达或非 HTML（status=${status}）`);
 }
 
-export function verifyBootGraph(boot, clientPackage = RUNTIME_VERSION.clientPackage) {
+export function verifyBootGraph(boot, clientPackages = RUNTIME_VERSION.clientPackages) {
   if (!boot) return check('client-composed', false, '页面未内嵌 __DSH_BOOT__ 启动图');
   const ids = bootEntries(boot).map((entry) => entry.id);
-  const ok = ids.includes(clientPackage);
+  const missing = clientPackages.filter((id) => !ids.includes(id));
+  const ok = missing.length === 0;
   return check(
     'client-composed',
     ok,
-    ok ? `启动图含 ${clientPackage}（共 ${ids.length} 行）` : `启动图缺少 ${clientPackage}，实际行：${ids.join(', ') || '空'}`,
+    ok
+      ? `启动图含 ${clientPackages.join(' / ')}（共 ${ids.length} 行）`
+      : `启动图缺少 ${missing.join(', ')}，实际行：${ids.join(', ') || '空'}`,
   );
 }
 
-export function verifyComboScript({ status, body, moduleId = RUNTIME_VERSION.clientPackage }) {
+export function verifyComboScript({ status, body, moduleId }) {
   const text = String(body);
   const ok =
     status === 200 &&
@@ -53,8 +56,8 @@ export function verifyComboScript({ status, body, moduleId = RUNTIME_VERSION.cli
     'client-bundle',
     ok,
     ok
-      ? `Client 入口产物可加载且按 __ModuleLoader__.load 注册（status=${status}）`
-      : `Client 入口产物不合格（status=${status}，含加载器=${text.includes('__ModuleLoader__')}，含包名=${text.includes(moduleId)}）`,
+      ? `${moduleId} 入口产物可加载且按 __ModuleLoader__.load 注册（status=${status}）`
+      : `${moduleId} 入口产物不合格（status=${status}，含加载器=${text.includes('__ModuleLoader__')}，含包名=${text.includes(moduleId)}）`,
   );
 }
 
@@ -83,12 +86,14 @@ export function verifyStartupLog(stderrText) {
  * 关键装载错误。上游 inactiveEntries 的 stderr 行不含 "plugin" 字样
  * （`<id> (<name>): failed to import` / `dsh: warning: N entry did not activate`），
  * 只按 plugin+error 匹配会把真实装载失败判成通过。
+ * 0.4 的 pluginCompatibilityWarning 同样不含 error/failed 字样，须单独匹配。
  */
 const CRITICAL_PATTERNS = [
   /failed to import/i,
   /\bentr(?:y|ies) did not activate\b/i,
   /invalid plugin/i,
   /disabled expression failed/i,
+  /is incompatible with dsh/i,
 ];
 
 export function findCriticalPluginErrors(text) {
@@ -116,11 +121,14 @@ export function verifyToolRegistration(logText, expected = RUNTIME_VERSION.expec
   return check(
     'host-tools',
     missing.length === 0,
-    missing.length === 0 ? `${expected.length} 个 ontology_* 工具均已注册` : `日志缺少工具：${missing.join(', ')}`,
+    missing.length === 0 ? `${expected.length} 个 Host 工具（ontology_* / kb_*）均已注册` : `日志缺少工具：${missing.join(', ')}`,
   );
 }
 
-export function verifyDumpConfig(text, rows = [RUNTIME_VERSION.hostRowId, RUNTIME_VERSION.clientRowId]) {
+export function verifyDumpConfig(
+  text,
+  rows = [...RUNTIME_VERSION.hostRowIds, ...RUNTIME_VERSION.clientRowIds],
+) {
   const content = String(text);
   const missing = rows.filter((row) => !content.includes(row));
   return check(
@@ -162,7 +170,7 @@ export async function fetchAuthenticatedIndex({ baseUrl, token, fetchImpl = fetc
 
 /**
  * 真实 HTTP + 日志断言，不依赖浏览器：
- * 页面可达 → 启动图含本包 → combo 产物可加载 → 无 skippedBundles / 插件错误
+ * 页面可达 → 启动图含全部 Client 包 → 各 combo 产物可加载 → 无 skippedBundles / 插件错误
  * → Host 工具注册清单 → 组合树挂载行。
  */
 export async function runSmoke({
@@ -171,7 +179,7 @@ export async function runSmoke({
   platformEnv,
   fetchImpl = fetch,
   read = readFileSync,
-  clientPackage = RUNTIME_VERSION.clientPackage,
+  clientPackages = RUNTIME_VERSION.clientPackages,
 }) {
   const checks = [];
   const index = await fetchAuthenticatedIndex({ baseUrl, token, fetchImpl });
@@ -179,16 +187,26 @@ export async function runSmoke({
   checks.push(verifyIndexPage({ status: index.response.status, html }));
 
   const boot = parseBootGraph(html);
-  checks.push(verifyBootGraph(boot, clientPackage));
+  checks.push(verifyBootGraph(boot, clientPackages));
 
-  const entry = findBootEntry(boot, clientPackage);
-  if (entry?.url) {
+  const combos = [];
+  for (const clientPackage of clientPackages) {
+    const entry = findBootEntry(boot, clientPackage);
+    if (!entry?.url) {
+      combos.push(check('client-bundle', false, `启动图未给出 ${clientPackage} 的产物地址`));
+      continue;
+    }
     const comboUrl = new URL(entry.url, index.url).href;
     const combo = await fetchImpl(comboUrl, index.cookie ? { headers: { cookie: index.cookie } } : {});
-    checks.push(verifyComboScript({ status: combo.status, body: await combo.text(), moduleId: clientPackage }));
-  } else {
-    checks.push(check('client-bundle', false, `启动图未给出 ${clientPackage} 的产物地址`));
+    combos.push(verifyComboScript({ status: combo.status, body: await combo.text(), moduleId: clientPackage }));
   }
+  checks.push(
+    check(
+      'client-bundle',
+      combos.every((item) => item.ok),
+      combos.map((item) => item.detail).join(' | '),
+    ),
+  );
 
   const stderr = readOrEmpty(platformEnv.stderrLog, read);
   const stdout = readOrEmpty(platformEnv.stdoutLog, read);

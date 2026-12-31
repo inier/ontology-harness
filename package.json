@@ -9,7 +9,7 @@
   },
   "packageManager": "pnpm@11.25.0",
   "scripts": {
-    "build": "tsc -b && node packages/client/ui-ontology/scripts/build-client.mjs",
+    "build": "tsc -b && node packages/client/ui-ontology/scripts/build-client.mjs && node packages/client/ui-knowledge/scripts/build-client.mjs",
     "typecheck": "tsc -b",
     "clean": "tsc -b --clean",
     "test": "pnpm -r test && pnpm test:platform",

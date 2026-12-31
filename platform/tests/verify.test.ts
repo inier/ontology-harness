@@ -18,24 +18,34 @@ import {
 } from '../lib/verify.mjs';
 import { RUNTIME_VERSION } from '../lib/env.mjs';
 
-const CLIENT = RUNTIME_VERSION.clientPackage;
+const CLIENTS = RUNTIME_VERSION.clientPackages;
+const CLIENT = CLIENTS[0];
+const CLIENT_KB = CLIENTS[1];
 const boot = {
   rev: 'rev-1',
   entries: [
     { id: '@deepseek-ai/dsh-web-app', url: 'plugins/??web/client.js&rev=a', rev: 'a' },
-    { id: CLIENT, url: `plugins/??${CLIENT}/client.js&rev=b`, rev: 'b' },
+    ...CLIENTS.map((id, index) => ({ id, url: `plugins/??${id}/client.js&rev=${index}`, rev: String(index) })),
   ],
   batches: [],
 };
 const html = `<html><head><script>globalThis["__DSH_BOOT__"] = ${JSON.stringify(boot)}</script></head><body></body></html>`;
-const comboBody = `;(function () {
-  var MODULE_ID = "${CLIENT}";
+function comboBodyFor(moduleId: string) {
+  return `;(function () {
+  var MODULE_ID = "${moduleId}";
   function factory(require) { var module = { exports: {} }; return module.exports; }
   var loader = globalThis.__ModuleLoader__;
   loader.load({ id: MODULE_ID, factory: factory });
 })();`;
-const toolLine = `ontology-modeling: registered tools: ${RUNTIME_VERSION.expectedTools.join(', ')}`;
-const dump = ['- id: ontology-modeling', '- id: ui-ontology'].join('\n');
+}
+const comboBody = comboBodyFor(CLIENT);
+const toolLine = [
+  `ontology-modeling: registered tools: ${RUNTIME_VERSION.expectedTools.filter((name) => name.startsWith('ontology_')).join(', ')}`,
+  `knowledge-base: registered tools: ${RUNTIME_VERSION.expectedTools.filter((name) => name.startsWith('kb_')).join(', ')}`,
+].join('\n');
+const dump = [...RUNTIME_VERSION.hostRowIds, ...RUNTIME_VERSION.clientRowIds]
+  .map((row) => `- id: ${row}`)
+  .join('\n');
 
 const platformEnv = {
   stdoutLog: '/logs/out.log',
@@ -51,17 +61,20 @@ function reader(files: Record<string, string>) {
   };
 }
 
-function fetcher(routes: { page: { status: number; body: string }; combo?: { status: number; body: string } }) {
+function fetcher(routes: { page: { status: number; body: string }; combo?: { status: number; body?: string } }) {
   return vi.fn(async (url: string) => {
-    const route = url.includes('/plugins/') ? routes.combo : routes.page;
-    if (!route) throw new Error(`未预期的请求：${url}`);
-    return { status: route.status, text: async () => route.body };
+    if (!url.includes('/plugins/')) {
+      return { status: routes.page.status, text: async () => routes.page.body };
+    }
+    if (!routes.combo) throw new Error(`未预期的请求：${url}`);
+    const moduleId = CLIENTS.find((id) => url.includes(id)) ?? CLIENT;
+    return { status: routes.combo.status, text: async () => routes.combo?.body ?? comboBodyFor(moduleId) };
   });
 }
 
 const okRoutes = {
   page: { status: 200, body: html },
-  combo: { status: 200, body: comboBody },
+  combo: { status: 200 },
 };
 const okFiles = {
   '/logs/out.log': toolLine,
@@ -98,19 +111,24 @@ describe('单项断言', () => {
     expect(verifyIndexPage({ status: 200, html: 'not html' }).ok).toBe(false);
   });
 
-  it('启动图必须含本 Client 包', () => {
+  it('启动图必须含全部 Client 包（D1+D2）', () => {
     expect(verifyBootGraph(boot).ok).toBe(true);
     expect(verifyBootGraph(undefined).detail).toContain('__DSH_BOOT__');
     const without = { entries: [{ id: 'other' }] };
     expect(verifyBootGraph(without).ok).toBe(false);
     expect(verifyBootGraph(without).detail).toContain('other');
+    const onlyOntology = verifyBootGraph({ entries: [{ id: CLIENT }] });
+    expect(onlyOntology.ok).toBe(false);
+    expect(onlyOntology.detail).toContain(CLIENT_KB);
   });
 
   it('combo 产物必须可取回且按加载器契约注册', () => {
-    expect(verifyComboScript({ status: 200, body: comboBody }).ok).toBe(true);
-    expect(verifyComboScript({ status: 404, body: comboBody }).ok).toBe(false);
-    expect(verifyComboScript({ status: 200, body: 'console.log(1)' }).ok).toBe(false);
-    expect(verifyComboScript({ status: 200, body: comboBody.replace(CLIENT, 'other') }).ok).toBe(false);
+    expect(verifyComboScript({ status: 200, body: comboBody, moduleId: CLIENT }).ok).toBe(true);
+    expect(verifyComboScript({ status: 404, body: comboBody, moduleId: CLIENT }).ok).toBe(false);
+    expect(verifyComboScript({ status: 200, body: 'console.log(1)', moduleId: CLIENT }).ok).toBe(false);
+    expect(verifyComboScript({ status: 200, body: comboBody.replace(CLIENT, 'other'), moduleId: CLIENT }).ok).toBe(false);
+    expect(verifyComboScript({ status: 200, body: comboBody, moduleId: CLIENT_KB }).ok).toBe(false);
+    expect(verifyComboScript({ status: 200, body: comboBodyFor(CLIENT_KB), moduleId: CLIENT_KB }).ok).toBe(true);
   });
 
   it('skippedBundles 行被逐条提取', () => {
@@ -148,16 +166,47 @@ describe('单项断言', () => {
     expect(verifyPluginErrors('dsh web: listening on 127.0.0.1 over plain HTTP').ok).toBe(true);
   });
 
-  it('工具清单缺项即失败', () => {
+  it('0.4 版本不兼容告警不含 error/failed 字样，也必须判失败', () => {
+    const warning =
+      'Plugin @ontology-harness/ui-knowledge@0.1.0 is incompatible with dsh 0.4.0-rc.2: requirements {"@deepseek-ai/dsh":"^0.2.0"}. '
+      + 'Running it may cause crashes or data loss. Exact-version exemption: not active.';
+    expect(findCriticalPluginErrors(warning)).toHaveLength(1);
+    const verdict = verifyPluginErrors(warning);
+    expect(verdict.ok).toBe(false);
+    expect(verdict.detail).toContain('incompatible');
+    expect(findCriticalPluginErrors('Plugin x@1.0.0 loaded on dsh 0.4.0-rc.2')).toHaveLength(0);
+  });
+
+  it('0.4 浏览器端 boot 审计的 required-throw 与 warning 两种文案都命中', () => {
+    for (const line of [
+      'web boot: 1 required entry did not activate',
+      'web boot: 2 required entries did not activate',
+      'web boot: warning: 1 entry did not activate',
+      'web boot: warning: 3 entries did not activate',
+    ]) {
+      expect(findCriticalPluginErrors(line)).toHaveLength(1);
+      expect(verifyPluginErrors(line).ok).toBe(false);
+    }
+  });
+
+  it('工具清单缺项即失败（ontology_* 与 kb_* 都要齐）', () => {
     expect(verifyToolRegistration(toolLine).ok).toBe(true);
     const partial = verifyToolRegistration('ontology_model_save');
     expect(partial.ok).toBe(false);
     expect(partial.detail).toContain('ontology_asset_query');
+    expect(partial.detail).toContain('kb_search');
+    const ontologyOnly = verifyToolRegistration(toolLine.split('\n')[0]);
+    expect(ontologyOnly.ok).toBe(false);
+    expect(ontologyOnly.detail).toContain('kb_save');
   });
 
-  it('组合树必须含两条挂载行', () => {
+  it('组合树必须含 D1+D2 四条挂载行', () => {
     expect(verifyDumpConfig(dump).ok).toBe(true);
     expect(verifyDumpConfig('- id: ontology-modeling').detail).toContain('ui-ontology');
+    const d1Only = verifyDumpConfig(['- id: ontology-modeling', '- id: ui-ontology'].join('\n'));
+    expect(d1Only.ok).toBe(false);
+    expect(d1Only.detail).toContain('knowledge-base');
+    expect(d1Only.detail).toContain('ui-knowledge');
   });
 });
 
@@ -180,6 +229,47 @@ describe('smoke 编排', () => {
       'host-tools',
       'cordis-rows',
     ]);
+  });
+
+  it('两个 Client 入口各自取回 combo 产物', async () => {
+    const impl = fetcher(okRoutes);
+    const report = await runSmoke({
+      baseUrl: 'http://127.0.0.1:3080/',
+      token: 'secret',
+      platformEnv,
+      fetchImpl: impl,
+      read: reader(okFiles),
+    });
+    expect(report.ok).toBe(true);
+    const comboUrls = impl.mock.calls.map(([url]) => String(url)).filter((url) => url.includes('/plugins/'));
+    expect(comboUrls).toHaveLength(CLIENTS.length);
+    for (const id of CLIENTS) {
+      expect(comboUrls.some((url) => url.includes(id))).toBe(true);
+    }
+    expect(report.checks.find((item) => item.name === 'client-bundle')?.detail).toContain(CLIENT_KB);
+  });
+
+  it('任一 Client 产物不可取回即整体失败', async () => {
+    const impl = vi.fn(async (url: string) => {
+      if (url.includes('/plugins/')) {
+        const moduleId = CLIENTS.find((id) => url.includes(id)) ?? CLIENT;
+        return {
+          status: moduleId === CLIENT_KB ? 404 : 200,
+          text: async () => comboBodyFor(moduleId),
+        };
+      }
+      return { status: 200, text: async () => html };
+    });
+    const report = await runSmoke({
+      baseUrl: 'http://127.0.0.1:3080/',
+      platformEnv,
+      fetchImpl: impl,
+      read: reader(okFiles),
+    });
+    expect(report.ok).toBe(false);
+    const combo = report.checks.find((item) => item.name === 'client-bundle');
+    expect(combo?.ok).toBe(false);
+    expect(combo?.detail).toContain(CLIENT_KB);
   });
 
   it('启动图缺本包时 combo 断言也失败', async () => {
@@ -237,7 +327,8 @@ describe('Web 鉴权握手（上游 browser-auth.authorizeIndex）', () => {
     const impl = vi.fn(async (url: string, init: Record<string, unknown> = {}) => {
       calls.push({ url, init });
       if (url.includes('/plugins/')) {
-        return { status: 200, text: async () => comboBody, headers: { get: () => null } };
+        const moduleId = CLIENTS.find((id) => url.includes(id)) ?? CLIENT;
+        return { status: 200, text: async () => comboBodyFor(moduleId), headers: { get: () => null } };
       }
       if (new URL(url).searchParams.has('token')) {
         return {
