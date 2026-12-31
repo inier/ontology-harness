@@ -73,7 +73,7 @@ export function objectMergeKey(
 export function serializeAttributeValues(values: Readonly<Record<string, string>>): string {
   return Object.keys(values)
     .sort()
-    .map((key) => `${escapeAttributeToken(key)}=${escapeAttributeToken(values[key])}`)
+    .map((key) => `${escapeAttributeToken(key)}=${escapeAttributeToken(values[key] ?? '')}`)
     .join(';');
 }
 

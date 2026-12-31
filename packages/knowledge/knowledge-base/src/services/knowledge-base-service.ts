@@ -3,6 +3,7 @@ import {
   ERROR_CODES,
   EmptyAgentAppBindingQueryPort,
   EventOnlyKnowledgeBaseBindingPort,
+  KB_VOID_CASCADE_SKIP_REASON,
   KNOWLEDGE_BASE_VOIDED,
   ONTOLOGY_INSTANCES_INVALIDATED,
   createBaseRecord,
