@@ -6,12 +6,11 @@ import {
   type ClientActionContribution,
   type KnowledgeClientGateway,
 } from '@ontology-harness/contracts';
-import { DEFERRED_BEHAVIOR_REFS } from '../screens/knowledge-ui-options.js';
 
 /**
  * 界面行动点执行结果：成功给出中文提示与数据，失败给出错误码与提示。
  * 业务失败的 message 一律是 Host 抛出的 DomainError.message（yaml violationMessage 中文原文），
- * 界面不另造文案；仅界面自身的操作前置（未选行、未填必填项、Slice 4 未实现）由本层给出中文提示。
+ * 界面不另造文案；仅界面自身的操作前置（未选行、未填必填项）由本层给出中文提示。
  */
 export interface UiActionResult<T = unknown> {
   readonly actionId: string;
@@ -69,7 +68,7 @@ export function optionalNumber(
   return parsed;
 }
 
-/** 枚举条件：单值与多值都接受（REP-02 的 C03/C04 是 IN 运算） */
+/** 枚举条件：单值与多值都接受（REP-02 的 C03/C04、REP-06 的 C05/C08 是 IN 运算） */
 export function enumArray<T extends string>(
   value: unknown,
   allowed: readonly T[],
@@ -128,17 +127,6 @@ export function assertActionPermission(
   );
 }
 
-/** Slice 4 非目标行为：MU 已建模操作点，本切片只保留入口并如实提示未实现 */
-export function assertImplementedInSlice(action: ClientActionContribution): void {
-  if (!DEFERRED_BEHAVIOR_REFS.includes(action.behaviorRef)) return;
-  const behavior = findBehavior(action.behaviorRef);
-  throw new DomainError(
-    ERROR_CODES.PRECONDITION_FAILED,
-    `「${behavior?.name ?? action.behaviorRef}」属 Slice 4 非目标，本切片未实现`,
-    { behaviorRef: action.behaviorRef, actionId: action.actionId },
-  );
-}
-
 export function failureOf(actionId: string, error: unknown): UiActionResult {
   if (isDomainError(error)) {
     return { actionId, ok: false, code: error.code, message: error.message };
@@ -162,7 +150,7 @@ function actionOf(
   return found;
 }
 
-/** 行动点统一执行器：先定位操作点、权限门禁与切片范围，再执行，失败转为可展示结果而不抛到界面外 */
+/** 行动点统一执行器：先定位操作点与权限门禁，再执行，失败转为可展示结果而不抛到界面外 */
 export function runAction(
   gateway: KnowledgeClientGateway,
   actions: readonly ClientActionContribution[],
@@ -172,7 +160,6 @@ export function runAction(
   try {
     const action = actionOf(actions, actionId);
     assertActionPermission(gateway, action);
-    assertImplementedInSlice(action);
     const { message, data } = work();
     return { actionId, ok: true, message, data };
   } catch (error) {

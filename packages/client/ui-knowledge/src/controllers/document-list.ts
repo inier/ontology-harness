@@ -4,6 +4,7 @@ import {
   type KnowledgeClientGateway,
   type KnowledgeDocumentView,
   type ParseDocumentView,
+  type VoidDocumentResultView,
 } from '@ontology-harness/contracts';
 import { KB_DOCUMENT_LIST_SCREEN } from '../screens/kb-document-list.js';
 import {
@@ -31,11 +32,13 @@ export interface DocumentListState {
   readonly dialog?: DocumentDialogState;
   readonly lastParse?: ParseDocumentView;
   readonly lastDetail?: DocumentDetailView;
+  readonly lastVoid?: VoidDocumentResultView;
 }
 
 /**
- * S07 知识文档：4 个行动点（FUNC-07 上传/录入与保存、FUNC-08 解析/重新解析、FUNC-29 作废属 Slice 4）。
+ * S07 知识文档：4 个行动点（FUNC-07 上传/录入与保存、FUNC-08 解析/重新解析、FUNC-29 作废）。
  * actDocParse 先入队解析任务（FUNC-08），再驱动 B-07 执行该任务并回写终态；
+ * actDocVoid 先入队作废清理任务（FUNC-29），再驱动 B-12 执行清理与 B-11 实例失效；
  * 真实宿主可把执行环节交给 worker/调度器，本切片由界面显式驱动（无消息队列）。
  * 文件大小与正文是文件上传载荷，MU 未建模为界面元素，由 form 传入。
  */
@@ -143,6 +146,23 @@ export function createDocumentListController(gateway: KnowledgeClientGateway) {
             return {
               message: `解析完成：${parsed.document.docName}（${parsed.document.docStatus}），分块 ${parsed.chunkCount} 个，已索引文档 ${parsed.indexedDocumentCount} 篇；${parsed.parseResult}`,
               data: parsed,
+            };
+          }
+          case 'actDocVoid': {
+            const docCode = selectedDoc();
+            const queued = gateway.voidKnowledgeDocument({ docCode });
+            const cleaned = gateway.runVoidTask({ voidTaskId: queued.task.voidTaskId });
+            state = { ...state, lastVoid: cleaned };
+            refresh();
+            if (cleaned.task.taskStatus === '失败') {
+              return {
+                message: `作废失败：${cleaned.document.docName}，原因 ${cleaned.task.failureReason ?? '未记录'}`,
+                data: cleaned,
+              };
+            }
+            return {
+              message: `作废完成：${cleaned.document.docName}（${cleaned.document.docStatus}），失效对象实例 ${cleaned.invalidatedObjectCount} 个、链接实例 ${cleaned.invalidatedLinkCount} 个；知识库文档 ${cleaned.documentCount} 篇、已索引 ${cleaned.indexedDocumentCount} 篇`,
+              data: cleaned,
             };
           }
           default:

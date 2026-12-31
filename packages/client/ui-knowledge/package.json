@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "知识库域 Client 界面插件包：MU 菜单、S05~S09 完整屏幕规格、17 个行动点控制器与纯 TS 自包含 HTML 渲染器",
+  "description": "知识库域 Client 界面插件包：MU 菜单、S05~S10 完整屏幕规格、19 个行动点控制器与纯 TS 自包含 HTML 渲染器",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -30,7 +30,8 @@
         "frmKbDataSourceList",
         "frmKbDocumentList",
         "frmKbDocQuery",
-        "frmKbSearchTest"
+        "frmKbSearchTest",
+        "frmOntologyGraphQuery"
       ]
     }
   },

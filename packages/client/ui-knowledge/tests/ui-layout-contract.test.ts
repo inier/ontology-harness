@@ -7,12 +7,19 @@ import {
   DOC_TYPES,
   ENABLED_STATUSES,
   KB_STATUSES,
+  LINK_STATUSES,
+  OBJECT_STATUSES,
   OPTION_SETS,
   REP02_COLUMN_LABELS,
   REP02_PAGINATION,
   REP02_PAGE_SIZE_OPTIONS,
   REP02_RESULT_COLUMNS,
   REP02_SUMMARY_METRICS,
+  REP06_COLUMN_LABELS,
+  REP06_PAGINATION,
+  REP06_PAGE_SIZE_OPTIONS,
+  REP06_RESULT_COLUMNS,
+  REP06_SUMMARY_METRICS,
   SCREEN_LAYOUT_RULES,
   type ClientScreenSpec,
   type ControlType,
@@ -24,10 +31,15 @@ import {
   isLocalElement,
 } from '../src/screens/action-bindings.js';
 import {
+  GRAPH_EXPORT_FORMATS,
+  GRAPH_QUERY_PAGINATION,
+  GRAPH_SUPPLEMENT_SOURCE_REF,
   KNOWLEDGE_EXPORT_FORMATS,
   KNOWLEDGE_LIST_PAGINATION,
   KNOWLEDGE_QUERY_PAGINATION,
   KNOWLEDGE_SUPPLEMENT_SOURCE_REF,
+  LINK_STATUS_VALUES,
+  OBJECT_STATUS_VALUES,
 } from '../src/screens/knowledge-ui-options.js';
 
 const ENUM_VALUES: Readonly<Record<string, readonly string[]>> = { ENABLED_STATUSES };
@@ -38,7 +50,13 @@ const KB_ENUM_VALUES: readonly (readonly string[])[] = [
   ACCESS_TYPES,
   ENABLED_STATUSES,
   KNOWLEDGE_EXPORT_FORMATS,
+  OBJECT_STATUS_VALUES,
+  LINK_STATUS_VALUES,
+  GRAPH_EXPORT_FORMATS,
 ];
+
+/** 两个查询列表屏幕各自沿用所属报表的分页与汇总口径，其余四屏为列表维护口径 */
+const QUERY_SCREENS = ['frmKbDocQuery', 'frmOntologyGraphQuery'];
 
 function screenOf(screenId: string): ClientScreenSpec {
   const screen = KNOWLEDGE_SCREENS.find((item) => item.screenId === screenId);
@@ -55,8 +73,8 @@ function reachableActionIds(screen: ClientScreenSpec): Set<string> {
   return ids;
 }
 
-describe('UI 原型布局与控件映射契约（S05~S09）', () => {
-  it('五屏 screenType 均取自布局规则表：三个列表维护 + 两个查询列表', () => {
+describe('UI 原型布局与控件映射契约（S05~S10）', () => {
+  it('六屏 screenType 均取自布局规则表：三个列表维护 + 三个查询列表', () => {
     for (const screen of KNOWLEDGE_SCREENS) {
       expect(SCREEN_LAYOUT_RULES[screen.screenType]).toBeDefined();
     }
@@ -64,6 +82,7 @@ describe('UI 原型布局与控件映射契约（S05~S09）', () => {
       'LIST_MAINTENANCE',
       'LIST_MAINTENANCE',
       'LIST_MAINTENANCE',
+      'QUERY_LIST',
       'QUERY_LIST',
       'QUERY_LIST',
     ]);
@@ -83,7 +102,7 @@ describe('UI 原型布局与控件映射契约（S05~S09）', () => {
     }
   });
 
-  it('表格贡献指向 GRID 元素，行操作与列控件合法，知识库域五屏均非表格内编辑', () => {
+  it('表格贡献指向 GRID 元素，行操作与列控件合法，知识库域六屏均非表格内编辑', () => {
     for (const screen of KNOWLEDGE_SCREENS) {
       expect(screen.grids.length, screen.screenId).toBe(1);
       const actionIds = new Set(screen.actions.map((action) => action.actionId));
@@ -107,12 +126,13 @@ describe('UI 原型布局与控件映射契约（S05~S09）', () => {
     }
   });
 
-  it('S05/S06/S07 行操作列覆盖编辑/启停/同步/解析与 Slice 4 作废入口', () => {
+  it('S05/S06/S07 行操作列覆盖编辑/启停/同步/解析/作废，查询屏无行操作', () => {
     expect(screenOf('frmKbList').grids[0]?.rowActionIds).toEqual(['actKbEdit', 'actKbToggle', 'actKbVoid']);
     expect(screenOf('frmKbDataSourceList').grids[0]?.rowActionIds).toEqual(['actDsEdit', 'actDsSync', 'actDsToggle']);
     expect(screenOf('frmKbDocumentList').grids[0]?.rowActionIds).toEqual(['actDocParse', 'actDocVoid']);
     expect(screenOf('frmKbDocQuery').grids[0]?.rowActionIds).toEqual([]);
     expect(screenOf('frmKbSearchTest').grids[0]?.rowActionIds).toEqual([]);
+    expect(screenOf('frmOntologyGraphQuery').grids[0]?.rowActionIds).toEqual([]);
   });
 
   it('弹窗贡献的元素、开启操作点与提交操作点都存在，取消按钮是本地操作', () => {
@@ -139,7 +159,7 @@ describe('UI 原型布局与控件映射契约（S05~S09）', () => {
     expect(screenOf('frmKbDocumentList').dialogs[0]?.openedByActionId).toBe('actDocUpload');
   });
 
-  it('S08 分页逐字取自 REP-02，其余四屏沿用同一默认口径', () => {
+  it('S08/S10 分页逐字取自 REP-02/REP-06，其余四屏沿用同一默认口径', () => {
     expect(screenOf('frmKbDocQuery').pagination).toEqual(KNOWLEDGE_QUERY_PAGINATION);
     expect(KNOWLEDGE_QUERY_PAGINATION).toEqual({
       enabled: REP02_PAGINATION.enabled,
@@ -147,12 +167,22 @@ describe('UI 原型布局与控件映射契约（S05~S09）', () => {
       pageSizeOptions: REP02_PAGE_SIZE_OPTIONS,
       maxPageSize: REP02_PAGINATION.maxPageSize,
     });
-    for (const screen of KNOWLEDGE_SCREENS.filter((item) => item.screenId !== 'frmKbDocQuery')) {
+    expect(screenOf('frmOntologyGraphQuery').pagination).toEqual(GRAPH_QUERY_PAGINATION);
+    expect(GRAPH_QUERY_PAGINATION).toEqual({
+      enabled: REP06_PAGINATION.enabled,
+      defaultPageSize: REP06_PAGINATION.defaultPageSize,
+      pageSizeOptions: REP06_PAGE_SIZE_OPTIONS,
+      maxPageSize: REP06_PAGINATION.maxPageSize,
+    });
+    for (const screen of KNOWLEDGE_SCREENS.filter((item) => !QUERY_SCREENS.includes(item.screenId))) {
       expect(screen.pagination, screen.screenId).toEqual(KNOWLEDGE_LIST_PAGINATION);
     }
     expect(REP02_PAGE_SIZE_OPTIONS).toEqual([20, 50, 100]);
     expect(REP02_PAGINATION.defaultPageSize).toBe(20);
     expect(REP02_PAGINATION.maxPageSize).toBe(100);
+    expect(REP06_PAGE_SIZE_OPTIONS).toEqual([20, 50, 100]);
+    expect(REP06_PAGINATION.defaultPageSize).toBe(20);
+    expect(REP06_PAGINATION.maxPageSize).toBe(100);
   });
 
   it('S08 结果 11 列与顶部五项汇总逐字取自 REP-02', () => {
@@ -174,9 +204,37 @@ describe('UI 原型布局与控件映射契约（S05~S09）', () => {
     for (const metric of screen.summary?.metrics ?? []) {
       expect(metric.sourceRef).toBe(KNOWLEDGE_SUPPLEMENT_SOURCE_REF);
     }
-    for (const other of KNOWLEDGE_SCREENS.filter((item) => item.screenId !== 'frmKbDocQuery')) {
+    for (const other of KNOWLEDGE_SCREENS.filter((item) => !QUERY_SCREENS.includes(item.screenId))) {
       expect(other.summary, other.screenId).toBeUndefined();
     }
+  });
+
+  it('S10 结果 11 列与顶部两项汇总逐字取自 REP-06，增补条件带 §5.2.6 溯源', () => {
+    const screen = screenOf('frmOntologyGraphQuery');
+    expect(screen.grids[0]?.columns.map((column) => column.field)).toEqual([...REP06_RESULT_COLUMNS]);
+    expect(screen.grids[0]?.columns.map((column) => column.label)).toEqual(
+      REP06_RESULT_COLUMNS.map((field) => REP06_COLUMN_LABELS[field]),
+    );
+    expect(screen.grids[0]?.columns).toHaveLength(11);
+    expect(screen.summary?.scope).toBe('FILTERED_ALL');
+    expect(screen.summary?.metrics).toEqual(
+      REP06_SUMMARY_METRICS.map((metric) => ({ id: metric.id, label: metric.label, sourceRef: metric.sourceRef })),
+    );
+    expect(screen.summary?.metrics.map((metric) => metric.label)).toEqual(['对象实例数', '有效链接实例数']);
+    const byId = new Map(screen.elements.map((element) => [element.id, element]));
+    expect(byId.get('cboObjectStatus')?.optionValues).toEqual(OBJECT_STATUSES);
+    expect(byId.get('cboLinkStatus')?.optionValues).toEqual(LINK_STATUSES);
+    expect(byId.get('txtKeyword')?.dataBinding).toBe('keyword');
+    expect(byId.get('txtKeyword')?.supplementRef).toBe(GRAPH_SUPPLEMENT_SOURCE_REF);
+    expect(byId.get('txtSourceDocKeyword')?.dataBinding).toBe('sourceDocKeyword');
+    expect(byId.get('txtSourceDocKeyword')?.supplementRef).toBe(GRAPH_SUPPLEMENT_SOURCE_REF);
+    expect(byId.get('cboExportFormat')?.required).toBe(true);
+    expect(byId.get('cboExportFormat')?.optionValues).toEqual(['XLSX', 'CSV']);
+    expect(byId.get('cboExportFormat')?.supplementRef).toBe(GRAPH_SUPPLEMENT_SOURCE_REF);
+    expect(screen.grids[0]?.columns.find((column) => column.field === 'objectStatus')?.optionValues).toEqual(
+      OBJECT_STATUSES,
+    );
+    expect(screen.grids[0]?.columns.find((column) => column.field === 'validLinkCount')?.controlType).toBe('NUMBER');
   });
 
   it('S08 增补条件与导出格式带 §5.2.2 溯源，控件类型与 REP-02 参数类型对齐', () => {
@@ -248,7 +306,7 @@ describe('UI 原型布局与控件映射契约（S05~S09）', () => {
     expect(screenOf('frmKbDataSourceList').elements.find((item) => item.id === 'cboAccessType')?.optionValues).toEqual(ACCESS_TYPES);
   });
 
-  it('17 个行动点全部可从界面触达，且接线不重不漏', () => {
+  it('19 个行动点全部可从界面触达，且接线不重不漏', () => {
     const all = new Set<string>();
     for (const screen of KNOWLEDGE_SCREENS) {
       const binding = SCREEN_ACTION_BINDINGS[screen.screenId];
@@ -277,7 +335,7 @@ describe('UI 原型布局与控件映射契约（S05~S09）', () => {
         expect(wired || local.has(element.id), `${screen.screenId}.${element.id}`).toBe(true);
       }
     }
-    expect(all.size).toBe(17);
+    expect(all.size).toBe(19);
   });
 
   it('未知屏幕的接线查询返回空值而不抛错', () => {

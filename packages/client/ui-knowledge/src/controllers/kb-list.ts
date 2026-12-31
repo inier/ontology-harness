@@ -4,6 +4,7 @@ import {
   type KnowledgeBaseView,
   type KnowledgeClientGateway,
   type ToggleKnowledgeBaseView,
+  type VoidKnowledgeBaseView,
 } from '@ontology-harness/contracts';
 import { KB_LIST_SCREEN } from '../screens/kb-list.js';
 import {
@@ -30,9 +31,10 @@ export interface KbListState {
   readonly selectedKbCode?: string;
   readonly dialog?: KbDialogState;
   readonly lastToggle?: ToggleKnowledgeBaseView;
+  readonly lastVoid?: VoidKnowledgeBaseView;
 }
 
-/** S05 知识库维护：5 个行动点（FUNC-06 新增/编辑/保存、FUNC-09 启停、FUNC-10 作废属 Slice 4） */
+/** S05 知识库维护：5 个行动点（FUNC-06 新增/编辑/保存、FUNC-09 启停、FUNC-10 作废） */
 export function createKbListController(gateway: KnowledgeClientGateway) {
   const screen = KB_LIST_SCREEN;
   let state: KbListState = {
@@ -135,6 +137,18 @@ export function createKbListController(gateway: KnowledgeClientGateway) {
             return {
               message: `知识库已${action}：${current.kbName}（${toggled.kbStatus}）${linkage}`,
               data: toggled,
+            };
+          }
+          case 'actKbVoid': {
+            const kbCode = selectedKb();
+            const current =
+              state.rows.find((row) => row.kbCode === kbCode) ?? gateway.getKnowledgeBase({ kbCode });
+            const voided = gateway.voidKnowledgeBase({ kbCode });
+            state = { ...state, lastVoid: voided };
+            refresh();
+            return {
+              message: `知识库已作废：${current.kbName}（${voided.kbStatus}），级联作废文档 ${voided.voidedDocumentCount} 篇，失效对象实例 ${voided.invalidatedObjectCount} 个、链接实例 ${voided.invalidatedLinkCount} 个`,
+              data: voided,
             };
           }
           default:

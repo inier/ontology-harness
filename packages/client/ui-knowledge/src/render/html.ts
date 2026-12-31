@@ -257,7 +257,7 @@ function dialogHtml(spec: ClientScreenSpec, state: ScreenRenderState): string {
     .join('');
 }
 
-/** 表格内维护的本地按钮：随表格渲染，不进工具栏（知识库域五屏均为弹窗编辑，故通常为空） */
+/** 表格内维护的本地按钮：随表格渲染，不进工具栏（知识库域六屏均为弹窗编辑或查询，故通常为空） */
 function gridLocalButtons(spec: ClientScreenSpec): readonly ClientElementContribution[] {
   if (!spec.grids.some((grid) => grid.inlineEditable)) return [];
   const cancelIds = new Set(spec.dialogs.map((dialog) => dialog.cancelElementId));
@@ -365,7 +365,7 @@ export function renderScreenHtml(spec: ClientScreenSpec, state: ScreenRenderStat
   return `<section class="screen" data-screen-id="${escapeHtml(spec.screenId)}" data-screen-type="${escapeHtml(spec.screenType)}" data-prototype-ref="${escapeHtml(spec.prototypeRef)}" data-controls-per-row="${rule.controlsPerRow}" data-edit-via-dialog="${rule.editViaDialog}"><header><h2>${escapeHtml(spec.name)}</h2>${exit ? buttonHtml(spec, exit, state) : ''}</header>${message}${summary}${regions}${dialogHtml(spec, state)}${layout}</section>`;
 }
 
-/** 渲染五屏工作台：单文件离线 HTML，供 e2e 演示与人工核对 */
+/** 渲染六屏工作台：单文件离线 HTML，供 e2e 演示与人工核对 */
 export function renderWorkspaceHtml(
   specs: readonly ClientScreenSpec[],
   states: Readonly<Record<string, ScreenRenderState>>,

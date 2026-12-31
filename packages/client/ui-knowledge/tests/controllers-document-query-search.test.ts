@@ -11,6 +11,7 @@ import {
   KB_GRAPH_PENDING_REASON,
   createFakeKnowledgeGateway,
   seedIndexedKnowledgeBase,
+  seedOntologyInstances,
 } from './fake-gateway.js';
 
 const CONTENT = '供应商准入要求包含资质证明与质量承诺。';
@@ -149,19 +150,51 @@ describe('S07 知识文档控制器', () => {
     expect(controller.state().lastDetail?.document.docCode).toBe('DOC-1');
   });
 
-  it('actDocVoid 属 Slice 4 非目标，如实拒绝且不改文档状态', () => {
+  it('actDocVoid 先入队 FUNC-29 再驱动 B-12 清理与 B-11 实例失效', () => {
     const { fake, kb } = withKb();
     const controller = createDocumentListController(fake.gateway);
     uploadDoc(controller, kb.kbCode);
-    const before = fake.calls.length;
+    seedOntologyInstances(fake, kb.kbCode, 'DOC-1');
     const result = controller.invoke('actDocVoid');
-    expect(result).toMatchObject({
+    expect(result.ok).toBe(true);
+    expect(result.message).toBe(
+      '作废完成：供应商准入制度（已作废），失效对象实例 2 个、链接实例 1 个；知识库文档 0 篇、已索引 0 篇',
+    );
+    const voidIndex = fake.calls.indexOf('voidKnowledgeDocument');
+    const runIndex = fake.calls.indexOf('runVoidTask');
+    expect(voidIndex).toBeGreaterThan(-1);
+    expect(runIndex).toBeGreaterThan(voidIndex);
+    expect(controller.state().lastVoid?.task).toMatchObject({ taskStatus: '成功', attemptCount: 1 });
+    expect(controller.state().rows[0]?.docStatus).toBe('已作废');
+    expect(fake.objectInstances.every((item) => item.objectStatus === '失效')).toBe(true);
+    expect(fake.linkInstances[0]?.linkStatus).toBe('失效');
+  });
+
+  it('B-12 清理失败时透出原因，文档回落解析失败且实例不失效', () => {
+    const fake = createFakeKnowledgeGateway({ vectorAvailable: false });
+    const kb = fake.gateway.saveKnowledgeBase({ kbName: '供应商知识库' });
+    const controller = createDocumentListController(fake.gateway);
+    uploadDoc(controller, kb.kbCode);
+    seedOntologyInstances(fake, kb.kbCode, 'DOC-1');
+    const result = controller.invoke('actDocVoid');
+    expect(result.ok).toBe(true);
+    expect(result.message).toBe('作废失败：供应商准入制度，原因 向量索引服务不可用，无法清理文档索引');
+    expect(controller.state().lastVoid).toMatchObject({ invalidatedObjectCount: 0, invalidatedLinkCount: 0 });
+    expect(controller.state().rows[0]?.docStatus).toBe('解析失败');
+    expect(fake.objectInstances.every((item) => item.objectStatus === '有效')).toBe(true);
+  });
+
+  it('已作废文档不能重复作废，Host 中文前置条件原样透出', () => {
+    const { fake, kb } = withKb();
+    const controller = createDocumentListController(fake.gateway);
+    uploadDoc(controller, kb.kbCode);
+    expect(controller.invoke('actDocVoid').ok).toBe(true);
+    expect(controller.invoke('actDocVoid')).toMatchObject({
       ok: false,
       code: ERROR_CODES.PRECONDITION_FAILED,
-      message: '「作废知识文档」属 Slice 4 非目标，本切片未实现',
+      message: '仅待解析、已索引或解析失败的文档可作废',
     });
-    expect(fake.calls.length).toBe(before);
-    expect(fake.documents[0]?.docStatus).toBe('待解析');
+    expect(fake.voidTasks).toHaveLength(1);
   });
 
   it('权限不足、Host 错误透传与未知行动点', () => {
@@ -169,6 +202,7 @@ describe('S07 知识文档控制器', () => {
     const deniedController = createDocumentListController(denied.gateway);
     expect(deniedController.invoke('actDocUpload').message).toBe('缺少执行「上传/录入知识文档」所需的权限');
     expect(deniedController.invoke('actDocParse').message).toBe('缺少执行「触发文档解析与索引」所需的权限');
+    expect(deniedController.invoke('actDocVoid').message).toBe('缺少执行「作废知识文档」所需的权限');
 
     const { fake, kb } = withKb();
     const controller = createDocumentListController(fake.gateway);

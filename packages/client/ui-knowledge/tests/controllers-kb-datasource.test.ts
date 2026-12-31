@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DomainError, ERROR_CODES, ONTOLOGY_ENABLED_DEFAULT } from '@ontology-harness/contracts';
 import { createDataSourceListController } from '../src/controllers/data-source-list.js';
 import { createKbListController } from '../src/controllers/kb-list.js';
-import { createFakeKnowledgeGateway } from './fake-gateway.js';
+import { createFakeKnowledgeGateway, seedIndexedKnowledgeBase, seedOntologyInstances } from './fake-gateway.js';
 
 function savedKb(controller: ReturnType<typeof createKbListController>, kbName = '供应商知识库'): void {
   controller.invoke('actKbAdd');
@@ -159,17 +159,78 @@ describe('S05 知识库维护控制器', () => {
     expect(fake.calls).toContain('getKnowledgeBase');
   });
 
-  it('actKbVoid 属 Slice 4 非目标，如实拒绝且不调用 Host', () => {
+  it('actKbVoid 接通 FUNC-10，草稿知识库可直接作废并透出级联计数', () => {
     const fake = createFakeKnowledgeGateway();
     const controller = createKbListController(fake.gateway);
     savedKb(controller);
     controller.select('KB-1');
-    const before = fake.calls.length;
     const result = controller.invoke('actKbVoid');
-    expect(result.ok).toBe(false);
-    expect(result.code).toBe(ERROR_CODES.PRECONDITION_FAILED);
-    expect(result.message).toBe('「作废知识库」属 Slice 4 非目标，本切片未实现');
-    expect(fake.calls.length).toBe(before);
+    expect(result.ok).toBe(true);
+    expect(result.message).toBe(
+      '知识库已作废：供应商知识库（已作废），级联作废文档 0 篇，失效对象实例 0 个、链接实例 0 个',
+    );
+    expect(controller.state().lastVoid).toEqual({
+      kbCode: 'KB-1',
+      kbStatus: '已作废',
+      voidedDocumentCount: 0,
+      invalidatedObjectCount: 0,
+      invalidatedLinkCount: 0,
+    });
+    expect(fake.calls).toContain('voidKnowledgeBase');
+    expect(fake.knowledgeBases[0]?.kbStatus).toBe('已作废');
+  });
+
+  it('actKbVoid 级联作废已索引文档并失效 B-11 实例（FUNC-10 → B-11）', () => {
+    const fake = createFakeKnowledgeGateway();
+    const seeded = seedIndexedKnowledgeBase(fake);
+    seedOntologyInstances(fake, seeded.kb.kbCode, seeded.document.docCode);
+    const controller = createKbListController(fake.gateway);
+    controller.select(seeded.kb.kbCode);
+    expect(controller.invoke('actKbToggle').message).toContain('知识库已停用');
+
+    const result = controller.invoke('actKbVoid');
+    expect(result.ok).toBe(true);
+    expect(result.message).toContain('级联作废文档 1 篇，失效对象实例 2 个、链接实例 1 个');
+    expect(fake.documents[0]?.docStatus).toBe('已作废');
+    expect(fake.objectInstances.every((item) => item.objectStatus === '失效')).toBe(true);
+    expect(fake.linkInstances[0]?.linkStatus).toBe('失效');
+    expect(fake.chunks).toHaveLength(0);
+  });
+
+  it('已启用知识库不可作废，Host 中文前置条件原样透出且状态不变', () => {
+    const fake = createFakeKnowledgeGateway();
+    const seeded = seedIndexedKnowledgeBase(fake);
+    const controller = createKbListController(fake.gateway);
+    controller.select(seeded.kb.kbCode);
+    const result = controller.invoke('actKbVoid');
+    expect(result).toMatchObject({
+      ok: false,
+      code: ERROR_CODES.PRECONDITION_FAILED,
+      message: '仅草稿或已停用的知识库可作废',
+    });
+    expect(controller.state().lastVoid).toBeUndefined();
+    expect(fake.knowledgeBases[0]?.kbStatus).toBe('已启用');
+  });
+
+  it('R-01 不通过时原样透出「先解除应用能力绑定」的中文引导', () => {
+    const fake = createFakeKnowledgeGateway();
+    const controller = createKbListController(fake.gateway);
+    savedKb(controller);
+    controller.select('KB-1');
+    fake.failOn(
+      'voidKnowledgeBase',
+      new DomainError(ERROR_CODES.PRECONDITION_FAILED, '请先解除应用能力绑定或重新发布应用后再作废知识库', {
+        behaviorRef: 'FUNC-10',
+        ruleRef: 'R-01',
+        kbCode: 'KB-1',
+      }),
+    );
+    const result = controller.invoke('actKbVoid');
+    expect(result).toMatchObject({
+      ok: false,
+      code: ERROR_CODES.PRECONDITION_FAILED,
+      message: '请先解除应用能力绑定或重新发布应用后再作废知识库',
+    });
     expect(fake.knowledgeBases[0]?.kbStatus).toBe('草稿');
   });
 
