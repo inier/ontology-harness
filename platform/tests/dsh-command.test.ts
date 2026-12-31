@@ -16,7 +16,7 @@ import {
 } from '../lib/dsh-command.mjs';
 import { RUNTIME_VERSION } from '../lib/env.mjs';
 
-const NODE = 'v22.23.5';
+const NODE = 'v24.22.3';
 const platformEnv = {
   repoRoot: path.resolve('/repo'),
   runtimeDir: path.resolve('/repo/platform/.runtime'),
@@ -41,7 +41,7 @@ describe('link: 安装 spec', () => {
     expect(spec).toContain('my repo');
   });
 
-  it('四个包按锁定清单生成', () => {
+  it('七个包按锁定清单生成（D1 四包 + D2 三包）', () => {
     const specs = linkSpecs('/repo');
     expect(specs).toHaveLength(RUNTIME_VERSION.linkedPackages.length);
     expect(specs[0]).toContain('ontology-harness');
@@ -105,7 +105,7 @@ describe('npm 隔离安装', () => {
 
   it('安装参数锁定精确版本', () => {
     expect(npmInstallArgs()).toContain('--save-exact');
-    expect(npmInstallArgs()).toContain('@deepseek-ai/dsh@0.2.1-alpha.4');
+    expect(npmInstallArgs()).toContain('@deepseek-ai/dsh@0.4.0-rc.2');
   });
 
   it('用 node 执行 npm-cli.js，避开 Windows .cmd 的 shell 引号问题', () => {
@@ -177,12 +177,14 @@ describe('dsh 调用模式', () => {
 
 describe('运行环境常量', () => {
   it('版本锁定文件与脚本断言一致', () => {
-    expect(RUNTIME_VERSION.dshVersion).toBe('0.2.1-alpha.4');
-    expect(RUNTIME_VERSION.nodeRange).toBe('^22.19.0 || >=24.0.0');
-    expect(RUNTIME_VERSION.expectedTools).toHaveLength(7);
+    expect(RUNTIME_VERSION.dshVersion).toBe('0.4.0-rc.2');
+    expect(RUNTIME_VERSION.upstreamTag).toBe('dsh-v0.4.0-rc.2');
+    expect(RUNTIME_VERSION.upstreamCommit).toBe('29eacede0b60be1d4943f53ab40854d55a207ffd');
+    expect(RUNTIME_VERSION.nodeRange).toBe('^24.22.3 || >=26.13.1');
+    expect(RUNTIME_VERSION.expectedTools).toHaveLength(23);
     expect(RUNTIME_VERSION.observabilityPackages).toEqual([
-      '@deepseek-ai/cordis-plugin-logger-console@1.0.5-alpha.2',
+      '@deepseek-ai/cordis-plugin-logger-console@1.3.0',
     ]);
-    expect(NODE).toMatch(/^v22/);
+    expect(NODE).toMatch(/^v24/);
   });
 });
