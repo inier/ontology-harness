@@ -54,7 +54,8 @@ export interface TriggerParseResult {
 /** 重算知识库统计（系统统计字段只读，由文档变化驱动） */
 export function recomputeKbCounts(store: KnowledgeStore, kbCode: string): KnowledgeBaseRecord {
   const kb = requireKb(store, kbCode);
-  const documents = documentsOfKb(store, kbCode);
+  // B-12 后置「按有效文档重算」：已作废文档保留历史（flag=0）但不计入统计
+  const documents = documentsOfKb(store, kbCode).filter((item) => item.docStatus !== '已作废');
   const documentCount = documents.length;
   const indexedDocumentCount = documents.filter((item) => item.docStatus === '已索引').length;
   throwIfViolations([

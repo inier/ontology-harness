@@ -1,4 +1,9 @@
-import type { BaseRecord, ObjectStatus } from '@ontology-harness/contracts';
+import {
+  DomainError,
+  ERROR_CODES,
+  type BaseRecord,
+  type ObjectStatus,
+} from '@ontology-harness/contracts';
 
 /**
  * 聚合根 本体对象实例（yaml/m1 L595~L652，AGG-ONTOLOGY-OBJECT-INSTANCE，ABox Object）。
@@ -14,6 +19,29 @@ export interface OntologyObjectInstanceRecord extends BaseRecord {
   sourceDocCode?: string;
   sourceChunkCode?: string;
   objectStatus: ObjectStatus;
+}
+
+/**
+ * 对象实例生命周期（yaml/m1 lifecycle 只有「有效/失效」两态）。
+ * 有效→失效 来自 B-11；失效→有效 来自 B-09 重抽取合并（需求 §2.2.7 B-09「新增/更新为有效」）。
+ * 两态间的迁移均由行为驱动，不提供手工迁移入口。
+ */
+export const OBJECT_TRANSITIONS: Readonly<Record<ObjectStatus, readonly ObjectStatus[]>> = {
+  有效: ['失效'],
+  失效: ['有效'],
+};
+
+export function assertObjectTransition(
+  from: ObjectStatus,
+  to: ObjectStatus,
+  behaviorRef: string,
+): void {
+  if (from === to || OBJECT_TRANSITIONS[from].includes(to)) return;
+  throw new DomainError(
+    ERROR_CODES.INVALID_STATE_TRANSITION,
+    `本体对象实例不允许从「${from}」迁移到「${to}」`,
+    { behaviorRef, from, to },
+  );
 }
 
 /**

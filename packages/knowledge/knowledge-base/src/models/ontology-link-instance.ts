@@ -1,4 +1,9 @@
-import type { BaseRecord, LinkStatus } from '@ontology-harness/contracts';
+import {
+  DomainError,
+  ERROR_CODES,
+  type BaseRecord,
+  type LinkStatus,
+} from '@ontology-harness/contracts';
 
 /**
  * 聚合根 本体链接实例（yaml/m1 L653~L707，AGG-ONTOLOGY-LINK-INSTANCE，ABox Link）。
@@ -13,6 +18,24 @@ export interface OntologyLinkInstanceRecord extends BaseRecord {
   sourceDocCode?: string;
   sourceChunkCode?: string;
   linkStatus: LinkStatus;
+}
+
+/**
+ * 链接实例生命周期（yaml/m1 lifecycle 只有「有效/失效」两态）。
+ * 有效→失效 来自 B-11；失效→有效 来自 B-10 重抽取去重更新（需求 §2.2.7 B-10「新增/更新为有效」）。
+ */
+export const LINK_TRANSITIONS: Readonly<Record<LinkStatus, readonly LinkStatus[]>> = {
+  有效: ['失效'],
+  失效: ['有效'],
+};
+
+export function assertLinkTransition(from: LinkStatus, to: LinkStatus, behaviorRef: string): void {
+  if (from === to || LINK_TRANSITIONS[from].includes(to)) return;
+  throw new DomainError(
+    ERROR_CODES.INVALID_STATE_TRANSITION,
+    `本体链接实例不允许从「${from}」迁移到「${to}」`,
+    { behaviorRef, from, to },
+  );
 }
 
 /**

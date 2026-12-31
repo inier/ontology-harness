@@ -23,4 +23,6 @@ export interface IndexProvider {
   readonly name: string;
   available(): boolean;
   upsertDocument(request: IndexUpsertRequest): IndexUpsertResult;
+  /** B-12 步骤 1：清理该文档的向量索引与索引文档标识 */
+  removeDocument(docCode: string): void;
 }

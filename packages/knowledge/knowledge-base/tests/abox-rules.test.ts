@@ -4,8 +4,14 @@ import {
   LINK_STATUS_DEFAULT,
   OBJECT_STATUS_DEFAULT,
   type KnowledgeBaseBindingView,
+  type LinkStatus,
+  type ObjectStatus,
 } from '@ontology-harness/contracts';
 import {
+  LINK_TRANSITIONS,
+  OBJECT_TRANSITIONS,
+  assertLinkTransition,
+  assertObjectTransition,
   linkMergeKey,
   normalizeCanonicalName,
   objectMergeKey,
@@ -16,6 +22,7 @@ import { checkInv18, checkInv19 } from '../src/rules/invariants.js';
 import { evaluateR01 } from '../src/rules/r01.js';
 import { evaluateR05 } from '../src/rules/r05.js';
 import { messagesOf, throwIfViolations } from '../src/rules/types.js';
+import { codeOf, messageOf } from './helpers.js';
 
 const INV18_MESSAGE = '同一知识库下对象类型标识+规范名称不可重复';
 const INV19_MESSAGE = '所属知识库与源/目标对象实例一致且端点存在';
@@ -204,7 +211,7 @@ describe('R-01 知识库作废引用校验（yaml/m3 L5~L34，reusedBy FUNC-10�
     expect(result.passed).toBe(false);
     expect(result.blockingBindings).toHaveLength(1);
     expect(messagesOf(result.violations)).toEqual([
-      '知识库作废引用校验不通过：存在有效应用能力绑定引用，不能作废知识库',
+      '请先解除应用能力绑定或重新发布应用后再作废知识库',
     ]);
     expect(result.violations[0]?.code).toBe(ERROR_CODES.R01);
     expect(result.violations[0]?.details).toMatchObject({
@@ -310,6 +317,42 @@ describe('R-05 知识库本体抽取条件校验（yaml/m3 L106~L127，reusedBy 
     ]);
     expect(() => throwIfViolations(result.violations)).toThrowError(
       '知识库本体抽取条件校验不通过：本体启用状态必须为启用、关联本体模型存在可用发布版本，且文档状态必须为已索引',
+    );
+  });
+});
+
+describe('ABox 生命周期迁移（yaml/m1 lifecycle 只有「有效/失效」两态）', () => {
+  it('迁移表只含 B-11 失效与 B-09/B-10 重抽取复活两条边', () => {
+    expect(OBJECT_TRANSITIONS).toEqual({ 有效: ['失效'], 失效: ['有效'] });
+    expect(LINK_TRANSITIONS).toEqual({ 有效: ['失效'], 失效: ['有效'] });
+  });
+
+  it('同态迁移幂等放行（重复合并/重复失效不抛错）', () => {
+    expect(() => assertObjectTransition('有效', '有效', 'B-09')).not.toThrow();
+    expect(() => assertObjectTransition('失效', '失效', 'B-11')).not.toThrow();
+    expect(() => assertLinkTransition('有效', '有效', 'B-10')).not.toThrow();
+    expect(() => assertLinkTransition('失效', '失效', 'B-11')).not.toThrow();
+  });
+
+  it('B-11 有效→失效、B-09/B-10 失效→有效 均放行', () => {
+    expect(() => assertObjectTransition('有效', '失效', 'B-11')).not.toThrow();
+    expect(() => assertObjectTransition('失效', '有效', 'B-09')).not.toThrow();
+    expect(() => assertLinkTransition('有效', '失效', 'B-11')).not.toThrow();
+    expect(() => assertLinkTransition('失效', '有效', 'B-10')).not.toThrow();
+  });
+
+  it('生命周期外的目标状态抛 INVALID_STATE_TRANSITION，中文提示带行为引用', () => {
+    expect(codeOf(() => assertObjectTransition('有效', '已作废' as ObjectStatus, 'B-11'))).toBe(
+      ERROR_CODES.INVALID_STATE_TRANSITION,
+    );
+    expect(messageOf(() => assertObjectTransition('有效', '已作废' as ObjectStatus, 'B-11'))).toBe(
+      '本体对象实例不允许从「有效」迁移到「已作废」',
+    );
+    expect(codeOf(() => assertLinkTransition('失效', '已作废' as LinkStatus, 'B-10'))).toBe(
+      ERROR_CODES.INVALID_STATE_TRANSITION,
+    );
+    expect(messageOf(() => assertLinkTransition('失效', '已作废' as LinkStatus, 'B-10'))).toBe(
+      '本体链接实例不允许从「失效」迁移到「已作废」',
     );
   });
 });

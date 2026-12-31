@@ -6,4 +6,7 @@ export * from './document-service.js';
 export * from './knowledge-read-service.js';
 export * from './knowledge-query-service.js';
 export * from './knowledge-search-service.js';
+export * from './graph-projection.js';
+export * from './ontology-extraction-service.js';
+export * from './ontology-invalidation-service.js';
 export * from './export/index.js';

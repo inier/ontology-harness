@@ -39,7 +39,7 @@ export function evaluateR01(
     violations: [
       {
         code: ERROR_CODES.R01,
-        message: '知识库作废引用校验不通过：存在有效应用能力绑定引用，不能作废知识库',
+        message: '请先解除应用能力绑定或重新发布应用后再作废知识库',
         details: {
           ruleRef: 'R-01',
           behaviorRef: 'FUNC-10',
