@@ -86,19 +86,6 @@ export function requireVoidTask(store: KnowledgeStore, voidTaskId: string): Void
   return task;
 }
 
-export function requireObjectInstance(
-  store: KnowledgeStore,
-  objectInstanceCode: string,
-): OntologyObjectInstanceRecord {
-  const instance = store.objectInstances
-    .list()
-    .find((item) => item.objectInstanceCode === objectInstanceCode);
-  if (!instance) {
-    throw new DomainError(ERROR_CODES.NOT_FOUND, '本体对象实例不存在或已删除', { objectInstanceCode });
-  }
-  return instance;
-}
-
 export function objectInstancesOfKb(
   store: KnowledgeStore,
   kbCode: string,
@@ -111,20 +98,6 @@ export function linkInstancesOfKb(
   kbCode: string,
 ): OntologyLinkInstanceRecord[] {
   return store.linkInstances.list().filter((item) => item.kbCode === kbCode);
-}
-
-export function objectInstancesOfDoc(
-  store: KnowledgeStore,
-  docCode: string,
-): OntologyObjectInstanceRecord[] {
-  return store.objectInstances.list().filter((item) => item.sourceDocCode === docCode);
-}
-
-export function linkInstancesOfDoc(
-  store: KnowledgeStore,
-  docCode: string,
-): OntologyLinkInstanceRecord[] {
-  return store.linkInstances.list().filter((item) => item.sourceDocCode === docCode);
 }
 
 export function documentsOfKb(store: KnowledgeStore, kbCode: string): KnowledgeDocumentRecord[] {
