@@ -1,26 +1,42 @@
 {
   "dshPackage": "@deepseek-ai/dsh",
-  "dshVersion": "0.2.1-alpha.4",
+  "dshVersion": "0.4.0-rc.2",
   "dshBinRelative": "lib/bin.js",
   "upstreamRepository": "https://github.com/deepseek-ai/deepseek-harness",
-  "upstreamCommit": "86a402200d",
-  "nodeRange": "^22.19.0 || >=24.0.0",
+  "upstreamTag": "dsh-v0.4.0-rc.2",
+  "upstreamCommit": "29eacede0b60be1d4943f53ab40854d55a207ffd",
+  "nodeRange": "^24.22.3 || >=26.13.1",
   "defaultPort": 3080,
   "profileName": "ontology-harness",
   "baseProfile": "web",
   "webAppBundle": "@deepseek-ai/dsh-web-app",
-  "bundlePackage": "@ontology-harness/ontology-harness-bundle",
-  "clientPackage": "@ontology-harness/ui-ontology",
-  "hostRowId": "ontology-modeling",
-  "clientRowId": "ui-ontology",
+  "bundlePackages": [
+    "@ontology-harness/ontology-harness-bundle",
+    "@ontology-harness/knowledge-base-bundle"
+  ],
+  "clientPackages": [
+    "@ontology-harness/ui-ontology",
+    "@ontology-harness/ui-knowledge"
+  ],
+  "hostRowIds": [
+    "ontology-modeling",
+    "knowledge-base"
+  ],
+  "clientRowIds": [
+    "ui-ontology",
+    "ui-knowledge"
+  ],
   "linkedPackages": [
     "packages/bundle/ontology-harness",
     "packages/shared/contracts",
     "packages/ontology/modeling",
-    "packages/client/ui-ontology"
+    "packages/client/ui-ontology",
+    "packages/bundle/knowledge-base",
+    "packages/knowledge/knowledge-base",
+    "packages/client/ui-knowledge"
   ],
   "observabilityPackages": [
-    "@deepseek-ai/cordis-plugin-logger-console@1.0.5-alpha.2"
+    "@deepseek-ai/cordis-plugin-logger-console@1.3.0"
   ],
   "expectedTools": [
     "ontology_model_save",
@@ -29,14 +45,42 @@
     "ontology_model_publish",
     "ontology_release_transition",
     "ontology_model_archive",
-    "ontology_asset_query"
+    "ontology_asset_query",
+    "kb_save",
+    "kb_toggle",
+    "kb_void",
+    "kb_data_source_save",
+    "kb_data_source_sync",
+    "kb_document_upload",
+    "kb_document_push",
+    "kb_document_parse",
+    "kb_parse_task_run",
+    "kb_document_void",
+    "kb_extraction_task_run",
+    "kb_void_task_run",
+    "kb_document_query",
+    "kb_graph_query",
+    "kb_graph_export",
+    "kb_search"
   ],
   "compatibility": {
-    "prereleaseRangeMatching": "上游 plugin-compatibility 用 semver.satisfies(..., { includePrerelease: true })，本项目插件包 optional peer \"*\" 与无 engines 的组合包均满足 0.2.1-alpha.4",
-    "bundleSchema": "上游 parseDshBundle 只读 patch；id/plugins 是本项目台账",
-    "clientSchema": "上游 parseDshClient 必填 platform；浏览器入口取 exports[\"./client\"].default",
-    "pluginField": "上游不存在 dsh.plugin 字段，Host 挂载靠 cordis.patch.yml 的 insert 行",
-    "verifiedAt": "dispatch 10020 需求分析步，逐条 file:line 见 artifacts/evidence/dsh-runtime-findings.md",
+    "nodeEngines": "0.4.0-rc.2 的 engines.node 为 ^24.22.3 || >=26.13.1（npm view 实测）；平台脚本启动即断言，Node 22/23/25 与低于 24.22.3 的 24.x 均不支持",
+    "exporterPeer": "0.4.0-rc.2 依赖 @deepseek-ai/cordis ~4.3.0（上游 vendor/cordis/package.json:4 = 4.3.0）；cordis-plugin-logger-console@1.3.0 的 peer 同为 ~4.3.0，区间一致（真实装载兼容结论由自测步落证据）",
+    "loggerLevels": "唯一必须改的装载适配：cordis 4.3.0 的 LoggerLevel 为 ERROR=0 WARN=1 INFO=2 DEBUG=3（vendor/cordis/src/logger.ts:17-22），0.2 附带的 4.0.5-alpha.2 是 ERROR=0 INFO=1 WARN=2 DEBUG=3；过滤规则 targetLevel < level 即跳过（:152-153）两版相同，故覆盖层 levels.default 必须由 1 改为 2，否则 Host 的 ctx.logger.info 注册回执被全部滤掉",
+    "prereleaseRangeMatching": "packages/boot/app-boot/src/plugin-compatibility.ts 在 0.2 与 0.4 字节级相同：仍用 semver.satisfies(runtimeVersion, range, { includePrerelease: true })（:51-52）；本项目 Host/Client 包的 optional peer \"*\" 与无 peer/engines 的组合包都满足 0.4.0-rc.2，manifest 无需改动",
+    "enginesDsh": "engines.dsh 优先且独占判定（声明后忽略 peerDependencies，:56-60）在 0.2 已存在，非 0.4 新增；本项目各包未声明 engines，走 dsh peer 分支，peer 只检查 @deepseek-ai/dsh 与 @deepseek-ai/dsh-*（:62-72）",
+    "incompatibilitySignal": "pluginCompatibilityWarning 文案 `Plugin <name>@<version> is incompatible with dsh <v>: requirements {...}`（:112，0.2/0.4 相同）不含 error/failed 字样，旧检测器漏判；platform/lib/verify.mjs 已补 `is incompatible with dsh` 关键模式",
+    "exemption": "精确版本豁免（profile 目录 compatibility.json 里 name@version → 运行时版本数组，plugin-compatibility.ts:96-101）0.2 已存在；本项目各包全部满足，走不到豁免分支，也不使用 `dsh plugin allow-version` 绕过不兼容",
+    "bundleSchema": "dsh.bundle 的 patch 语义不变（字符串或有序数组，profile.ts:41-47）；0.4 新增可选 platforms（省略即允许所有平台，bundle-platform.ts:28-36）与 listedByDefault（types.ts:71-78）。本项目不声明 platforms；id/plugins 仍是本项目台账，上游不读",
+    "retiredBundles": "0.4 退役名单扩大到 5 个（util/official-bundles/src/bundles.ts:43-55）：dsh-experimental-schedule-bundle / dsh-experimental-agent-team-profile / dsh-experimental-ralph-bundle / dsh-personalized-recommendations / dsh-deepseek-chat-import；本项目 profile 与 linkedPackages 均不含这些名字",
+    "clientSchema": "dsh.client 仍只声明 platform（必填）/inject?/immediately?/external?（types.ts:87-100）；parseDshClient 与 clientExportOf 逻辑逐字不变，仅从 client/manifest.ts 迁到 protocol.ts:198-218 与 index.ts:202-212，浏览器入口仍取 exports[\"./client\"].default；manifest 里的 id/runtime/entry/menus/screens 是本项目台账",
+    "pluginField": "DshManifest 只有 manifestVersion?/bundle?/profile?/client?（types.ts:32-41），dsh.plugin 字段在上游仍不存在，Host 工具台账不被上游读取",
+    "bootIdentifiers": "globalThis.__DSH_BOOT__ 与 globalThis.__ModuleLoader__.load(registration) 保留（client/modules/src/boot-graph.ts:68,97）；WebBootEntry 保留 id/url/rev，0.4 新增可选 isolation（protocol.ts:84-85），本项目不声明即走默认非隔离路径",
+    "cliContracts": "--profile/--from-default-profile/--patch/--dump-config 同名同义（apps/cli/src/args.ts:168-173）；launcher 旗标仍止于首个未知 token（:2-4,164-166），--patch 须排在 --no-open/--port 之前；link:/file: 仍须绝对路径（plugin-manager/src/install-spec.ts:75,78）；--dump-config 仍只写 stdout（dump-config.ts:41）",
+    "readyAndAuth": "就绪行文案仍是 `dsh web: <url>?token=...`（0.4 改为事件组装：web-app/src/index.ts:231-234 + authentication-token/src/index.ts:200-201 注册 label）；token 参数名、dsh-auth- cookie 前缀、303+set-cookie→重取 ./ 与 SIGTERM 退出 0 均不变（browser-auth.ts 迁到 host/authentication-token，:21-22,383-387,451-457；profile-boot.ts:316-319），检测正则无需改动",
+    "hostFailureSignals": "Host 侧五类文案逐字不变：skipping profile bundle（profile.ts:103）、<id> (<name>): failed to import（app-boot/src/index.ts:1210-1211,1261-1264）、N entry/entries did not activate（:1251-1252）、invalid plugin（vendor/cordis/src/registry.ts:319）、disabled expression failed（:1202）；barrel 必须 export { default }（vendor/loader/src/index.ts:230-237）",
+    "pageBootWording": "0.4 浏览器端 boot 审计分裂为两种文案（client/web/src/boot-client.ts:120-128）：必需 entry 失败 throw `web boot: N required entry/entries did not activate`，非必需失败 warn `web boot: warning: N entry/entries did not activate`；现有 `\\bentr(?:y|ies) did not activate\\b` 模式对两种形态都命中，已补回归用例",
+    "toolContract": "ToolDefinition.output 必填与 lossless-JSON 契约在 0.2 已存在，0.4 仅把类型迁到 core/tools/src/contracts.ts:18-26,57-68、校验抽到 entries.ts:40-48（错误文案不变），新增可选 guidance/timeoutMs；inject=['tools'] 与 ctx.tools.register 路径照旧，Host 插件无需改动",
     "runtimeVerification": "真实 install/start/stop/smoke 结论由自测步落证据，未通过前不宣称已验证"
   }
 }

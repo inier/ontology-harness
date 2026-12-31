@@ -9,22 +9,32 @@ import {
   resolvePlatformEnv,
 } from '../lib/env.mjs';
 
-const NODE = 'v22.23.5';
+const NODE = 'v24.22.3';
 
 describe('Node 版本门禁', () => {
-  it('接受 22.19+ 与 24+，拒绝 Node 23（上游 engines 不含 23）', () => {
-    expect(isSupportedNode('v22.19.0')).toBe(true);
-    expect(isSupportedNode('v22.23.5')).toBe(true);
-    expect(isSupportedNode('v24.0.0')).toBe(true);
-    expect(isSupportedNode('v25.1.0')).toBe(true);
-    expect(isSupportedNode('v22.18.9')).toBe(false);
+  it('按 0.4.0-rc.2 engines 接受 24.22.3+ 与 26.13.1+，拒绝 22/23/25 与低于下限的 24.x/26.x', () => {
+    expect(isSupportedNode('v24.22.3')).toBe(true);
+    expect(isSupportedNode('v24.22.4')).toBe(true);
+    expect(isSupportedNode('v24.23.0')).toBe(true);
+    expect(isSupportedNode('v26.13.1')).toBe(true);
+    expect(isSupportedNode('v26.14.0')).toBe(true);
+    expect(isSupportedNode('v27.0.0')).toBe(true);
+    expect(isSupportedNode('24.22.3')).toBe(true);
+    expect(isSupportedNode('v24.22.2')).toBe(false);
+    expect(isSupportedNode('v24.20.0')).toBe(false);
+    expect(isSupportedNode('v24.0.0')).toBe(false);
+    expect(isSupportedNode('v26.13.0')).toBe(false);
+    expect(isSupportedNode('v26.0.0')).toBe(false);
+    expect(isSupportedNode('v22.23.5')).toBe(false);
     expect(isSupportedNode('v23.11.0')).toBe(false);
+    expect(isSupportedNode('v25.1.0')).toBe(false);
     expect(isSupportedNode('v20.10.0')).toBe(false);
     expect(isSupportedNode('not-a-version')).toBe(false);
   });
 
   it('不支持时抛出带上游范围的错误', () => {
-    expect(() => assertSupportedNode('v20.0.0')).toThrowError(/\^22\.19\.0 \|\| >=24\.0\.0/);
+    expect(() => assertSupportedNode('v24.20.0')).toThrowError(/\^24\.22\.3 \|\| >=26\.13\.1/);
+    expect(() => assertSupportedNode('v24.20.0')).toThrowError(/0\.4\.0-rc\.2/);
     expect(assertSupportedNode(NODE)).toBe(NODE);
   });
 });
@@ -90,7 +100,7 @@ describe('平台环境解析', () => {
   });
 
   it('不支持的 Node 直接拒绝解析', () => {
-    expect(() => resolvePlatformEnv({ env: {}, repoRoot: '/repo', nodeVersion: 'v23.0.0' })).toThrowError(
+    expect(() => resolvePlatformEnv({ env: {}, repoRoot: '/repo', nodeVersion: 'v24.20.0' })).toThrowError(
       /不受支持/,
     );
   });

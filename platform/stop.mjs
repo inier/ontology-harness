@@ -5,6 +5,7 @@ import { clearState, isPortInUse, readState, stopProcess, waitForPortRelease } f
 
 export async function main({
   env = process.env,
+  nodeVersion = process.version,
   log = console.log,
   read = readFileSync,
   kill = process.kill,
@@ -16,7 +17,7 @@ export async function main({
   readState: readStateImpl = readState,
   clearState: clearStateImpl = clearState,
 } = {}) {
-  const platformEnv = resolvePlatformEnv({ env });
+  const platformEnv = resolvePlatformEnv({ env, nodeVersion });
   const state = readStateImpl(platformEnv.stateFile, { read });
   if (!state) {
     log('平台未在运行（无状态文件），无需停止');

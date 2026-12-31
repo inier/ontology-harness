@@ -8,20 +8,22 @@ export const RUNTIME_VERSION = JSON.parse(
 export const PLATFORM_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const REPO_ROOT = path.resolve(PLATFORM_DIR, '..');
 
-/** 上游 engines：Node 23 不在支持范围内，故不能简单写成 >=22.19 */
+/** 上游 engines.node `^24.22.3 || >=26.13.1`：24.x 与 26.x 各有下限，25 及更低 major 不在范围内 */
 export function isSupportedNode(version) {
   const match = /^v?(\d+)\.(\d+)\.(\d+)/.exec(String(version));
   if (!match) return false;
   const major = Number(match[1]);
   const minor = Number(match[2]);
-  if (major === 22) return minor >= 19;
-  return major >= 24;
+  const patch = Number(match[3]);
+  if (major === 24) return minor > 22 || (minor === 22 && patch >= 3);
+  if (major === 26) return minor > 13 || (minor === 13 && patch >= 1);
+  return major > 26;
 }
 
 export function assertSupportedNode(version) {
   if (!isSupportedNode(version)) {
     throw new Error(
-      `Node ${version} 不受支持：DSH 要求 ${RUNTIME_VERSION.nodeRange}（Node 23 不在支持范围）`,
+      `Node ${version} 不受支持：DSH ${RUNTIME_VERSION.dshVersion} 要求 ${RUNTIME_VERSION.nodeRange}`,
     );
   }
   return version;

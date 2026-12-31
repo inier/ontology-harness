@@ -9,6 +9,7 @@ import { runSmoke } from './lib/verify.mjs';
 
 export async function main({
   env = process.env,
+  nodeVersion = process.version,
   log = console.log,
   read = readFileSync,
   mkdir = mkdirSync,
@@ -18,7 +19,7 @@ export async function main({
   readState: readStateImpl = readState,
   reportFile,
 } = {}) {
-  const platformEnv = resolvePlatformEnv({ env });
+  const platformEnv = resolvePlatformEnv({ env, nodeVersion });
   const state = readStateImpl(platformEnv.stateFile, { read });
   if (!state) {
     log('平台未启动（无状态文件），请先执行 pnpm platform:start');

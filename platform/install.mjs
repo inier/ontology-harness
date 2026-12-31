@@ -17,10 +17,11 @@ import { runCommand } from './lib/process.mjs';
 /**
  * 安装平台运行时与项目 profile：
  * npm 模式在 platform/.runtime 隔离安装锁定版本；随后创建 profile 并以 link:<绝对路径>
- * 装入组合包与三个依赖包，最后落盘生效组合树。
+ * 装入锁定清单（linkedPackages）里的组合包与依赖包，最后落盘生效组合树。
  */
 export async function main({
   env = process.env,
+  nodeVersion = process.version,
   log = console.log,
   run = runCommand,
   exists = existsSync,
@@ -28,7 +29,7 @@ export async function main({
   write = writeFileSync,
   npmCli,
 } = {}) {
-  const platformEnv = resolvePlatformEnv({ env });
+  const platformEnv = resolvePlatformEnv({ env, nodeVersion });
   const childEnvironment = childEnv(platformEnv, env);
   const failures = [];
 

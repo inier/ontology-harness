@@ -46,12 +46,15 @@ D1 与 D2 之间不互相 import 内部实现，只共用 `shared/contracts`（C
 
 ## 环境与命令
 
-需要 Node.js `^22.19.0 || >=24.0.0`（上游 DSH engines 口径，**Node 23 不在支持范围**）、pnpm ≥ 10
-（验证环境：Node v22.23.5 / pnpm 11.25.0）。
+构建与测试需要 Node.js `^22.19.0 || >=24.0.0`（仓库根 `engines` 基线）、pnpm ≥ 10
+（构建/测试验证环境：Node v22.23.5 / pnpm 11.25.0）。
+**运行 DSH 平台另需 Node `^24.22.3 || >=26.13.1`**：这是 `@deepseek-ai/dsh@0.4.0-rc.2` 的 `engines.node`，
+由 `platform/lib/env.mjs` 在 `platform:install/start/stop/smoke` 入口强制断言，
+Node 22/23/25 与低于 24.22.3 的 24.x 会直接报错退出（升级办法见 `platform/README.md` 故障排查）。
 
 ```bash
 pnpm install          # 安装工作区依赖
-pnpm build            # tsc -b 逐包编译 + 生成 Client 浏览器产物 lib/client.js
+pnpm build            # tsc -b 逐包编译 + 生成两个 Client 浏览器产物 lib/client.js（ui-ontology / ui-knowledge）
 pnpm typecheck        # 类型检查（只做 tsc -b）
 pnpm test             # 各包 vitest run + 平台装配层 vitest run
 pnpm test:platform    # 只跑 platform/tests（不触网、不依赖真实 DSH）
@@ -81,21 +84,23 @@ pnpm --filter @ontology-harness/knowledge-base-bundle demo:kb <输出目录>
 
 ```bash
 pnpm install && pnpm build     # 先产出 dist 与 Client 浏览器产物 lib/client.js
-pnpm platform:install          # 装 DSH 运行时 + 建 profile + link 四个包 + 装 logger exporter + 落盘组合树
+pnpm platform:install          # 装 DSH 运行时 + 建 profile + link 七个包（D1+D2）+ 装 logger exporter + 落盘组合树
 pnpm platform:start            # 打印 dsh web: http://127.0.0.1:3080/?token=...
 pnpm platform:smoke            # 7 项装载断言，全部 PASS 才算平台可用
 pnpm platform:stop
 ```
 
-- 运行时锁定 `@deepseek-ai/dsh@0.2.1-alpha.4`（见 `platform/runtime-version.json`）；
+- 运行时锁定 `@deepseek-ai/dsh@0.4.0-rc.2`（npm `latest`，上游 tag `dsh-v0.4.0-rc.2` /
+  commit `29eacede0b60be1d4943f53ab40854d55a207ffd`，见 `platform/runtime-version.json`）；
   **不修改、不复制 DSH 源码**，本仓库只保留装配层与插件。
 - 三种模式：`DSH_BIN`（已装好的可执行文件）> `DSH_SOURCE_DIR`（本地只读源码，用 tsx 跑上游 CLI）>
   默认 npm 隔离安装到 `platform/.runtime/`。
 - 端口用 `DSH_PORT` 指定（默认 3080）；端口被占用时 `platform:start` 直接失败，**不静默换端口**。
 - token 只打印到控制台，不写入运行状态文件；冒烟报告落盘前统一脱敏。
 - `web` 模板不带 cordis logger exporter，`ctx.logger.info` 会被静默丢弃；平台用官方 `--patch` 叠加
-  `platform/cordis.observability.yml`（上游 console exporter）补齐日志出口，Host 工具注册回执才可断言。
-  该覆盖层只属平台基座，不进业务组合包。
+  `platform/cordis.observability.yml`（上游 console exporter `@1.3.0`）补齐日志出口，Host 工具注册回执才可断言。
+  阈值 `levels.default=2` 对应 0.4.0-rc.2 附带 cordis `~4.3.0` 的 INFO（旧版 `4.0.5-alpha.2` 的 INFO 是 1，
+  沿用旧值会滤掉全部 info 回执）。该覆盖层只属平台基座，不进业务组合包。
 - 完整环境变量、装载机制、7 项断言口径与故障排查表见 [`platform/README.md`](platform/README.md)。
 
 ## 本切片范围（Slice 3 + Slice 4：知识库域 D2）
