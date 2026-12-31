@@ -8,6 +8,7 @@
  *                    （dsh-tools `ToolRuntime.register` / `defineTool`）
  *   - 领域事件     → Cordis 事件总线 `ctx.emit(event, payload)`
  *   - 运行日志     → Cordis `ctx.logger.info(...)`
+ *   - 生命周期     → Cordis `ctx.effect(...)` 回收插件注册的副作用（provider 注册等）
  * `handler` 是本项目 Node 侧同步调用口径，保留供既有测试与 smoke 使用；
  * `execute` 是宿主实际调用入口，二者共用同一业务实现。
  */
@@ -57,6 +58,11 @@ export interface CordisContextLike {
   readonly skills?: SkillRegistryLike;
   readonly logger?: LoggerLike;
   emit?(eventName: string, payload: unknown): void;
+  /**
+   * Cordis 作用域副作用回收：生成器 yield 出的 disposer 在作用域销毁时执行。
+   * 上游用法见 dsh-skill-filesystem `apply`：`ctx.effect(function* () { yield async () => ... }, label)`。
+   */
+  effect?(callback: () => Iterator<() => unknown>, label?: string): void;
 }
 
 export interface HostPluginLike {

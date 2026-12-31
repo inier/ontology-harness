@@ -1,0 +1,56 @@
+{
+  "name": "@ontology-harness/skill-management",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "技能管理域 Host 服务插件包：技能来源登记与启停、技能导入与版本切换、调用策略、启用/停用（LJ-08 联动 B-06）、下架（R-02）与删除、REP-03 查询导出，并向 DSH ctx.skills 注册唯一自定义 provider",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "dsh": {
+    "plugin": {
+      "id": "skill-management",
+      "runtime": "host",
+      "entry": "./dist/plugin.js",
+      "provides": [
+        "skillsManagement"
+      ],
+      "tools": [
+        "skill_source_save",
+        "skill_source_toggle",
+        "skill_import",
+        "skill_policy_set",
+        "skill_toggle",
+        "skill_remove",
+        "skill_delete",
+        "skill_catalog_query",
+        "skill_catalog_export"
+      ]
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh": "*"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ontology-harness/contracts": "workspace:*"
+  }
+}
