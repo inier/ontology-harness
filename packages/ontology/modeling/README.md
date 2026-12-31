@@ -126,6 +126,9 @@ yaml 建模的 C01~C06、10 列结果列、排序与分页口径保持不变；�
 - 最新版本下线后自动回退到上一个可用版本；全部下线/归档或模型无发布版本时返回 `null`，
   调用方按 R-05 不通过降级跳过，不阻塞文档解析/索引/知识库启用。
 - 纯只读：不写入任何仓储记录，也不需要 `ActorContext`（B-09 `requiredPermissions` 为空）。
+- 快照携带 `schemaDigest`（返工 CR-02）：对 `schemaDigestPayload` 的规范化输入取 sha256，
+  只覆盖参与抽取的元素/关系类型与发布版本标识，元素/属性/接口插入顺序不影响结果，
+  换发布版本即变化；`modelName` 等非抽取事实不参与摘要。适配器本身仍只读，摘要即时计算不落库。
 
 适配器由组合根（`bundle/knowledge-base`）注入知识库 Host 插件，
 `ontology-modeling` 与 `knowledge-base` 两个 Host 包之间不产生直接依赖。

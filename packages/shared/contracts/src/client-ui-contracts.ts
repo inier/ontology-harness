@@ -79,6 +79,8 @@ export interface ClientElementContribution {
 export interface ClientGridColumn {
   readonly field: string;
   readonly label: string;
+  /** 该列非 yaml 建模内容时的增补来源标识（与 ClientElementContribution.supplementRef 同范式） */
+  readonly supplementRef?: string;
   readonly controlType?: ControlType;
   readonly optionsRef?: OptionSetRef;
   readonly optionValues?: readonly string[];

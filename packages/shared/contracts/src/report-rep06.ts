@@ -10,6 +10,13 @@
  * 链接聚合口径以 V9 §5.2.6 计算列与参考 SQL 为准（yaml 的 COUNT/MAX 原样保留为 REP06_YAML_LINK_AGG）。
  */
 
+import {
+  REP06_PROVENANCE_COLUMN_LABELS,
+  REP06_SUPPLEMENT_PROVENANCE_COLUMNS,
+  REP06_SUPPLEMENT_PROVENANCE_SOURCE_REF,
+  type Rep06ProvenanceCells,
+  type Rep06ProvenanceColumn,
+} from './abox-provenance.js';
 import type { LinkStatus, ObjectStatus } from './enums.js';
 
 export const REP06_ID = 'REP-06';
@@ -135,7 +142,8 @@ export const REP06_PAGINATION = {
 export const REP06_GROUP_BY = [] as const;
 export const REP06_HAVING = [] as const;
 
-export interface Rep06Row {
+/** 主行：yaml 11 基准列 + 溯源增补列（增补来源见 REP06_SUPPLEMENT_PROVENANCE） */
+export interface Rep06Row extends Rep06ProvenanceCells {
   kbName: string | null;
   modelName: string | null;
   objectTypeKey: string;
@@ -274,7 +282,8 @@ export const REP06_LINK_COLUMN_LABELS: Readonly<Record<Rep06LinkResultColumn, st
   sourceChunkSeq: '来源分块序号',
 };
 
-export interface Rep06LinkRow {
+/** 链接明细行：9 基准列 + 同一组溯源增补列（双工作表口径一致） */
+export interface Rep06LinkRow extends Rep06ProvenanceCells {
   linkInstanceCode: string;
   linkTypeKey: string;
   srcObjectInstanceCode: string;
@@ -288,3 +297,39 @@ export interface Rep06LinkRow {
 
 /** 分页可选每页条数：V9「默认每页 20 条，可选 20/50/100」 */
 export const REP06_PAGE_SIZE_OPTIONS = [20, 50, 100] as const;
+/**
+ * 溯源/版本增补登记（工单 M7 L19、task-brief L25/L41）：yaml REP-06 的 11 结果列与 9 链接列
+ * 未建模溯源字段，按 REP06_SUPPLEMENT_* 范式在基准列**之后**追加，基准列名/列序/标签不改。
+ */
+export const REP06_SUPPLEMENT_PROVENANCE = {
+  sourceRef: REP06_SUPPLEMENT_PROVENANCE_SOURCE_REF,
+  appendedAfter: 'resultColumns',
+  columns: REP06_SUPPLEMENT_PROVENANCE_COLUMNS,
+  labels: REP06_PROVENANCE_COLUMN_LABELS,
+  appliesTo: ['对象实例', '链接实例'],
+  missingMarker: 'provenanceCompleteness + missingProvenanceFields',
+} as const;
+
+/** 导出/展示的实际列序：11 基准列 + 溯源增补列 */
+export const REP06_EXPORT_COLUMNS: readonly (Rep06ResultColumn | Rep06ProvenanceColumn)[] = [
+  ...REP06_RESULT_COLUMNS,
+  ...REP06_SUPPLEMENT_PROVENANCE_COLUMNS,
+];
+
+export const REP06_EXPORT_COLUMN_LABELS: Readonly<Record<Rep06ResultColumn | Rep06ProvenanceColumn, string>> = {
+  ...REP06_COLUMN_LABELS,
+  ...REP06_PROVENANCE_COLUMN_LABELS,
+};
+
+/** 链接明细工作表列序：9 基准列 + 溯源增补列 */
+export const REP06_LINK_EXPORT_COLUMNS: readonly (Rep06LinkResultColumn | Rep06ProvenanceColumn)[] = [
+  ...REP06_LINK_RESULT_COLUMNS,
+  ...REP06_SUPPLEMENT_PROVENANCE_COLUMNS,
+];
+
+export const REP06_LINK_EXPORT_COLUMN_LABELS: Readonly<
+  Record<Rep06LinkResultColumn | Rep06ProvenanceColumn, string>
+> = {
+  ...REP06_LINK_COLUMN_LABELS,
+  ...REP06_PROVENANCE_COLUMN_LABELS,
+};

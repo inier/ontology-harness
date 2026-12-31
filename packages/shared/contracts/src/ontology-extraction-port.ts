@@ -43,6 +43,11 @@ export interface ExtractionSchemaSnapshot {
   readonly modelName: string;
   readonly releaseCode: string;
   readonly releaseVersionNo: string;
+  /**
+   * 编译 Schema 规范化摘要（sha256 of schemaDigestPayload）。
+   * 由 D1 适配器对冻结快照计算，写入侧持久化到实例溯源，用于校验抽取所用 Schema 与发布版本一致。
+   */
+  readonly schemaDigest: string;
   readonly entityTypes: readonly ExtractionEntityType[];
   readonly relationTypes: readonly ExtractionRelationType[];
 }

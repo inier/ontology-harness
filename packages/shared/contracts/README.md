@@ -56,10 +56,51 @@ J01~J05 关联、`groupBy: []` / `having: []`、三键升序与分页锚点 `*id
 | `REP06_EXPORT_FORMATS`、`REP06_EXPORT_SHEETS`、`REP06_CSV_SCOPE` | XLSX 含「对象实例」「链接实例」双工作表；CSV 仅对象实例主表 |
 | `REP06_LINK_RESULT_COLUMNS`、`REP06_LINK_COLUMN_LABELS`、`Rep06LinkRow` | 链接实例工作表 9 列（M1 链接实例属性 + 两端规范名称） |
 | `REP06_PAGE_SIZE_OPTIONS` | 每页 20/50/100 |
+| `REP06_SUPPLEMENT_PROVENANCE`、`REP06_SUPPLEMENT_PROVENANCE_COLUMNS`、`REP06_PROVENANCE_COLUMN_LABELS` | 溯源增补 11 列追加在 yaml 基准列之后（对象主表 11+11、链接明细表 9+11），基准列名/列序/标签不改；`sourceRef = '需求规格说明书-V9 §5.2.6 + 工单上下文溯源增补'` |
+| `REP06_EXPORT_COLUMNS`、`REP06_LINK_EXPORT_COLUMNS` 及对应 `*_LABELS` | 导出/展示的实际列序 = 基准列 + 增补列，Host 与 Client 共用同一份列台账 |
 
 裁决原则：**列名/列序/标签/排序/分页以 yaml 为准，链接聚合口径以 V9 §5.2.6 计算列与参考 SQL 为准**；
 先按 `srcObjectInstanceCode` 预聚合有效链接再关联主表，避免一对多重复计数（需求 §5.4 第 5 条）。
 `REP06_SUPPLEMENT_SOURCE_REF = '需求规格说明书-V9 §5.2.6'`。
+
+## ABox 上下文溯源与 FUNC-11 证据包（Slice 4 返工 CR-02）
+
+`abox-provenance.ts` 登记 13 项溯源要素（工单 task-brief L25）与取数来源。yaml/m1 OBJ-18/OBJ-19
+未建模溯源字段，按架构约束「增补字段/口径以 contracts 与 README 显式登记」在此登记，yaml 与 V9 文档只读不改：
+
+| 要素 | 取数字段 | 来源 |
+| --- | --- | --- |
+| `ontologyReleaseId` | `ontologyReleaseId`（= 发布版本 `releaseCode`） | 增补 |
+| `schemaDigest` | `schemaDigest`（编译 Schema 规范化 sha256） | 增补 |
+| `typeKey` | `objectTypeKey` / `linkTypeKey` | yaml/m1 |
+| `canonicalName` | `canonicalName`（链接取端点规范名称 `→` 拼接） | yaml/m1 |
+| `sourceDocId` | `sourceDocCode` | yaml/m1 |
+| `sourceChunkId` | `sourceChunkCode` | yaml/m1 |
+| `chunkOrdinal` | `chunkOrdinal`（= `DocumentChunk.chunkSeq`） | 增补 |
+| `sourceCaliber` | `sourceCaliber` | 增补 |
+| `sourceVersion` | `sourceVersion`（文档索引时间，缺失回退 `updatedAt`） | 增补 |
+| `extractedAt` | `extractedAt` | 增补 |
+| `confidence` | `confidence` | 增补 |
+| `extractionTaskId` | `extractionTaskId` | 增补 |
+| `tracePath` | `tracePath`（`KB → DOC → CHUNK → EXT → OBJ\|LINK`） | 增补 |
+
+- 10 项增补字段全部**可选**持久化在实例记录上；`AboxProvenanceView` 把 `ontologyReleaseId` 拆出
+  `ontologyReleaseVersionNo`，故视图为 14 键，`ABOX_PROVENANCE_VIEW_FIELDS` 是完整性判定的唯一键序。
+- 口径裁决（返工方案 D-02）：`ABOX_CONFIDENCE_DETERMINISTIC = 1` —— 本地确定性规则适配器命中即确定，
+  **不是 LLM 置信度**；`ABOX_SOURCE_CALIBER_RULE = '确定性规则抽取（本地适配器）'` 显式标注口径来源；
+  `sourceVersion` 是**文档版本轴**，与 `ontologyReleaseVersionNo`（本体发布版本轴）不可混用；
+  溯源随最近一次成功抽取整体刷新（latest-wins，与 B-09 来源合并同口径）。
+- `assessProvenance` 逐项判定 `完整 / 部分缺失 / 缺失`（空串与空白按缺失计，`confidence = 0` 算有值）；
+  旧数据缺失字段一律显式标记，**不回填、不伪造**。
+- `ContextEvidencePack` / `summarizeEvidencePack` 是 FUNC-11 命中项的证据包：合并包内对象/链接证据的
+  缺失字段并集，无证据时 `evidenceAvailable = false` 且 `missingReason = CONTEXT_EVIDENCE_UNAVAILABLE_REASON`
+  （`'该命中分块暂无本体实例证据'`），不伪造溯源。
+- `schemaDigestPayload` 是摘要的规范化输入：只取参与抽取的元素/关系类型与发布版本标识，
+  按键升序、字段固定顺序序列化，保证同一冻结快照在不同进程/不同插入顺序下 digest 一致。
+
+`task-convergence.ts` 登记 CR-01 的四类终态收敛原因文案（`KB_VOID_CASCADE_SKIP_REASON` /
+`DOC_VOIDED_TASK_SKIP_REASON` / `DOC_MISSING_TASK_SKIP_REASON` / `STALE_TASK_SKIP_REASON`）。
+放在契约包是因为 Host 与 Client 都要用同一口径，而 `ui-knowledge` 只依赖本包、不依赖 Host 包。
 
 ## 边界
 

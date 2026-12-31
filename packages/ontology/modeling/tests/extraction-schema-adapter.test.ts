@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { InMemoryEventSink } from '@ontology-harness/contracts';
+import { InMemoryEventSink, schemaDigestPayload } from '@ontology-harness/contracts';
 import { OntologyApi } from '../src/api/ontology-api.js';
 import { createMemoryStore, type MemoryOntologyStore } from '../src/repository/repository.js';
 import { PublishedReleaseExtractionSchemaAdapter } from '../src/services/ontology-extraction-schema-adapter.js';
@@ -113,6 +114,38 @@ describe('B-09 抽取输入端口：只消费可用发布版本的编译 Schema'
     expect(adapter.resolveAvailableSchema(first.model.modelCode)?.releaseCode).toBe(first.release.releaseCode);
     expect(adapter.resolveAvailableSchema(second.model.modelCode)?.releaseCode).toBe(second.release.releaseCode);
     expect(adapter.resolveAvailableSchema(first.model.modelCode)?.modelName).toBe('供应链本体');
+  });
+
+  it('CR-02 快照携带确定性 schemaDigest：同一冻结快照重复解析稳定，换版本即变化', () => {
+    const published = createPublished(api);
+    const first = adapter.resolveAvailableSchema(published.model.modelCode);
+    const again = adapter.resolveAvailableSchema(published.model.modelCode);
+    expect(first?.schemaDigest).toMatch(/^[0-9a-f]{64}$/);
+    expect(again?.schemaDigest).toBe(first?.schemaDigest);
+    const compiled = parseVersionSnapshot(published.release).compiledSchema;
+    expect(first?.schemaDigest).toBe(
+      createHash('sha256')
+        .update(
+          schemaDigestPayload({
+            modelCode: published.model.modelCode,
+            releaseCode: published.release.releaseCode,
+            releaseVersionNo: published.release.releaseVersionNo,
+            entityTypes: compiled.entityTypes,
+            relationTypes: compiled.relationTypes,
+          }),
+          'utf8',
+        )
+        .digest('hex'),
+    );
+
+    api.validateModel(ACTOR, { modelCode: published.model.modelCode });
+    const second = api.publishModel(actorAt('2026-01-02T00:00:00.000Z'), {
+      modelCode: published.model.modelCode,
+      releaseVersionNo: 'v2.0',
+    });
+    const next = adapter.resolveAvailableSchema(published.model.modelCode);
+    expect(next?.releaseCode).toBe(second.release.releaseCode);
+    expect(next?.schemaDigest).not.toBe(first?.schemaDigest);
   });
 
   it('只读端口：解析快照不写入任何仓储记录', () => {

@@ -1,6 +1,8 @@
-import type {
-  ExtractionSchemaSnapshot,
-  OntologyExtractionSchemaPort,
+import { createHash } from 'node:crypto';
+import {
+  schemaDigestPayload,
+  type ExtractionSchemaSnapshot,
+  type OntologyExtractionSchemaPort,
 } from '@ontology-harness/contracts';
 import type { OntologyStore } from '../repository/repository.js';
 import { parseVersionSnapshot } from './ontology-release-service.js';
@@ -26,13 +28,18 @@ export class PublishedReleaseExtractionSchemaAdapter implements OntologyExtracti
     const latest = available[0];
     if (!latest) return null;
     const snapshot = parseVersionSnapshot(latest);
-    return {
+    const base = {
       modelCode: snapshot.modelCode,
-      modelName: snapshot.modelName,
       releaseCode: latest.releaseCode,
       releaseVersionNo: latest.releaseVersionNo,
       entityTypes: snapshot.compiledSchema.entityTypes,
       relationTypes: snapshot.compiledSchema.relationTypes,
+    };
+    return {
+      ...base,
+      modelName: snapshot.modelName,
+      // 摘要只覆盖参与抽取的元素/关系类型与发布版本标识，规范化后 sha256，保证同一冻结快照稳定可比
+      schemaDigest: createHash('sha256').update(schemaDigestPayload(base), 'utf8').digest('hex'),
     };
   }
 }

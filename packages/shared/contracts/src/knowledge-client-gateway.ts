@@ -1,3 +1,4 @@
+import type { ContextEvidencePack, Rep06ProvenanceColumn } from './abox-provenance.js';
 import type {
   AccessType,
   DocStatus,
@@ -96,6 +97,8 @@ export interface ParseTaskView {
   readonly taskStatus: ParseTaskStatus;
   readonly attemptCount: number;
   readonly failureReason?: string;
+  /** 终态收敛原因（文档已作废/状态失配时任务无需执行，CR-01） */
+  readonly skipReason?: string;
   readonly startedAt?: string;
   readonly finishedAt?: string;
   readonly indexDocId?: string;
@@ -183,6 +186,8 @@ export interface VoidKnowledgeBaseView {
   readonly kbCode: string;
   readonly kbStatus: KbStatus;
   readonly voidedDocumentCount: number;
+  /** 级联收敛的遗留待执行任务数（parse + void + extraction） */
+  readonly convergedTaskCount: number;
   readonly invalidatedObjectCount: number;
   readonly invalidatedLinkCount: number;
 }
@@ -208,6 +213,8 @@ export interface GraphQueryView extends PagedView<Rep06Row> {
   readonly reportRef: string;
   readonly behaviorRef: string;
   readonly columns: readonly Rep06ResultColumn[];
+  /** 溯源增补列（追加在 yaml 基准列之后，来源见 REP06_SUPPLEMENT_PROVENANCE） */
+  readonly supplementColumns: readonly Rep06ProvenanceColumn[];
   readonly summary: Rep06Summary;
   /** 过滤后全量链接实例明细（XLSX 第二工作表数据源） */
   readonly links: readonly Rep06LinkRow[];
@@ -265,6 +272,11 @@ export interface KbSearchHitView {
   readonly chunkSummary: string;
   readonly score: number;
   readonly indexRef?: string;
+  /**
+   * FUNC-11 上下文证据包（工单 L26）：对象/链接溯源、口径/版本与 tracePath。
+   * 普通 RAG 与图谱增强两条路径均返回；无证据或字段缺失时由 completeness/missingReason 显式标记。
+   */
+  readonly evidence?: ContextEvidencePack;
 }
 
 export interface KbSearchView {

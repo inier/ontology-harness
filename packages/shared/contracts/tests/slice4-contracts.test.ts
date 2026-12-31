@@ -279,6 +279,7 @@ describe('Slice 4 跨域端口默认实现不阻塞主链路', () => {
       modelName: '供应商本体',
       releaseCode: 'REL_1',
       releaseVersionNo: '1.0',
+      schemaDigest: 'a'.repeat(64),
       entityTypes: [
         {
           objectKey: 'Supplier',
