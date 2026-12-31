@@ -89,10 +89,10 @@ describe('知识库端到端演示（Client 控制器驱动真实 Host 服务）
     expect(guarded.map((item) => item.message)).toEqual([
       '仅草稿或已停用的知识库可作废',
       '仅待解析、已索引或解析失败的文档可作废',
-      '所属知识库已作废，不能作废文档',
+      '仅待解析、已索引或解析失败的文档可作废',
       '仅草稿或已停用的知识库可作废',
       '请先解除应用能力绑定或重新发布应用后再作废知识库',
-      '所属知识库已作废，不能作废文档',
+      '仅待解析、已索引或解析失败的文档可作废',
     ]);
     expect(step('S07 作废完成提示逐字核对').message).toBe(
       '作废完成：远端扫描件（已作废），失效对象实例 0 个、链接实例 0 个；知识库文档 2 篇、已索引 2 篇',
@@ -114,9 +114,10 @@ describe('知识库端到端演示（Client 控制器驱动真实 Host 服务）
 
   it('ABox 全链路：R-05 跳过 → D1 发布 → B-09/B-10 → 增强检索 → Q-06 → B-11 失效', () => {
     expect(step('D1 校验通过但无可用发布版本').passed).toBe(true);
-    expect(step('B-09 跳过原因逐字取自 R-05').message).toBe(
+    expect(step('B-09 跳过原因逐字取自 R-05').message).toContain(
       'skipReason=知识库本体抽取条件校验不通过：本体启用状态必须为启用、关联本体模型存在可用发布版本，且文档状态必须为已索引',
     );
+    expect(step('B-09 跳过原因逐字取自 R-05').message).toContain('；失败项：关联本体模型无可用发布版本（modelCode=MDL_');
     expect(step('D1 发布后端口取到冻结快照').message).toBe('releaseStatus=可用 entityTypes=2 relationTypes=1');
     expect(step('B-09/B-10 同事务生成 2 对象 1 链接').passed).toBe(true);
     expect(step('INV-18 规范名称归一化后落库').message).toBe('canonicalNames=acme 供应商,螺栓');

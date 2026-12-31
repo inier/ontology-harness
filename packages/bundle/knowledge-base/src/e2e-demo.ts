@@ -589,7 +589,8 @@ export function runKbDemo(outDir: string): KbDemoReport {
   local('S05 级联作废文档并停用数据源', S05, 'grdList', voidedKb.kbStatus === '已作废' && voidedKb.voidedDocumentCount === 2 && store.documents.list().every((doc) => doc.docStatus === '已作废') && store.dataSources.list().every((ds) => ds.enabledStatus === '停用'), `voidedDocuments=${voidedKb.voidedDocumentCount}`);
   ui.documentList.refresh();
   ui.documentList.select(syncedDocCode);
-  act('S07 知识库已作废后禁止作废文档', S07, 'actDocVoid', {}, { ok: false, code: ERROR_CODES.PRECONDITION_FAILED, message: '所属知识库已作废，不能作废文档' });
+  // FUNC-10 已级联把文档置「已作废」，故 FUNC-29 先命中文档状态守卫（yaml 前置顺序）；知识库守卫由 void-document 单测覆盖
+  act('S07 知识库级联作废后文档不可再作废', S07, 'actDocVoid', {}, { ok: false, code: ERROR_CODES.PRECONDITION_FAILED, message: '仅待解析、已索引或解析失败的文档可作废' });
 
   // ---- S10 本体图谱查询（组合 A 无抽取链：空结果仍走完整 REP-06 契约）----
   const emptyGraph = act('S10 无抽取链时图谱查询为空', S10, 'actGraphQuery').data as GraphQueryView;
@@ -665,7 +666,7 @@ export function runKbDemo(outDir: string): KbDemoReport {
   const preReleaseParsed = actB('S07 解析成功但 R-05 不通过', S07, 'actDocParse').data as ParseDocumentView;
   localB('LJ-09 R-05 不通过不阻塞索引', S07, 'grdList', preReleaseParsed.document.docStatus === '已索引' && preReleaseParsed.extractionTask === undefined && preReleaseParsed.chunkCount === 1, `docStatus=${preReleaseParsed.document.docStatus} chunkCount=${preReleaseParsed.chunkCount}`);
   const skippedTask = aboxStore.extractionTasks.list()[0];
-  localB('B-09 跳过原因逐字取自 R-05', S07, 'grdList', skippedTask !== undefined && skippedTask.taskStatus === '成功' && skippedTask.skipReason === R05_SKIP_MESSAGE && skippedTask.objectCount === 0, `skipReason=${skippedTask?.skipReason ?? 'null'}`);
+  localB('B-09 跳过原因逐字取自 R-05', S07, 'grdList', skippedTask !== undefined && skippedTask.taskStatus === '成功' && skippedTask.skipReason === `${R05_SKIP_MESSAGE}；失败项：关联本体模型无可用发布版本（modelCode=${model.modelCode}）` && skippedTask.objectCount === 0, `skipReason=${skippedTask?.skipReason ?? 'null'}`);
 
   const published = ontologyApi.publishModel(modelActor, { modelCode: model.modelCode, releaseVersionNo: 'v1.0' });
   const schema = schemaPort.resolveAvailableSchema(model.modelCode);
@@ -769,7 +770,7 @@ export function runKbDemo(outDir: string): KbDemoReport {
   localB('LJ-11 事件与实例终态', S05, 'grdList', aboxStore.objectInstances.list().every((item) => item.objectStatus === '失效') && aboxStore.documents.list().every((doc) => doc.docStatus === '已作废') && aboxEvents.events.some((event) => event.eventName === ONTOLOGY_INSTANCES_INVALIDATED) && aboxEvents.events.some((event) => event.eventName === KNOWLEDGE_BASE_VOIDED), `events=${aboxEvents.events.map((event) => event.eventName).join(',')}`);
   uiB.documentList.refresh();
   uiB.documentList.select(outageDocCode);
-  actB('S07 ABox 组合知识库已作废后禁止作废文档', S07, 'actDocVoid', {}, { ok: false, code: ERROR_CODES.PRECONDITION_FAILED, message: '所属知识库已作废，不能作废文档' });
+  actB('S07 ABox 组合级联作废后文档不可再作废', S07, 'actDocVoid', {}, { ok: false, code: ERROR_CODES.PRECONDITION_FAILED, message: '仅待解析、已索引或解析失败的文档可作废' });
 
   // ---- 行动点覆盖与渲染产物 ----
   const allActionIds = ui.screens.flatMap((screen) => screen.actions.map((action) => action.actionId));
