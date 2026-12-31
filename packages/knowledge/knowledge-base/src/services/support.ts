@@ -11,6 +11,10 @@ import type { KnowledgeDataSourceRecord } from '../models/knowledge-data-source.
 import type { KnowledgeDocumentRecord } from '../models/knowledge-document.js';
 import type { DocumentChunkRecord } from '../models/document-chunk.js';
 import type { ParseTaskRecord } from '../models/parse-task.js';
+import type { OntologyObjectInstanceRecord } from '../models/ontology-object-instance.js';
+import type { OntologyLinkInstanceRecord } from '../models/ontology-link-instance.js';
+import type { ExtractionTaskRecord } from '../models/extraction-task.js';
+import type { VoidTaskRecord } from '../models/void-task.js';
 import type { KnowledgeStore } from '../repository/repository.js';
 
 export function contextOf(actor: ActorContext): RecordContext {
@@ -63,6 +67,66 @@ export function requireParseTask(store: KnowledgeStore, parseTaskId: string): Pa
   return task;
 }
 
+export function requireExtractionTask(
+  store: KnowledgeStore,
+  extractionTaskId: string,
+): ExtractionTaskRecord {
+  const task = store.extractionTasks.list().find((item) => item.extractionTaskId === extractionTaskId);
+  if (!task) {
+    throw new DomainError(ERROR_CODES.NOT_FOUND, '本体抽取任务不存在或已删除', { extractionTaskId });
+  }
+  return task;
+}
+
+export function requireVoidTask(store: KnowledgeStore, voidTaskId: string): VoidTaskRecord {
+  const task = store.voidTasks.list().find((item) => item.voidTaskId === voidTaskId);
+  if (!task) {
+    throw new DomainError(ERROR_CODES.NOT_FOUND, '作废清理任务不存在或已删除', { voidTaskId });
+  }
+  return task;
+}
+
+export function requireObjectInstance(
+  store: KnowledgeStore,
+  objectInstanceCode: string,
+): OntologyObjectInstanceRecord {
+  const instance = store.objectInstances
+    .list()
+    .find((item) => item.objectInstanceCode === objectInstanceCode);
+  if (!instance) {
+    throw new DomainError(ERROR_CODES.NOT_FOUND, '本体对象实例不存在或已删除', { objectInstanceCode });
+  }
+  return instance;
+}
+
+export function objectInstancesOfKb(
+  store: KnowledgeStore,
+  kbCode: string,
+): OntologyObjectInstanceRecord[] {
+  return store.objectInstances.list().filter((item) => item.kbCode === kbCode);
+}
+
+export function linkInstancesOfKb(
+  store: KnowledgeStore,
+  kbCode: string,
+): OntologyLinkInstanceRecord[] {
+  return store.linkInstances.list().filter((item) => item.kbCode === kbCode);
+}
+
+export function objectInstancesOfDoc(
+  store: KnowledgeStore,
+  docCode: string,
+): OntologyObjectInstanceRecord[] {
+  return store.objectInstances.list().filter((item) => item.sourceDocCode === docCode);
+}
+
+export function linkInstancesOfDoc(
+  store: KnowledgeStore,
+  docCode: string,
+): OntologyLinkInstanceRecord[] {
+  return store.linkInstances.list().filter((item) => item.sourceDocCode === docCode);
+}
+
 export function documentsOfKb(store: KnowledgeStore, kbCode: string): KnowledgeDocumentRecord[] {
   return store.documents.list().filter((item) => item.kbCode === kbCode);
 }
@@ -88,10 +152,11 @@ export function uniqueCode(prefix: string, taken: Iterable<string>): string {
   throw new DomainError(ERROR_CODES.DUPLICATE_CODE, '业务编码生成失败，请重试', { prefix });
 }
 
-/** 分页参数归一化：REP-02 与 UI 读接口共用同一口径与中文提示 */
+/** 分页参数归一化：REP-02 / REP-06 与 UI 读接口共用同一口径与中文提示 */
 export function normalizePage(
   input: { page?: number; pageSize?: number },
   detailsBase: Record<string, unknown> = {},
+  pagination: { defaultPageSize: number; maxPageSize: number } = REP02_PAGINATION,
 ): { page: number; pageSize: number } {
   const invalid = (message: string, attribute: string, value: unknown): DomainError =>
     new DomainError(ERROR_CODES.INVALID_QUERY_PARAM, message, { ...detailsBase, attribute, value });
@@ -99,12 +164,12 @@ export function normalizePage(
   if (!Number.isInteger(page) || page < 1) {
     throw invalid('页码必须是大于等于 1 的整数', 'page', page);
   }
-  const pageSize = input.pageSize ?? REP02_PAGINATION.defaultPageSize;
+  const pageSize = input.pageSize ?? pagination.defaultPageSize;
   if (!Number.isInteger(pageSize) || pageSize < 1) {
     throw invalid('每页条数必须是大于等于 1 的整数', 'pageSize', pageSize);
   }
-  if (pageSize > REP02_PAGINATION.maxPageSize) {
-    throw invalid(`每页条数不得超过 ${REP02_PAGINATION.maxPageSize}`, 'pageSize', pageSize);
+  if (pageSize > pagination.maxPageSize) {
+    throw invalid(`每页条数不得超过 ${pagination.maxPageSize}`, 'pageSize', pageSize);
   }
   return { page, pageSize };
 }

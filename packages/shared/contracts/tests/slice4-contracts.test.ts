@@ -95,6 +95,12 @@ describe('Slice 4 ABox 枚举与错误码逐字对齐 yaml/m1', () => {
     expect(ERROR_CODES.INV_19).toBe('INV_19_VIOLATION');
   });
 
+  it('R-01/R-05 准入错误码沿用 R06 命名约定', () => {
+    expect(ERROR_CODES.R01).toBe('R01_NOT_PASSED');
+    expect(ERROR_CODES.R05).toBe('R05_NOT_PASSED');
+    expect(ERROR_CODES.R06).toBe('R06_NOT_PASSED');
+  });
+
   it('抽取/作废任务台账复用解析任务状态机并标注增补来源', () => {
     expect(KNOWLEDGE_TASK_STATUSES).toEqual(PARSE_TASK_STATUSES);
     expect(EXTRACTION_TASK_STATUS_SOURCE_REF).toBe('需求规格说明书-V9 §2.2.7 B-09/B-10');

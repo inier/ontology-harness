@@ -6,6 +6,10 @@ import type { KnowledgeDataSourceRecord } from '../models/knowledge-data-source.
 import type { KnowledgeDocumentRecord } from '../models/knowledge-document.js';
 import type { DocumentChunkRecord } from '../models/document-chunk.js';
 import type { ParseTaskRecord } from '../models/parse-task.js';
+import type { OntologyObjectInstanceRecord } from '../models/ontology-object-instance.js';
+import type { OntologyLinkInstanceRecord } from '../models/ontology-link-instance.js';
+import type { ExtractionTaskRecord } from '../models/extraction-task.js';
+import type { VoidTaskRecord } from '../models/void-task.js';
 
 export const DEFAULT_KNOWLEDGE_DATA_FILE = 'data/knowledge-base.json';
 
@@ -15,6 +19,10 @@ interface PersistedShape {
   documents: KnowledgeDocumentRecord[];
   chunks: DocumentChunkRecord[];
   parseTasks: ParseTaskRecord[];
+  objectInstances: OntologyObjectInstanceRecord[];
+  linkInstances: OntologyLinkInstanceRecord[];
+  extractionTasks: ExtractionTaskRecord[];
+  voidTasks: VoidTaskRecord[];
 }
 
 /**
@@ -43,6 +51,10 @@ export class JsonFileKnowledgeStore extends MemoryKnowledgeStore {
       documents: this.documents.listAll(),
       chunks: this.chunks.listAll(),
       parseTasks: this.parseTasks.listAll(),
+      objectInstances: this.objectInstances.listAll(),
+      linkInstances: this.linkInstances.listAll(),
+      extractionTasks: this.extractionTasks.listAll(),
+      voidTasks: this.voidTasks.listAll(),
     };
     mkdirSync(dirname(this.filePath), { recursive: true });
     const tempPath = `${this.filePath}.tmp`;
@@ -60,6 +72,10 @@ export class JsonFileKnowledgeStore extends MemoryKnowledgeStore {
     this.documents.replaceAll(parsed.documents ?? []);
     this.chunks.replaceAll(parsed.chunks ?? []);
     this.parseTasks.replaceAll(parsed.parseTasks ?? []);
+    this.objectInstances.replaceAll(parsed.objectInstances ?? []);
+    this.linkInstances.replaceAll(parsed.linkInstances ?? []);
+    this.extractionTasks.replaceAll(parsed.extractionTasks ?? []);
+    this.voidTasks.replaceAll(parsed.voidTasks ?? []);
   }
 }
 
