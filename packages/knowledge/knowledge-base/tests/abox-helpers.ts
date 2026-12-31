@@ -131,7 +131,7 @@ export function indexOf(harness: Harness): LocalVectorIndexProvider {
   return new LocalVectorIndexProvider(harness.indexStore);
 }
 
-/** 直接登记待执行作废清理任务（FUNC-29 落地前的 worker 单测夹具） */
+/** 直接登记待执行作废清理任务（跳过 FUNC-29，单独测 B-12 worker） */
 export function enqueueVoidTask(harness: Harness, docCode: string, kbCode: string): VoidTaskRecord {
   return harness.store.voidTasks.insert({
     ...createBaseRecord({ actorId: ACTOR.actorId, now: ACTOR.now }, 'voidtask'),

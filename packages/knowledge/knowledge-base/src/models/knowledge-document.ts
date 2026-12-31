@@ -48,3 +48,6 @@ export function assertDocTransition(from: DocStatus, to: DocStatus, behaviorRef:
 
 /** FUNC-08 前置：文档状态∈{待解析,解析失败} */
 export const PARSE_TRIGGERABLE_STATUSES: readonly DocStatus[] = ['待解析', '解析失败'];
+
+/** FUNC-29 前置：文档状态∈{待解析,已索引,解析失败}（yaml/m2 L192~L205） */
+export const VOID_TRIGGERABLE_STATUSES: readonly DocStatus[] = ['待解析', '已索引', '解析失败'];
