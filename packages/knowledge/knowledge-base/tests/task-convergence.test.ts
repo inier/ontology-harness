@@ -20,22 +20,27 @@ import {
 } from './abox-helpers.js';
 import { ACTOR, INDEXER, codeOf, messageOf, patchDoc, uploadDoc } from './helpers.js';
 
-/** 已索引文档 + 待执行抽取任务 + 待执行重解析任务 + 待执行作废清理任务（三类队列各一条） */
-function pendingTriple(harness: Slice4Harness, kbCode: string): string {
+/**
+ * 已索引文档 + 待执行抽取任务 + 待执行重解析任务 + 待执行作废清理任务（三类队列各一条）。
+ * 解析成功时已留下一条终态解析任务与一条终态抽取任务（LJ-09 内联抽取），
+ * 因此断言必须锁定本次登记的待执行任务标识，不能按 docCode 或下标取任务。
+ */
+function pendingTriple(
+  harness: Slice4Harness,
+  kbCode: string,
+): { docCode: string; parseTaskId: string; voidTaskId: string; extractionTaskId: string } {
   const parsed = parseIndexedDoc(harness, kbCode);
   const docCode = parsed.document.docCode;
-  const worker = new ExtractionWorker(
-    harness.store,
-    new StubExtractionSchemaPort(),
-    new LocalRuleExtractionProvider(),
-    harness.graph,
-    harness.events,
-  );
-  worker.enqueueAfterParse(INDEXER, docCode);
+  const extractionTask = workerOf(harness).enqueueAfterParse(INDEXER, docCode);
   patchDoc(harness, docCode, { docStatus: '解析失败', parseFailureReason: '人工重置' });
-  harness.api.triggerParse(ACTOR, { docCode });
-  enqueueVoidTask(harness, docCode, kbCode);
-  return docCode;
+  const parseTask = harness.api.triggerParse(ACTOR, { docCode }).task;
+  const voidTask = enqueueVoidTask(harness, docCode, kbCode);
+  return {
+    docCode,
+    parseTaskId: parseTask.parseTaskId,
+    voidTaskId: voidTask.voidTaskId,
+    extractionTaskId: extractionTask.extractionTaskId,
+  };
 }
 
 function workerOf(harness: Slice4Harness): ExtractionWorker {
@@ -52,7 +57,7 @@ describe('CR-01 遗留待执行任务终态收敛（同事务）', () => {
   it('三类任务一并收敛为「成功 + skipReason」，其他文档与非待执行任务不受影响', () => {
     const harness = createSlice4Harness();
     const kb = createOntologyKb(harness);
-    const docCode = pendingTriple(harness, kb.kbCode);
+    const pending = pendingTriple(harness, kb.kbCode);
     const other = uploadDoc(harness, kb.kbCode, { docName: '另一篇.pdf' });
     const otherTask = harness.api.triggerParse(ACTOR, { docCode: other.docCode }).task;
     const finished = parseIndexedDoc(harness, kb.kbCode, '已完成正文', '已完成.pdf');
@@ -61,21 +66,21 @@ describe('CR-01 遗留待执行任务终态收敛（同事务）', () => {
       harness.store,
       { actorId: INDEXER.actorId, now: INDEXER.now },
       INDEXER.now as string,
-      docCode,
+      pending.docCode,
       KB_VOID_CASCADE_SKIP_REASON,
     );
 
     expect(counts).toEqual({ parseTaskCount: 1, voidTaskCount: 1, extractionTaskCount: 1 });
-    for (const task of [
-      ...harness.store.parseTasks.list(),
-      ...harness.store.voidTasks.list(),
-      ...harness.store.extractionTasks.list(),
-    ]) {
-      if (task.docCode !== docCode) continue;
-      expect(task.taskStatus).toBe('成功');
-      expect(task.skipReason).toBe(KB_VOID_CASCADE_SKIP_REASON);
-      expect(task.finishedAt).toBe(INDEXER.now);
-      expect(task.failureReason).toBeUndefined();
+    const convergedTasks = [
+      harness.store.parseTasks.list().find((task) => task.parseTaskId === pending.parseTaskId),
+      harness.store.voidTasks.list().find((task) => task.voidTaskId === pending.voidTaskId),
+      harness.store.extractionTasks.list().find((task) => task.extractionTaskId === pending.extractionTaskId),
+    ];
+    for (const task of convergedTasks) {
+      expect(task?.taskStatus).toBe('成功');
+      expect(task?.skipReason).toBe(KB_VOID_CASCADE_SKIP_REASON);
+      expect(task?.finishedAt).toBe(INDEXER.now);
+      expect(task?.failureReason).toBeUndefined();
     }
     expect(harness.store.parseTasks.list().find((task) => task.parseTaskId === otherTask.parseTaskId)?.taskStatus).toBe(
       '待执行',
@@ -91,7 +96,7 @@ describe('CR-01 遗留待执行任务终态收敛（同事务）', () => {
   it('FUNC-10 级联作废同事务收敛遗留任务并透出 convergedTaskCount，随后三条 drain 均不再抛错', () => {
     const harness = createSlice4Harness();
     const kb = createOntologyKb(harness);
-    const docCode = pendingTriple(harness, kb.kbCode);
+    const pending = pendingTriple(harness, kb.kbCode);
     harness.api.toggleKnowledgeBase(ACTOR, { kbCode: kb.kbCode, action: '停用' });
 
     const result = harness.api.voidKnowledgeBase(ACTOR, { kbCode: kb.kbCode });
@@ -101,11 +106,47 @@ describe('CR-01 遗留待执行任务终态收敛（同事务）', () => {
     expect(harness.store.parseTasks.list().filter((task) => task.taskStatus === '待执行')).toEqual([]);
     expect(harness.store.voidTasks.list().filter((task) => task.taskStatus === '待执行')).toEqual([]);
     expect(harness.store.extractionTasks.list().filter((task) => task.taskStatus === '待执行')).toEqual([]);
-    expect(harness.store.parseTasks.list()[0]?.skipReason).toBe(KB_VOID_CASCADE_SKIP_REASON);
+    expect(harness.store.parseTasks.list().find((task) => task.parseTaskId === pending.parseTaskId)?.skipReason).toBe(
+      KB_VOID_CASCADE_SKIP_REASON,
+    );
     expect(harness.api.drainParseTasks(INDEXER)).toEqual([]);
     expect(harness.api.drainVoidTasks(INDEXER)).toEqual([]);
     expect(harness.api.drainExtractionTasks(INDEXER)).toEqual([]);
-    expect(harness.store.documents.list().find((doc) => doc.docCode === docCode)?.docStatus).toBe('已作废');
+    expect(harness.store.documents.list().find((doc) => doc.docCode === pending.docCode)?.docStatus).toBe('已作废');
+  });
+
+  it('级联中途失败 → 已收敛的任务随事务回滚为待执行，重试后仍可被收敛', () => {
+    const harness = createSlice4Harness();
+    const kb = createOntologyKb(harness);
+    const pending = pendingTriple(harness, kb.kbCode);
+    harness.api.toggleKnowledgeBase(ACTOR, { kbCode: kb.kbCode, action: '停用' });
+    const repository = harness.store.objectInstances;
+    const original = repository.update.bind(repository);
+    repository.update = () => {
+      throw new Error('对象实例失效写入失败');
+    };
+
+    expect(messageOf(() => harness.api.voidKnowledgeBase(ACTOR, { kbCode: kb.kbCode }))).toBe('对象实例失效写入失败');
+
+    repository.update = original;
+    expect(harness.store.parseTasks.list().find((task) => task.parseTaskId === pending.parseTaskId)?.taskStatus).toBe(
+      '待执行',
+    );
+    expect(harness.store.parseTasks.list().find((task) => task.parseTaskId === pending.parseTaskId)?.skipReason).toBeUndefined();
+    expect(harness.store.voidTasks.list().find((task) => task.voidTaskId === pending.voidTaskId)?.taskStatus).toBe(
+      '待执行',
+    );
+    expect(
+      harness.store.extractionTasks.list().find((task) => task.extractionTaskId === pending.extractionTaskId)?.taskStatus,
+    ).toBe('待执行');
+    expect(harness.api.getKnowledgeBase(ACTOR, { kbCode: kb.kbCode }).kbStatus).toBe('已停用');
+    expect(harness.store.objectInstances.list().every((obj) => obj.objectStatus === '有效')).toBe(true);
+
+    const retried = harness.api.voidKnowledgeBase(ACTOR, { kbCode: kb.kbCode });
+    expect(retried.convergedTaskCount).toBe(3);
+    expect(harness.api.drainParseTasks(INDEXER)).toEqual([]);
+    expect(harness.api.drainVoidTasks(INDEXER)).toEqual([]);
+    expect(harness.api.drainExtractionTasks(INDEXER)).toEqual([]);
   });
 
   it('已作废文档不重复计入级联数量，但其历史遗留待执行任务仍被收敛', () => {
@@ -272,14 +313,17 @@ describe('CR-01 B-09 抽取队列自愈口径一致', () => {
     const parsed = parseIndexedDoc(harness, kb.kbCode);
     const task = workerOf(harness).enqueueAfterParse(INDEXER, parsed.document.docCode);
     patchDoc(harness, parsed.document.docCode, { docStatus: '已作废' });
+    // 解析成功时 LJ-09 已内联落库实例，收敛只保证不再新增/不再进 provider
+    const instancesBefore = harness.store.objectInstances.list();
 
     const results = harness.api.drainExtractionTasks(INDEXER);
 
     expect(results).toHaveLength(1);
+    expect(results[0]?.task.extractionTaskId).toBe(task.extractionTaskId);
     expect(results[0]?.task.taskStatus).toBe('成功');
     expect(results[0]?.task.skipReason).toContain('文档状态=已作废（要求已索引）');
     expect(results[0]?.objectCount).toBe(0);
-    expect(harness.store.objectInstances.list()).toEqual([]);
+    expect(harness.store.objectInstances.list()).toEqual(instancesBefore);
     expect(harness.api.drainExtractionTasks(INDEXER)).toEqual([]);
   });
 });

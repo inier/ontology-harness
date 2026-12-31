@@ -227,6 +227,24 @@ describe('FUNC-11 上下文证据包（CR-02：两条检索路径同口径）', 
     expect(right?.evidenceAvailable).toBe(true);
   });
 
+  it('图存储不可用降级普通 RAG 时证据包不丢失（CR-02 降级路径同口径）', () => {
+    const { harness, kbCode, annotated } = evidenceSetup();
+    const normal = harness.api.searchKnowledge(ACTOR, { kbCode, keyword: '正文' });
+    harness.graph.setAvailable(false);
+
+    const degraded = harness.api.searchKnowledge(ACTOR, { kbCode, keyword: '正文', graphEnhanced: true });
+
+    expect(degraded.retrievalMode).toBe('普通 RAG');
+    expect(degraded.degraded).toBe(true);
+    expect(degraded.degradeReason).toBe(harness.graph.unavailableReason());
+    const docCode = annotated.document.docCode;
+    const left = normal.hits.find((hit) => hit.docCode === docCode)?.evidence;
+    const right = degraded.hits.find((hit) => hit.docCode === docCode)?.evidence;
+    expect(right).toEqual(left);
+    expect(right?.evidenceAvailable).toBe(true);
+    expect(right?.objects).toHaveLength(2);
+  });
+
   it('失效实例不构成当前可用证据，命中分块回落到「暂无证据」', () => {
     const { harness, kbCode, annotated } = evidenceSetup();
     for (const object of harness.store.objectInstances.list()) {

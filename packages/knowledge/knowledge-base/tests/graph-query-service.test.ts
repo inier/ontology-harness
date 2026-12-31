@@ -698,8 +698,8 @@ describe('Q-06 与 B-09/B-10 抽取产物集成', () => {
     expect(row?.provenanceCompleteness).toBe('部分缺失');
     expect(row?.missingProvenanceFields).toContain('schemaDigest');
     expect(row?.missingProvenanceFields).toContain('tracePath');
-    expect(row?.schemaDigest).BeNull();
-    expect(row?.confidence).BeNull();
+    expect(row?.schemaDigest).toBeNull();
+    expect(row?.confidence).toBeNull();
     const csv = Buffer.from(service.export({ format: 'CSV', objectTypeKey: 'Supplier' }).content).toString('utf8');
     expect(csv).toContain('部分缺失');
     expect(csv).toContain('schemaDigest');
