@@ -22,7 +22,7 @@
 两行 `id/name` 与清单一致、行内不含非 DSH 字段，并核对三处声明（代码清单 / `dsh.bundle` / 补丁）
 以及被挂载包的 `dsh.plugin`、`dsh.client` 入口逐项一致，另在本地 ctx 桩上同时装载两个插件验证服务贡献与工具注册。
 
-装载路径见根 `platform/README.md`：`pnpm platform:install` 把本组合包与三个依赖包以
+装载路径见根 `platform/README.md`：`pnpm platform:install` 把锁定清单（`linkedPackages`，D1 四包 + D2 三包）以
 `link:<绝对路径>` 装进项目自包含 profile `ontology-harness`，`pnpm platform:start` 启动 DSH Web，
 `pnpm platform:smoke` 核验启动图与 Client 入口。**真实启动结论以 smoke 证据为准，未通过前不宣称已验证。**
 
