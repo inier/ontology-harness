@@ -29,6 +29,9 @@ importers:
       '@ontology-harness/knowledge-base':
         specifier: workspace:*
         version: link:../../knowledge/knowledge-base
+      '@ontology-harness/ontology-modeling':
+        specifier: workspace:*
+        version: link:../../ontology/modeling
       '@ontology-harness/ui-knowledge':
         specifier: workspace:*
         version: link:../../client/ui-knowledge
