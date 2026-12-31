@@ -7,9 +7,10 @@ import { main as installMain } from '../install.mjs';
 import { main as startMain, waitForReady } from '../start.mjs';
 import { main as stopMain } from '../stop.mjs';
 import { main as smokeMain } from '../smoke.mjs';
-import { REPO_ROOT, RUNTIME_VERSION } from '../lib/env.mjs';
+import { REPO_ROOT, RUNTIME_VERSION, isSupportedNode } from '../lib/env.mjs';
 
 const READY_LINE = 'dsh web: http://127.0.0.1:3080/?token=super-secret';
+const NODE = 'v24.22.3';
 
 function collector() {
   const lines: string[] = [];
@@ -50,6 +51,7 @@ describe('platform:install', () => {
       run,
       options: {
         env,
+        nodeVersion: NODE,
         log,
         run,
         exists: (p: string) => p.endsWith('bin.js') || p.endsWith('bin.ts'),
@@ -193,6 +195,7 @@ describe('platform:start', () => {
     const kill = vi.fn();
     const options = {
       env: {},
+      nodeVersion: NODE,
       log,
       spawn: () => ({ pid: 555 }),
       read: (file: string) => (file.endsWith('web-stdout.log') ? `${READY_LINE}\n` : ''),
@@ -304,6 +307,7 @@ describe('platform:stop', () => {
       cleared,
       options: {
         env: {},
+        nodeVersion: NODE,
         log,
         read: () => '',
         kill: vi.fn(),
@@ -373,6 +377,7 @@ describe('platform:smoke', () => {
       smoke,
       options: {
         env: {},
+        nodeVersion: NODE,
         log,
         read: (file: string) => (file.endsWith('web-stdout.log') ? `${READY_LINE}\n` : ''),
         mkdir: vi.fn(),
@@ -433,5 +438,51 @@ describe('platform:smoke', () => {
     expect(h.smoke).toHaveBeenCalledWith(
       expect.objectContaining({ baseUrl: 'http://127.0.0.1:3080/', token: undefined }),
     );
+  });
+});
+
+describe('命令入口的 Node 门禁', () => {
+  const entries = [
+    ['platform:install', installMain],
+    ['platform:start', startMain],
+    ['platform:stop', stopMain],
+    ['platform:smoke', smokeMain],
+  ] as const;
+
+  it('低于 engines 下限的 Node 在四个入口都立即报错，且不产生任何副作用', async () => {
+    for (const version of ['v24.22.2', 'v24.20.0', 'v22.23.5', 'v26.13.0']) {
+      for (const [name, main] of entries) {
+        const run = vi.fn();
+        const spawn = vi.fn();
+        const kill = vi.fn();
+        const smoke = vi.fn();
+        await expect(
+          main({
+            env: {},
+            nodeVersion: version,
+            log: () => {},
+            run,
+            spawn,
+            kill,
+            smoke,
+            read: () => '',
+            readState: () => ({ pid: 1, url: 'http://127.0.0.1:3080/' }),
+          }),
+        ).rejects.toThrowError(/\^24\.22\.3 \|\| >=26\.13\.1/);
+        expect(run, name).not.toHaveBeenCalled();
+        expect(spawn, name).not.toHaveBeenCalled();
+        expect(kill, name).not.toHaveBeenCalled();
+        expect(smoke, name).not.toHaveBeenCalled();
+      }
+    }
+  });
+
+  it('省略 nodeVersion 时按真实 process.version 判定，注入不绕过门禁', async () => {
+    const attempt = stopMain({ env: {}, log: () => {}, read: () => '', readState: () => undefined });
+    if (isSupportedNode(process.version)) {
+      await expect(attempt).resolves.toBe(0);
+    } else {
+      await expect(attempt).rejects.toThrowError(/不受支持/);
+    }
   });
 });

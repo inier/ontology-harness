@@ -37,6 +37,7 @@ export async function waitForReady({
 
 export async function main({
   env = process.env,
+  nodeVersion = process.version,
   log = console.log,
   spawn = spawnDetached,
   read = readFileSync,
@@ -53,7 +54,7 @@ export async function main({
   readState: readStateImpl = readState,
   readyTimeoutMs = 180000,
 } = {}) {
-  const platformEnv = resolvePlatformEnv({ env });
+  const platformEnv = resolvePlatformEnv({ env, nodeVersion });
   const existing = readStateImpl(platformEnv.stateFile, { read });
   if (existing && isPidAlive(existing.pid, { kill })) {
     log(`平台已在运行（pid=${existing.pid}）：${existing.url}`);

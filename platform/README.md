@@ -203,4 +203,6 @@ smoke 每条断言的通过与失败分支、上游真实 `failed to import` std
 D1+D2 七包 link 清单与四条挂载行、23 个工具齐备、两个 Client 入口各自取产物与任一失败即整体失败、
 不兼容告警文案（`is incompatible with dsh`）的漏判回归、0.4 浏览器端 `web boot:` required/warning 四种写法、
 覆盖层阈值按 cordis `~4.3.0` 的 INFO=2 放行 info。
+命令入口的 `nodeVersion` 可注入（默认仍取真实 `process.version`），用例断言四个入口在低于下限的 Node 上
+立即报错且不产生任何副作用——注入只为让用例与宿主 Node 无关，门禁本身不放宽。
 真实 install/start/stop/smoke 属自测步执行并落证据。
