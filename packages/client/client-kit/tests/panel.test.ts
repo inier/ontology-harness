@@ -124,9 +124,10 @@ describe('validatePanelSpec', () => {
     expect(() => validatePanelSpec(createFixturePanel({ actionDialogs: [{ ...base, fields: [] }] }))).toThrow('未声明任何输入项');
     expect(() => validatePanelSpec(createFixturePanel({ actionDialogs: [{ ...base, fields: [{ ...field, binding: '' }] }] }))).toThrow('空 binding');
     expect(() => validatePanelSpec(createFixturePanel({ actionDialogs: [base] }))).toThrow('未在必填入参映射中声明');
+    const required: ActionInputRequirement = { binding: 'releaseVersionNo', kind: 'field', message: '发布版本号不能为空' };
     expect(() => validatePanelSpec(createFixturePanel({
       actionDialogs: [base],
-      actionInputs: () => [{ binding: 'releaseVersionNo', kind: 'field', message: '发布版本号不能为空' }],
+      actionInputs: (screenId) => (screenId === 'frmFixtureList' ? [required] : []),
     }))).not.toThrow();
   });
 

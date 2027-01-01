@@ -16,6 +16,7 @@ function setup(overrides: { adapters?: FakeAdapter[]; hash?: string; panel?: Par
   });
   const store: PanelStore = createPanelStore(panel);
   const runtime = createFakeClientRuntime({ 'ontology/listModels': true });
+  runtime.ctx.locale.register(panel.localeNamespace, panel.dictionaries);
   const written: string[] = [];
   const hashHost = {
     location: { hash: overrides.hash ?? '' },
@@ -307,7 +308,7 @@ describe('面板级跨屏上下文', () => {
   });
 
   it('上下文未变时不重复取数', async () => {
-    const { renderer, store, adapters } = setup({ panel: CONTEXT_PANEL });
+    const { renderer, store, adapters, click } = setup({ panel: CONTEXT_PANEL });
     await renderer.settle();
     click(rowOf(0));
     await renderer.settle();

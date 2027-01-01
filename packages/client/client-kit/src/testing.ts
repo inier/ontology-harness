@@ -195,12 +195,16 @@ export function createTestReact(): { react: ReactLike; mount(component: () => VN
         tree: () => tree,
         rerender: render,
         async settle() {
+          // 一次「无状态变化的渲染」不足以判定静止：activate → refresh → endLoad 这类
+          // 多跳 Promise 链在途时也会出现无变化的一轮，故要求连续两轮静止，并每轮排空微任务队列。
+          let quiet = 0;
           for (let round = 0; round < 24; round += 1) {
             const before = renders;
-            await Promise.resolve();
-            await Promise.resolve();
+            for (let tick = 0; tick < 8; tick += 1) await Promise.resolve();
             render();
-            if (!pending && !flushScheduled && pendingEffects.length === 0 && renders === before + 1) return;
+            const still = !pending && !flushScheduled && pendingEffects.length === 0 && renders === before + 1;
+            quiet = still ? quiet + 1 : 0;
+            if (quiet >= 2) return;
           }
         },
         unmount() {

@@ -97,7 +97,16 @@ describe('@Remote 注册面（方法名与网关端口逐字一致）', () => {
 
   it('构造即以 ontologyRemote 服务键注册到宿主 Context', () => {
     // 未验证：wire namespace（ontology）绑定需 Typert 生成物/运行时才可观测。
-    expect((ctx as unknown as Record<string, unknown>)['ontologyRemote']).toBe(controller);
+    // cordis 按服务键返回访问追踪代理，`ctx.ontologyRemote === controller` 恒为 false（实测），
+    // 故以「解析得到同名服务 + 逐方法委托结果一致」证明注册生效，不断言对象同一性。
+    const resolved = (ctx as unknown as Record<string, unknown>)['ontologyRemote'] as OntologyRemoteController;
+    expect(resolved).toBeDefined();
+    expect(resolved.constructor.name).toBe('OntologyRemoteController');
+    for (const name of ['actor', ...GATEWAY_METHODS] as const) {
+      expect(typeof resolved[name], name).toBe('function');
+    }
+    expect(resolved.actor()).toEqual(controller.actor());
+    expect(resolved.listModels({})).toEqual(controller.listModels({}));
   });
 });
 
