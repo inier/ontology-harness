@@ -118,16 +118,22 @@ describe('Client 浏览器 closure-factory 产物（GAP-03）', () => {
     const script = path.join(PACKAGE_DIR, 'scripts', 'build-client.mjs');
     const argv = process.argv;
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     process.argv = [argv[0] as string, script];
     try {
       // 查询串只用于绕开 ESM 模块缓存，fileURLToPath 会忽略它，故直接执行判定仍成立
       await import('../scripts/build-client.mjs?direct-invocation');
-      // 与同文件其他用例同取 60s：pnpm -r 并行时 esbuild 打包受 CPU 争用，默认 1s 等待会假失败
-      await vi.waitFor(() => expect(log).toHaveBeenCalled(), { timeout: 60000 });
+      // 成功打印与失败打印竞速：打包一报错就立刻结束等待，把 esbuild 原文交给下面的断言，
+      // 而不是让固定长超时把真实失败掩盖成「等待超时」。成功判据不变。
+      await vi.waitFor(() => {
+        expect(log.mock.calls.length + error.mock.calls.length).toBeGreaterThan(0);
+      }, { timeout: 60000 });
+      expect(error.mock.calls.map((call) => call.map(String).join(' '))).toEqual([]);
       expect(String(log.mock.calls[0]?.[0])).toContain('client bundle:');
     } finally {
       process.argv = argv;
       log.mockRestore();
+      error.mockRestore();
     }
   }, 60000);
 
