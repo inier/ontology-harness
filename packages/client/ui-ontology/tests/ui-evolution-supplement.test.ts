@@ -565,13 +565,22 @@ describe('演化增补控制器', () => {
     controller.selectElement('函数', 'vendorLabel');
     controller.setEvolutionValue('aliases', 'supplierLabel');
     controller.setEvolutionValue('changeSummary', '标识重命名');
+    controller.setEvolutionValue('deprecated', 'true');
     expect(controller.renderStateOf('supOntoEvolution').values).toMatchObject({
       elementKey: 'vendorLabel',
       aliases: 'supplierLabel',
       changeSummary: '标识重命名',
+      deprecated: 'true',
     });
+    const html = renderSupplementHtml(
+      controller.supplementOf('supOntoEvolution'),
+      controller.renderStateOf('supOntoEvolution'),
+    );
+    expect(html).toContain('type="checkbox"');
+    expect(html).toContain(' checked');
     expect(controller.invoke('actOntoEvolutionSave', {}).ok).toBe(true);
     expect(fake.saved[0]?.evolution).toEqual({
+      deprecated: true,
       aliases: ['supplierLabel'],
       changeSummary: '标识重命名',
     });
