@@ -178,7 +178,7 @@ describe('KnowledgeRemoteController 失败边界', () => {
     const error = remoteFailureOf(() => controller.saveKnowledgeBase({ kbName: '产品知识库' }));
     expect(error.code).toBe(ERROR_CODES.DUPLICATE_CODE);
     expect(error.message).toBe('知识库名称已存在');
-    expect(error.details).toMatchObject({ kbName: '产品知识库' });
+    expect(error.details).toEqual({ kbName: '产品知识库' });
     expect(error.cause).toBeInstanceOf(DomainError);
     expect((error.cause as DomainError).code).toBe(ERROR_CODES.DUPLICATE_CODE);
   });
@@ -189,7 +189,12 @@ describe('KnowledgeRemoteController 失败边界', () => {
     const error = remoteFailureOf(() => controller.saveKnowledgeBase({ kbName: '产品知识库' }));
     expect(error.code).toBe(ERROR_CODES.PERMISSION_DENIED);
     expect(error.message).toBe('缺少执行「新建/维护知识库」所需的权限');
-    expect(error.details).toMatchObject({ behaviorRef: 'FUNC-06' });
+    expect(error.details).toEqual({
+      behaviorRef: 'FUNC-06',
+      requiredPermissions: ['PERM-FUNC-06'],
+      missingPermissions: ['PERM-FUNC-06'],
+      roles: [],
+    });
   });
 
   it('knowledgeBase 服务缺席时按前置条件失败，中文提示明确', () => {

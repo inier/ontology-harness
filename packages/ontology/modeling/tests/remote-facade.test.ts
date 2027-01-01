@@ -186,7 +186,7 @@ describe('DomainError → RemoteError 边界（唯一 catch）', () => {
     const error = remoteFailureOf(() => controller.getModelDetail({ modelCode: 'MDL-404' }));
     expect(error.code).toBe(ERROR_CODES.NOT_FOUND);
     expect(error.message).toBe('本体模型不存在或已删除');
-    expect(error.details).toMatchObject({ modelCode: 'MDL-404' });
+    expect(error.details).toEqual({ modelCode: 'MDL-404' });
     expect(isDomainError(error.cause)).toBe(true);
     expect((error.cause as DomainError).code).toBe(ERROR_CODES.NOT_FOUND);
   });
@@ -196,7 +196,12 @@ describe('DomainError → RemoteError 边界（唯一 catch）', () => {
     const error = remoteFailureOf(() => denied.createModel({ modelName: '客户本体', businessDomain: '销售域' }));
     expect(error.code).toBe(ERROR_CODES.PERMISSION_DENIED);
     expect(error.message).toBe('缺少执行「新建/维护本体模型」所需的权限');
-    expect(error.details).toMatchObject({ missingPermissions: expect.arrayContaining(['PERM-FUNC-01']) });
+    expect(error.details).toEqual({
+      behaviorRef: 'FUNC-01',
+      requiredPermissions: ['PERM-FUNC-01'],
+      missingPermissions: ['PERM-FUNC-01'],
+      roles: [],
+    });
   });
 
   it('非 DomainError 异常原样抛出，不预分类', () => {
@@ -244,7 +249,7 @@ describe('服务与主体来源', () => {
       const error = remoteFailureOf(call);
       expect(error.code).toBe(ERROR_CODES.PERMISSION_DENIED);
       expect(error.message).toBe('当前调用主体未映射到本体建模角色，拒绝执行本体建模操作');
-      expect(error.details).toMatchObject({ principalKind: 'agent' });
+      expect(error.details).toEqual({ principalKind: 'agent' });
       expect(isDomainError(error.cause)).toBe(true);
     }
   });
