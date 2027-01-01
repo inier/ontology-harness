@@ -43,6 +43,10 @@ S04 的三个增补元素（`dtpReleasedFrom`、`dtpReleasedTo`、`cboExportForm
 | `src/screens/action-inputs.ts` | 21 个行动点的必填入参映射，message 逐字取自控制器原文 |
 | `src/render/html.ts` | `renderScreenHtml` / `renderWorkspaceHtml` / `escapeHtml`，纯 TS 字符串渲染离线 HTML |
 
+包根 `src/index.ts` 除菜单/屏幕/控制器/HTML 渲染与 `default` 插件对象外，也导出 `src/panel/` 的接线件
+（`createOntologyScreenAdapters`、`ONTOLOGY_ACTION_DIALOGS`、`ONTOLOGY_CONTEXT_KEYS`、`ontologyContextOf`），
+组合包据此用同一份声明装配真实面板页，不另抄一份。
+
 ## 交互与提示
 
 - `ui.invoke(screenId, actionId, form?)` 先校验行动点权限，再执行处理器，返回
@@ -128,8 +132,8 @@ S04 的三个增补元素（`dtpReleasedFrom`、`dtpReleasedTo`、`cboExportForm
 S01 尚无选中行时返回 `undefined`（保留既有上下文）——控制器没有卸载模型的入口，
 清空上下文只会让 S02 显示引导态却仍持有上一个模型的草稿。
 
-S02 适配器实现 `activate(context)`：上下文里的 `modelCode` 与当前不同时才 `load`，
-相同则不重复取数；缺省或空串不取数。取数 effect 的顺序是 `activate` → `refresh`。
+S02 适配器的 `activate(context)` **只登记上下文不取数**（缺省或空串不覆盖已登记值），
+取数统一由随后的 `refresh()` 发起，故一次进入只取数一次；`refresh` 在未选定模型时不取数也不报错。
 未选定模型时 `view().guidance = { code: 'model-required', message: '请先选择要维护的本体模型' }`，
 四态枚举不变（仍是 `empty`），但渲染层带 `data-guidance` 与后续动作提示，与「已选模型但零元素」的纯空态区分。
 文案逐字等于控制器 `requireModel()` 原文，由 `tests/panel-adapters.test.ts` 与四态矩阵用例守住不漂移。

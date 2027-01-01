@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ERROR_CODES,
+  ONTOLOGY_REMOTE_NAMESPACE,
   REP01_COLUMN_LABELS,
   REP01_RESULT_COLUMNS,
   permissionsOfRoles,
@@ -17,8 +18,32 @@ import {
   type MemoryOntologyStore,
 } from '@ontology-harness/ontology-modeling';
 import {
+  createPanelPage,
+  createPanelStore,
+  panelDictionaries,
+  type PanelSpec,
+} from '@ontology-harness/client-kit';
+import {
+  collectNodes,
+  createFakeClientRuntime,
+  createTestReact,
+  fakeComponentKit,
+  nodeText,
+  type RecordedNode,
+} from '@ontology-harness/client-kit/testing';
+import {
+  ONTOLOGY_ACTION_DIALOGS,
+  ONTOLOGY_CONTEXT_KEYS,
+  ONTOLOGY_MENU,
+  ONTOLOGY_PANEL_ORDER,
+  ONTOLOGY_SCREENS,
+  actionIdOfElement,
+  createOntologyScreenAdapters,
   createOntologyUiController,
   escapeHtml,
+  isLocalElement,
+  ontologyActionInputs,
+  ontologyContextOf,
   renderWorkspaceHtml,
   type ElementRow,
   type OntologyUiController,
@@ -48,6 +73,7 @@ const R06_MESSAGE = '本体发布准入校验不通过：本体模型状态必�
 interface Fixture {
   store: MemoryOntologyStore;
   api: OntologyApi;
+  gateway: ReturnType<typeof createOntologyClientGateway>;
   ui: OntologyUiController;
 }
 
@@ -55,7 +81,8 @@ async function fixture(permissions?: readonly string[]): Promise<Fixture> {
   const store = createMemoryStore();
   const api = new OntologyApi(store);
   const actor: ActorContext = permissions === undefined ? ACTOR : { actorId: 'integration', roles: [], permissions };
-  return { store, api, ui: await createOntologyUiController(createOntologyClientGateway(api, actor)) };
+  const gateway = createOntologyClientGateway(api, actor);
+  return { store, api, gateway, ui: await createOntologyUiController(gateway) };
 }
 
 /** 经界面行动点建出「已发布 v1.0」的模型，返回模型编码 */
@@ -386,5 +413,127 @@ describe('渲染产物取自真实 Host 状态', () => {
     expect(html).toContain('data-metric-id="totalModels"');
     expect(html).toContain('data-supplement-ref="OPEN-01"');
     expect(html).toContain('data-supplement-ref="OPEN-04"');
+  });
+});
+
+/**
+ * 唯一一条面板页端到端：真实 createPanelPage + 真实适配器/控制器 + 真实 Host OntologyApi。
+ * 发布入参没有可写 MU 元素，只能走面板层弹窗，故本用例同时覆盖弹窗的缺必填与 Host 拒绝两条保留路径。
+ */
+describe('真实面板页 ↔ 面板层弹窗 ↔ 真实 Host 端到端', () => {
+  it('S01 选中行带入 S02：缺必填就地提示、Host 拒绝保留已填值，补齐后发布并在 S03 回读', async () => {
+    const { store, gateway, ui } = await fixture();
+    const modelCode = await publishThroughUi(ui);
+    const panel: PanelSpec = {
+      panelId: 'ontology',
+      order: ONTOLOGY_PANEL_ORDER,
+      namespace: ONTOLOGY_REMOTE_NAMESPACE,
+      localeNamespace: 'ontology.ui',
+      dictionaries: panelDictionaries('本体建模', 'Ontology'),
+      labelKey: 'panel.label',
+      accessEndpoint: 'ontology/listModels',
+      hashPrefix: '/ontology',
+      menu: ONTOLOGY_MENU,
+      screens: ONTOLOGY_SCREENS,
+      adapters: createOntologyScreenAdapters(gateway, ui),
+      actionIdOfElement,
+      isLocalElement,
+      contextKeys: ONTOLOGY_CONTEXT_KEYS,
+      contextOf: ontologyContextOf,
+      actionDialogs: ONTOLOGY_ACTION_DIALOGS,
+      actionInputs: ontologyActionInputs,
+      icon: {},
+    };
+    const panelStore = createPanelStore(panel);
+    const runtime = createFakeClientRuntime({ 'ontology/listModels': true });
+    runtime.ctx.locale.register(panel.localeNamespace, panel.dictionaries);
+    const written: string[] = [];
+    const hashHost = {
+      location: { hash: '' },
+      history: {
+        replaceState(_data: unknown, _unused: string, url?: string | null) {
+          written.push(String(url));
+        },
+      },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+    const { react, mount } = createTestReact();
+    const renderer = mount(createPanelPage({
+      react,
+      kit: fakeComponentKit,
+      contribution: {},
+      panel,
+      ctx: runtime.ctx,
+      store: panelStore,
+      hashHost,
+    }));
+    const click = (predicate: (node: RecordedNode) => boolean): void => {
+      const node = collectNodes(renderer.tree(), predicate)[0];
+      if (node === undefined) throw new Error('未找到要点击的节点');
+      (node.props['onClick'] as () => void)();
+    };
+    const dialogs = () => collectNodes(renderer.tree(), (node) => node.props['data-action-dialog-for'] === 'actElementPublish');
+    const dialogErrors = () => collectNodes(renderer.tree(), (node) => node.props['data-action-dialog-error'] === 'true');
+    const versionInput = () => collectNodes(renderer.tree(), (node) => node.type === 'Input' && node.props['data-binding'] === 'releaseVersionNo')[0];
+    const fillVersion = (value: string): void => {
+      const input = versionInput();
+      if (input === undefined) throw new Error('未找到发布版本号输入控件');
+      (input.props['onChange'] as (event: { target: { value: string } }) => void)({ target: { value } });
+    };
+    const submit = (): void => { click((node) => node.props['data-action-dialog-submit'] === 'true'); };
+    const resultText = (result: string): string =>
+      nodeText(collectNodes(renderer.tree(), (node) => node.props['data-result'] === result)[0]);
+
+    await renderer.settle();
+    const row = collectNodes(renderer.tree(), (node) => node.type === 'tr' && node.props['data-row-index'] === 0)[0];
+    expect(nodeText(row)).toContain(modelCode);
+    (row?.props['onClick'] as () => void)();
+    expect(panelStore.context()).toEqual({ modelCode });
+
+    click((node) => node.props['data-screen-ref'] === S02);
+    await renderer.settle();
+    expect(collectNodes(renderer.tree(), (node) => node.props['data-screen-id'] === S02)).toHaveLength(1);
+    expect(collectNodes(renderer.tree(), (node) => node.props['data-guidance'] !== undefined)).toHaveLength(0);
+    expect(written.at(-1)).toBe(`#/ontology/${S02}?modelCode=${modelCode}`);
+
+    click((node) => node.type === 'Button' && node.props['data-element-id'] === 'btnPublish');
+    expect(dialogs()).toHaveLength(1);
+
+    // 缺必填：不提交、不关弹窗，提示逐字取自必填入参映射
+    submit();
+    await renderer.settle();
+    expect(dialogErrors()[0]?.props['message']).toBe('发布版本号不能为空');
+    expect(dialogs()).toHaveLength(1);
+    expect(store.releases.list()).toHaveLength(1);
+
+    // Host 拒绝（INV-04 版本号重复）：弹窗与已填值保留，错误走既有结果通道
+    fillVersion('v1.0');
+    expect(dialogErrors()).toHaveLength(0);
+    submit();
+    await renderer.settle();
+    expect(dialogs()).toHaveLength(1);
+    expect(versionInput()?.props['value']).toBe('v1.0');
+    expect(resultText('failed')).toBe('同一本体模型下发布版本号不可重复');
+    expect(store.releases.list()).toHaveLength(1);
+
+    // 补齐合法版本号：真实 Host 落库并登记语义条目，弹窗才关闭
+    fillVersion('v2.0');
+    submit();
+    await renderer.settle();
+    expect(dialogs()).toHaveLength(0);
+    expect(resultText('ok')).toBe('已发布版本 v2.0，登记语义条目 8 条');
+    expect(store.models.list()[0]?.currentVersionNo).toBe('v2.0');
+    const releases = store.releases.list();
+    expect(releases.map((release) => release.releaseVersionNo).sort()).toEqual(['v1.0', 'v2.0']);
+    const second = releases.find((release) => release.releaseVersionNo === 'v2.0');
+    expect(store.entries.list().filter((entry) => entry.releaseCode === second?.releaseCode && entry.entryStatus === '有效')).toHaveLength(8);
+
+    click((node) => node.props['data-screen-ref'] === S03);
+    await renderer.settle();
+    const releaseRows = collectNodes(renderer.tree(), (node) => node.type === 'tr' && node.props['data-row-index'] !== undefined);
+    expect(releaseRows).toHaveLength(2);
+    expect(releaseRows.map((node) => nodeText(node)).join('|')).toContain('v2.0');
+    renderer.unmount();
   });
 });
