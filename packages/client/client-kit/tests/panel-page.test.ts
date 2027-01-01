@@ -3,6 +3,7 @@ import {
   createPanelPage,
   createPanelStore,
   type PanelActionDialog,
+  type PanelActionResult,
   type PanelSpec,
   type PanelStore,
 } from '../src/index.js';
@@ -569,6 +570,182 @@ describe('面板层弹窗提交前校验与失败保留（CR 非阻塞②③）'
     await Promise.resolve();
     expect(h.store.version()).toBe(version);
     expect(h.store.message()).toBeUndefined();
+  });
+});
+
+describe('面板层弹窗在途重复提交守卫（CR-11）', () => {
+  type Harness = ReturnType<typeof setup>;
+  const submitButton = (node: RecordedNode) => node.props['data-action-dialog-submit'] === 'true';
+  const cancelButton = (node: RecordedNode) => node.props['data-action-dialog-cancel'] === 'true';
+  const rowAction = (node: RecordedNode) => node.props['data-action-id'] === 'actEdit' && node.props['data-row-index'] === 0;
+  const submitNode = (h: Harness): RecordedNode | undefined => collectNodes(h.renderer.tree(), submitButton)[0];
+  const invokeCount = (h: Harness): number =>
+    h.adapters[0]?.calls.filter((call) => call === 'invoke:actEdit').length ?? 0;
+
+  const fillRequired = (h: Harness): void => {
+    const version = collectNodes(h.renderer.tree(), dialogField('releaseVersionNo'))[0];
+    (version?.props['onChange'] as (event: { target: { value: string } }) => void)({ target: { value: 'v1.0.0' } });
+    const upload = collectNodes(h.renderer.tree(), (node) => node.props['data-upload-for'] === 'actEdit:yamlText')[0];
+    (upload?.props['onChange'] as (event: { target: { files: { text(): Promise<string> }[] } }) => void)({
+      target: { files: [{ text: async () => 'elements: []' }] },
+    });
+  };
+  const openFilled = async (h: Harness): Promise<void> => {
+    await h.renderer.settle();
+    h.click(rowAction);
+    await h.renderer.settle();
+    fillRequired(h);
+    await h.renderer.settle();
+  };
+
+  /** 把 invoke 挂成未决 Promise：release() 收敛最近一次调用，outcome 决定成功/失败/抛异常 */
+  const deferInvoke = (h: Harness, outcome: 'ok' | 'failed' | 'throw'): (() => void) => {
+    const adapter = h.adapters[0];
+    if (adapter === undefined) throw new Error('夹具缺少适配器');
+    let release: (() => void) | undefined;
+    adapter.invoke = (actionId, form) => {
+      adapter.calls.push(`invoke:${actionId}`);
+      adapter.lastInvokeForm = form;
+      return new Promise<PanelActionResult>((resolve, reject) => {
+        release = () => {
+          if (outcome === 'throw') reject(new Error('权限不足'));
+          else resolve({
+            actionId,
+            ok: outcome === 'ok',
+            message: outcome === 'ok' ? '已发布版本 v1.0.0' : '发布版本号已存在',
+          });
+        };
+      });
+    };
+    return () => {
+      if (release === undefined) throw new Error('invoke 尚未发起，无可收敛的在途调用');
+      release();
+    };
+  };
+
+  it('在途时提交按钮禁用、取消仍可点，绕过禁用直触 onClick 也只 invoke 一次', async () => {
+    const h = setup({ panel: DIALOG_PANEL });
+    await openFilled(h);
+    const release = deferInvoke(h, 'ok');
+    h.click(submitButton);
+    await h.renderer.settle();
+    expect(submitNode(h)?.props['disabled']).toBe(true);
+    expect(submitNode(h)?.props['aria-disabled']).toBe(true);
+    const cancel = collectNodes(h.renderer.tree(), cancelButton)[0];
+    expect(cancel?.props['disabled']).toBeUndefined();
+    expect(cancel?.props['aria-disabled']).toBeUndefined();
+
+    // 禁用只是呈现层：假运行时直接触发 onClick，模拟禁用被绕过时守卫仍须拦住
+    h.click(submitButton);
+    h.click(submitButton);
+    await h.renderer.settle();
+    expect(invokeCount(h)).toBe(1);
+
+    release();
+    await h.renderer.settle();
+    expect(invokeCount(h)).toBe(1);
+    expect(collectNodes(h.renderer.tree(), dialogNode)).toHaveLength(0);
+    expect(nodeText(collectNodes(h.renderer.tree(), (node) => node.props['data-result'] === 'ok')[0])).toBe('已发布版本 v1.0.0');
+    h.renderer.unmount();
+  });
+
+  it('同一 tick 内连点两次仍只 invoke 一次（守卫同步生效，不依赖重渲染）', async () => {
+    const h = setup({ panel: DIALOG_PANEL });
+    await openFilled(h);
+    const release = deferInvoke(h, 'ok');
+    const submit = submitNode(h)?.props['onClick'] as () => void;
+    submit();
+    submit();
+    expect(invokeCount(h)).toBe(1);
+    release();
+    await h.renderer.settle();
+    expect(invokeCount(h)).toBe(1);
+    h.renderer.unmount();
+  });
+
+  it('返回失败收敛后守卫复位：弹窗与已填值保留，且可再次提交', async () => {
+    const h = setup({ panel: DIALOG_PANEL });
+    await openFilled(h);
+    const release = deferInvoke(h, 'failed');
+    h.click(submitButton);
+    await h.renderer.settle();
+    h.click(submitButton);
+    await h.renderer.settle();
+    expect(invokeCount(h)).toBe(1);
+
+    release();
+    await h.renderer.settle();
+    expect(collectNodes(h.renderer.tree(), dialogNode)).toHaveLength(1);
+    expect(collectNodes(h.renderer.tree(), dialogField('releaseVersionNo'))[0]?.props['value']).toBe('v1.0.0');
+    expect(nodeText(collectNodes(h.renderer.tree(), (node) => node.props['data-result'] === 'failed')[0])).toBe('发布版本号已存在');
+    expect(submitNode(h)?.props['disabled']).toBe(false);
+    expect(submitNode(h)?.props['aria-disabled']).toBeUndefined();
+
+    h.click(submitButton);
+    await h.renderer.settle();
+    expect(invokeCount(h)).toBe(2);
+    release();
+    await h.renderer.settle();
+    h.renderer.unmount();
+  });
+
+  it('抛异常收敛后守卫复位：错误进既有错误态，弹窗保留且可再次提交', async () => {
+    const h = setup({ panel: DIALOG_PANEL });
+    await openFilled(h);
+    const release = deferInvoke(h, 'throw');
+    h.click(submitButton);
+    await h.renderer.settle();
+    h.click(submitButton);
+    await h.renderer.settle();
+    expect(invokeCount(h)).toBe(1);
+
+    release();
+    await h.renderer.settle();
+    expect(collectNodes(h.renderer.tree(), (node) => node.type === 'FailureNotice')[0]?.props['message']).toBe('权限不足');
+    expect(collectNodes(h.renderer.tree(), dialogNode)).toHaveLength(1);
+    expect(collectNodes(h.renderer.tree(), dialogField('releaseVersionNo'))[0]?.props['value']).toBe('v1.0.0');
+    expect(submitNode(h)?.props['disabled']).toBe(false);
+
+    h.click(submitButton);
+    await h.renderer.settle();
+    expect(invokeCount(h)).toBe(2);
+    release();
+    await h.renderer.settle();
+    h.renderer.unmount();
+  });
+
+  it('在途取消→重开→再提交仍被拒，直到上一次 invoke 收敛才放行', async () => {
+    const h = setup({ panel: DIALOG_PANEL });
+    await openFilled(h);
+    const release = deferInvoke(h, 'ok');
+    h.click(submitButton);
+    await h.renderer.settle();
+    h.click(cancelButton);
+    await h.renderer.settle();
+    expect(collectNodes(h.renderer.tree(), dialogNode)).toHaveLength(0);
+
+    h.click(rowAction);
+    await h.renderer.settle();
+    fillRequired(h);
+    await h.renderer.settle();
+    h.click(submitButton);
+    await h.renderer.settle();
+    expect(invokeCount(h)).toBe(1);
+
+    release();
+    await h.renderer.settle();
+    expect(invokeCount(h)).toBe(1);
+
+    h.click(rowAction);
+    await h.renderer.settle();
+    fillRequired(h);
+    await h.renderer.settle();
+    h.click(submitButton);
+    await h.renderer.settle();
+    expect(invokeCount(h)).toBe(2);
+    release();
+    await h.renderer.settle();
+    h.renderer.unmount();
   });
 });
 

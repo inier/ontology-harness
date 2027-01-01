@@ -44,6 +44,8 @@ export function createPanelPage(input: PanelPageInput): () => VNode {
     // 取消/切屏后迟到的提交点击不得再按旧渲染的弹窗快照提交，故提交读最新本地态
     const [dialogRef] = react.useState<{ current: OpenActionDialog | undefined }>(() => ({ current: undefined }));
     dialogRef.current = actionDialog;
+    // 在途守卫必须是可变引用：状态更新异步，同一 tick 连点两次都会读到旧快照，只有同步置位才拦得住
+    const [dialogSubmitting] = react.useState(() => ({ current: false }));
     // 撤收后在途行动点不得再写 store：与取数 effect 的 alive 守卫同口径
     const [liveness] = react.useState(() => ({ alive: true }));
     const screenId = store.current();
@@ -190,12 +192,20 @@ export function createPanelPage(input: PanelPageInput): () => VNode {
           setActionDialog({ ...open, error: requirement?.message ?? missing.label });
           return;
         }
+        if (dialogSubmitting.current) return;
+        dialogSubmitting.current = true;
         run(async () => {
-          const result = await adapter.invoke(open.dialog.actionId, open.values);
-          if (!liveness.alive) return;
-          store.notify(result.message, result.ok);
-          // 成功才关闭；失败保留弹窗与已填值，错误经既有 notify/fail 通道呈现
-          if (result.ok) setActionDialog(undefined);
+          try {
+            const result = await adapter.invoke(open.dialog.actionId, open.values);
+            if (!liveness.alive) return;
+            store.notify(result.message, result.ok);
+            // 成功才关闭；失败保留弹窗与已填值，错误经既有 notify/fail 通道呈现
+            if (result.ok) setActionDialog(undefined);
+          } finally {
+            // 成功/失败/抛异常三条收敛路径都放行下一次提交；守卫是本地引用，撤收后复位无副作用。
+            // 取消与切屏不复位，故「取消→重开→再提交」绕不过在上一次 invoke 收敛前的幂等。
+            dialogSubmitting.current = false;
+          }
         });
       },
       closeActionDialog() {
@@ -237,6 +247,7 @@ export function createPanelPage(input: PanelPageInput): () => VNode {
         ...(message === undefined ? {} : { message, messageOk: store.messageOk() }),
         ...(popupElementId === undefined ? {} : { popupElementId }),
         ...(actionDialog === undefined ? {} : { actionDialog }),
+        actionDialogSubmitting: dialogSubmitting.current,
         t,
       }),
     );

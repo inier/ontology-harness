@@ -66,6 +66,8 @@ export interface RenderInput {
     readonly values: Readonly<Record<string, string>>;
     readonly error?: string;
   };
+  /** 面板层弹窗的提交是否在途：在途只禁用提交按钮，取消仍可点 */
+  readonly actionDialogSubmitting?: boolean;
   readonly t: Translate;
 }
 
@@ -418,6 +420,7 @@ function actionDialog(input: RenderInput): VNode {
   const open = input.actionDialog;
   if (open === undefined) return null;
   const { dialog: declared, values } = open;
+  const submitting = input.actionDialogSubmitting === true;
   const sourceRefs = [...new Set(declared.fields.map((field) => field.sourceRef))].join(',');
   return h(kit.Modal, {
     open: true,
@@ -433,6 +436,8 @@ function actionDialog(input: RenderInput): VNode {
         variant: 'primary',
         'data-action-id': declared.actionId,
         'data-action-dialog-submit': 'true',
+        disabled: submitting,
+        ...(submitting ? { 'aria-disabled': true, title: input.t('panel.loading') } : {}),
         onClick: handlers.submitActionDialog,
       }, declared.submitLabel),
       h(kit.Button, {
