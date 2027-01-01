@@ -6,7 +6,7 @@ import {
   type ExportYamlView,
   type OntologyElementCommand,
   type OntologyElementView,
-  type OntologyClientGateway,
+  type OntologyClientGatewayPort,
   type OntologyModelView,
   type OntologyValidationView,
 } from '@ontology-harness/contracts';
@@ -36,6 +36,8 @@ export interface ElementEditState {
   readonly master?: OntologyModelView;
   readonly rows: readonly ElementRow[];
   readonly dirty: boolean;
+  /** 本地表单暂存（仅界面状态，不发请求）：供屏幕适配器 setField 写入 */
+  readonly form: Readonly<Record<string, string>>;
   readonly lastValidation?: OntologyValidationView;
   readonly lastExport?: ExportYamlView;
 }
@@ -80,17 +82,17 @@ function toCommand(row: ElementRow, index: number): OntologyElementCommand {
   };
 }
 
-/** S02 本体元素定义（主从表）：6 个行动点 + 表格内增加行/删除行本地编辑 */
-export function createElementEditController(gateway: OntologyClientGateway) {
+/** S02 本体元素定义（主从表）：6 个行动点 + 表格内增加行/删除行本地编辑。网关端口异步化，业务语义不变。 */
+export async function createElementEditController(gateway: OntologyClientGatewayPort) {
   const screen = ONTOLOGY_ELEMENT_EDIT_SCREEN;
-  let state: ElementEditState = { rows: [], dirty: false };
+  let state: ElementEditState = { rows: [], dirty: false, form: {} };
 
   function requireModel(): string {
     return requireSelection(state.modelCode, '请先选择要维护的本体模型');
   }
 
-  function load(modelCode: string): OntologyModelView {
-    const master = gateway.getModelDetail({ modelCode });
+  async function load(modelCode: string): Promise<OntologyModelView> {
+    const master = await gateway.getModelDetail({ modelCode });
     state = {
       ...state,
       modelCode,
@@ -101,8 +103,8 @@ export function createElementEditController(gateway: OntologyClientGateway) {
     return master;
   }
 
-  function reload(): void {
-    if (state.modelCode !== undefined) load(state.modelCode);
+  async function reload(): Promise<void> {
+    if (state.modelCode !== undefined) await load(state.modelCode);
   }
 
   function rowAt(index: number): ElementRow {
@@ -133,15 +135,19 @@ export function createElementEditController(gateway: OntologyClientGateway) {
         dirty: true,
       };
     },
-    invoke(actionId: string, form: Readonly<Record<string, unknown>> = {}): UiActionResult {
-      return runAction(gateway, screen.actions, actionId, () => {
+    /** 纯本地表单写入：只改界面状态，不发请求 */
+    setField(field: string, value: string): void {
+      state = { ...state, form: { ...state.form, [field]: value } };
+    },
+    async invoke(actionId: string, form: Readonly<Record<string, unknown>> = {}): Promise<UiActionResult> {
+      return runAction(gateway, screen.actions, actionId, async () => {
         const modelCode = requireModel();
         switch (actionId) {
           case 'actElementSave': {
             if (state.rows.length === 0) {
               throw uiPrecondition('本体模型至少需要一个本体元素定义');
             }
-            const saved = gateway.saveElements({
+            const saved = await gateway.saveElements({
               modelCode,
               mode: 'replace',
               elementDefinitions: state.rows.map(toCommand),
@@ -158,9 +164,9 @@ export function createElementEditController(gateway: OntologyClientGateway) {
             };
           }
           case 'actElementValidate': {
-            const validation = gateway.validateModel({ modelCode });
+            const validation = await gateway.validateModel({ modelCode });
             state = { ...state, lastValidation: validation };
-            reload();
+            await reload();
             const violations = validation.checkItems.flatMap((item) => item.violations);
             const suffix = violations.length === 0 ? '' : `：${violations.join('；')}`;
             return {
@@ -170,20 +176,20 @@ export function createElementEditController(gateway: OntologyClientGateway) {
           }
           case 'actElementPublish': {
             const releaseVersionNo = requireText(form, 'releaseVersionNo', '发布版本号不能为空');
-            const published = gateway.publishModel({
+            const published = await gateway.publishModel({
               modelCode,
               releaseVersionNo,
               releaseNote: optionalText(form, 'releaseNote'),
             });
-            reload();
+            await reload();
             return {
               message: `已发布版本 ${published.release.releaseVersionNo}，登记语义条目 ${published.semanticEntryCount} 条`,
               data: published,
             };
           }
           case 'actElementArchive': {
-            const archived = gateway.archiveModel({ modelCode });
-            reload();
+            const archived = await gateway.archiveModel({ modelCode });
+            await reload();
             return {
               message: `模型已归档：${archived.model.modelName}，联动归档版本 ${archived.archivedReleaseCodes.length} 个`,
               data: archived,
@@ -191,15 +197,15 @@ export function createElementEditController(gateway: OntologyClientGateway) {
           }
           case 'actElementImport': {
             const yamlText = requireText(form, 'yamlText', '导入内容不能为空');
-            const imported = gateway.importYaml({ modelCode, yamlText });
-            reload();
+            const imported = await gateway.importYaml({ modelCode, yamlText });
+            await reload();
             return {
               message: `已导入本体定义（${imported.mode}），元素 ${imported.elementCount} 个`,
               data: imported,
             };
           }
           case 'actElementExport': {
-            const exported = gateway.exportYaml({ modelCode, source: '草稿定义' });
+            const exported = await gateway.exportYaml({ modelCode, source: '草稿定义' });
             state = { ...state, lastExport: exported };
             return {
               message: `已导出${exported.source}，元素 ${exported.elementCount} 个`,
@@ -214,4 +220,4 @@ export function createElementEditController(gateway: OntologyClientGateway) {
   };
 }
 
-export type ElementEditController = ReturnType<typeof createElementEditController>;
+export type ElementEditController = Awaited<ReturnType<typeof createElementEditController>>;

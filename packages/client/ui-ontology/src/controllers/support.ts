@@ -3,8 +3,9 @@ import {
   ERROR_CODES,
   findBehavior,
   isDomainError,
+  type Awaitable,
   type ClientActionContribution,
-  type OntologyClientGateway,
+  type OntologyClientGatewayPort,
 } from '@ontology-harness/contracts';
 
 /**
@@ -55,9 +56,9 @@ export function optionalText(
   return value.trim().length === 0 ? undefined : value;
 }
 
-/** 权限门禁：与 Host 守卫同文案（行为名逐字取自 yaml/m2 行为台账） */
+/** 权限门禁：与 Host 守卫同文案（行为名逐字取自 yaml/m2 行为台账）。只读 actor，保持同步。 */
 export function assertActionPermission(
-  gateway: OntologyClientGateway,
+  gateway: OntologyClientGatewayPort,
   action: ClientActionContribution,
 ): void {
   const granted = new Set(gateway.actor.permissions);
@@ -98,17 +99,20 @@ function actionOf(
   return found;
 }
 
-/** 行动点统一执行器：先定位操作点与权限门禁，再执行，失败转为可展示结果而不抛到界面外 */
-export function runAction(
-  gateway: OntologyClientGateway,
+/**
+ * 行动点统一执行器：先定位操作点与权限门禁，再执行，失败转为可展示结果而不抛到界面外。
+ * 网关端口异步化后 work 可返回 Promise；权限门禁与错误折叠顺序与同步口径完全一致。
+ */
+export async function runAction(
+  gateway: OntologyClientGatewayPort,
   actions: readonly ClientActionContribution[],
   actionId: string,
-  work: () => { message: string; data?: unknown },
-): UiActionResult {
+  work: () => Awaitable<{ message: string; data?: unknown }>,
+): Promise<UiActionResult> {
   try {
     const action = actionOf(actions, actionId);
     assertActionPermission(gateway, action);
-    const { message, data } = work();
+    const { message, data } = await work();
     return { actionId, ok: true, message, data };
   } catch (error) {
     return failureOf(actionId, error);

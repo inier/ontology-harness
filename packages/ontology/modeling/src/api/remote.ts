@@ -1,0 +1,197 @@
+import { Remote, RemoteError, TypertRemoteService, principalOf } from '@deepseek-ai/dsh-typert-protocol';
+import {
+  DomainError,
+  ERROR_CODES,
+  isDomainError,
+  ONTOLOGY_REMOTE_NAMESPACE,
+  type ArchiveModelView,
+  type AssetExportCommand,
+  type AssetExportView,
+  type AssetQueryCommand,
+  type AssetQueryView,
+  type ClientActorView,
+  type CordisContextLike,
+  type CreateModelCommand,
+  type DeleteDraftView,
+  type ExportYamlCommand,
+  type ExportYamlView,
+  type ImportYamlCommand,
+  type ImportYamlView,
+  type ModelRefCommand,
+  type OntologyClientGateway,
+  type OntologyModelView,
+  type OntologyReleaseView,
+  type OntologyValidationView,
+  type PageCommand,
+  type PagedView,
+  type PublishModelCommand,
+  type PublishModelView,
+  type ReleaseQueryCommand,
+  type ReleaseTransitionCommand,
+  type ReleaseTransitionView,
+  type SaveElementsCommand,
+  type UpdateModelCommand,
+} from '@ontology-harness/contracts';
+import type { ActorContext } from '../dtos/index.js';
+import { DEFAULT_PLUGIN_ACTOR, ONTOLOGY_SERVICE_KEY } from '../plugin.js';
+import { createOntologyClientGateway } from './client-gateway.js';
+import type { OntologyApi } from './ontology-api.js';
+
+/**
+ * Host Typert Remote 门面：把既有 in-process 网关按官方 @Remote 约定暴露到
+ * ctx.remote.ontology（形状见上游 docs/cookbook/adding-a-remote-api.md §1）。
+ * 方法名与网关端口逐字一致；严格 Remote 要求具名必填单对象，故可选入参在此必填。
+ * 业务语义零变更：全部委托 createOntologyClientGateway(api, actor)，
+ * 权限守卫仍在 OntologyApi 内，本门面只在边界把 DomainError 折成 RemoteError。
+ *
+ * 本文件不进 api/index.ts barrel：静态 import 官方 typert-protocol，
+ * Node 侧既有测试与工具链不因门面而拉入该依赖。
+ * lib/typert.host.js 与 lib/typert.remote-client.js 由官方生成器在自测步产出，不手写。
+ */
+
+/** 上游 RemoteError 的 code/details 按 RemoteErrorDetailsMap 声明合并收窄；本域保留 DomainError 原 code（见 README 披露） */
+type RemoteErrorCodeArg = ConstructorParameters<typeof RemoteError>[0];
+type RemoteErrorDetailsArg = ConstructorParameters<typeof RemoteError>[2];
+
+export interface OntologyRemoteControllerOptions {
+  /** 直接注入应用服务（测试/组合包用）；缺省读 ctx 上的 ontology 服务 */
+  readonly api?: OntologyApi;
+  /** 操作主体；缺省沿用 Host 插件既有口径 DEFAULT_PLUGIN_ACTOR（ROLE-01，见 README 披露） */
+  readonly actor?: ActorContext;
+}
+
+export class OntologyRemoteController extends TypertRemoteService {
+  private readonly gateway: OntologyClientGateway;
+  private readonly hostCtx: CordisContextLike;
+
+  constructor(ctx: CordisContextLike, options: OntologyRemoteControllerOptions = {}) {
+    super(ctx as unknown as ConstructorParameters<typeof TypertRemoteService>[0], 'ontologyRemote', {
+      namespace: ONTOLOGY_REMOTE_NAMESPACE,
+    });
+    const api =
+      options.api ?? (ctx as unknown as Record<string, unknown>)[ONTOLOGY_SERVICE_KEY];
+    if (!(api instanceof Object) || typeof (api as OntologyApi).listModels !== 'function') {
+      throw new Error(
+        `ontologyRemote: 宿主未提供 ${ONTOLOGY_SERVICE_KEY} 服务，请先装载 ontology-modeling Host 插件`,
+      );
+    }
+    this.gateway = createOntologyClientGateway(api as OntologyApi, options.actor ?? DEFAULT_PLUGIN_ACTOR);
+    this.hostCtx = ctx;
+  }
+
+  /**
+   * 远端主体门禁：配置主体是 Host 进程内的 ROLE-01 口径，只有 owner / 进程内调用可以沿用它。
+   * 非 owner 主体未映射到本体建模角色，按既有权限守卫口径拒绝，避免远端调用提权。
+   * principalOf 对 owner 与进程内调用返回 undefined（上游 principal.ts）。
+   */
+  private assertOwnerPrincipal(): void {
+    const principal = principalOf(
+      (this.hostCtx as unknown as { invocation?: Parameters<typeof principalOf>[0] }).invocation,
+    );
+    if (principal !== undefined) {
+      throw new DomainError(
+        ERROR_CODES.PERMISSION_DENIED,
+        '当前调用主体未映射到本体建模角色，拒绝执行本体建模操作',
+        { principalKind: principal.kind },
+      );
+    }
+  }
+
+  /** 唯一边界 catch：DomainError → RemoteError，code/中文原文/details 原样保留，cause 挂原异常 */
+  private guard<T>(work: () => T): T {
+    try {
+      this.assertOwnerPrincipal();
+      return work();
+    } catch (error) {
+      if (isDomainError(error)) {
+        throw new RemoteError(
+          error.code as RemoteErrorCodeArg,
+          error.message,
+          error.details as RemoteErrorDetailsArg,
+          { cause: error },
+        );
+      }
+      throw error;
+    }
+  }
+
+  @Remote('actor')
+  actor(): ClientActorView {
+    return this.guard(() => this.gateway.actor);
+  }
+
+  @Remote('listModels')
+  listModels(input: PageCommand): PagedView<OntologyModelView> {
+    return this.guard(() => this.gateway.listModels(input));
+  }
+
+  @Remote('getModelDetail')
+  getModelDetail(input: ModelRefCommand): OntologyModelView {
+    return this.guard(() => this.gateway.getModelDetail(input));
+  }
+
+  @Remote('listReleases')
+  listReleases(input: ReleaseQueryCommand): PagedView<OntologyReleaseView> {
+    return this.guard(() => this.gateway.listReleases(input));
+  }
+
+  @Remote('createModel')
+  createModel(input: CreateModelCommand): OntologyModelView {
+    return this.guard(() => this.gateway.createModel(input));
+  }
+
+  @Remote('updateModel')
+  updateModel(input: UpdateModelCommand): OntologyModelView {
+    return this.guard(() => this.gateway.updateModel(input));
+  }
+
+  @Remote('saveElements')
+  saveElements(input: SaveElementsCommand): OntologyModelView {
+    return this.guard(() => this.gateway.saveElements(input));
+  }
+
+  @Remote('validateModel')
+  validateModel(input: ModelRefCommand): OntologyValidationView {
+    return this.guard(() => this.gateway.validateModel(input));
+  }
+
+  @Remote('publishModel')
+  publishModel(input: PublishModelCommand): PublishModelView {
+    return this.guard(() => this.gateway.publishModel(input));
+  }
+
+  @Remote('archiveModel')
+  archiveModel(input: ModelRefCommand): ArchiveModelView {
+    return this.guard(() => this.gateway.archiveModel(input));
+  }
+
+  @Remote('transitionRelease')
+  transitionRelease(input: ReleaseTransitionCommand): ReleaseTransitionView {
+    return this.guard(() => this.gateway.transitionRelease(input));
+  }
+
+  @Remote('deleteDraft')
+  deleteDraft(input: ModelRefCommand): DeleteDraftView {
+    return this.guard(() => this.gateway.deleteDraft(input));
+  }
+
+  @Remote('importYaml')
+  importYaml(input: ImportYamlCommand): ImportYamlView {
+    return this.guard(() => this.gateway.importYaml(input));
+  }
+
+  @Remote('exportYaml')
+  exportYaml(input: ExportYamlCommand): ExportYamlView {
+    return this.guard(() => this.gateway.exportYaml(input));
+  }
+
+  @Remote('queryAssetList')
+  queryAssetList(input: AssetQueryCommand): AssetQueryView {
+    return this.guard(() => this.gateway.queryAssetList(input));
+  }
+
+  @Remote('exportAssetList')
+  exportAssetList(input: AssetExportCommand): AssetExportView {
+    return this.guard(() => this.gateway.exportAssetList(input));
+  }
+}

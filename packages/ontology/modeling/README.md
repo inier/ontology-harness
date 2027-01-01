@@ -14,7 +14,7 @@ Slice 2 补齐 UI 支撑读接口、REP-01 需求增补口径、资产导出与 
 | `src/dtos/` | 应用服务入参/出参 DTO 与 `ActorContext` |
 | `src/services/` | 单聚合应用服务：模型、校验、发布、YAML 导入导出、查询、读接口、资产导出、Schema 编译、受限 YAML 编解码、B-09 抽取 Schema 端口适配器、Q-06 模型名称只读端口适配器 |
 | `src/services/export/` | 纯 TS 导出 writer：CSV（BOM + RFC4180 + CRLF）、最小 OOXML XLSX、ZIP（deflateRaw + CRC32） |
-| `src/api/` | 权限守卫、跨聚合编排 `OntologyApi`、7 个 `ontology_*` 工具、`createOntologyClientGateway` |
+| `src/api/` | 权限守卫、跨聚合编排 `OntologyApi`、7 个 `ontology_*` 工具、`createOntologyClientGateway`、Typert Remote 门面 `remote.ts` |
 | `src/plugin.ts` | Host 插件入口（`ctx.provide` / `ctx.tools.register` / `ctx.emit`） |
 | `src/smoke.ts` | 端到端 smoke（19 步真实断言，失败返回非零退出码） |
 
@@ -112,7 +112,45 @@ yaml 建模的 C01~C06、10 列结果列、排序与分页口径保持不变；�
 `createOntologyClientGateway(api, actor)` 把 `OntologyClientGateway` 命令转成 `OntologyApi` 调用，
 并暴露 `actor.permissions`（角色权限 ∪ 显式权限）供界面做行动点门禁。
 权限守卫仍在 Host 侧，`DomainError` 的 `code` / `message` 原样透传，界面不改写文案。
-真实 DSH 的 Client→Host 传输由宿主接线，本仓库内为进程内实现。
+进程内网关保持同步口径不变；真实 DSH 的 Client→Host 传输由下述 Typert Remote 门面承载。
+
+## Typert Remote 门面（`src/api/remote.ts`）
+
+`OntologyRemoteController extends TypertRemoteService`（`@deepseek-ai/dsh-typert-protocol`），
+`super(ctx, 'ontologyRemote', { namespace: 'ontology' })`，以 `@Remote('<端口名>')` 暴露
+`actor()` + 15 个网关方法（方法名与 `OntologyClientGateway` 逐字一致；严格 Remote 要求
+**必填单对象入参**，进程内可选的 `PageCommand` 等在 wire 面必填，Client 适配器缺省补 `{}`）。
+全部委托既有 `createOntologyClientGateway(api, actor)`，既有服务签名、JSON 仓储与工具定义零变更。
+
+- **失败边界（唯一 catch）**：`DomainError` → `RemoteError(code, message, details, { cause })`，
+  code 与中文 `violationMessage` 原样保留；非 DomainError 原样抛出（上游折成 `gateway/internal`）。
+- **actor 来源**：`options.actor` 显式注入；缺省沿用 Host 插件既有口径 `DEFAULT_PLUGIN_ACTOR`
+  （`actorId='dsh-host'`，ROLE-01 本体建模师）。**当前未做平台 Peer 主体 → ActorContext 的映射**，
+  多用户按调用方鉴权的接线待自测步核验；权限守卫仍逐调用执行（M5：ROLE-01 授予
+  PERM-FUNC-01/02/03/04/05/27/28 + PERM-Q-01/Q-06）。
+- **远端主体门禁**：每次调用先经 `principalOf(ctx.invocation)` 判定主体。owner 与进程内调用
+  （上游返回 `undefined`）沿用配置主体；**非 owner 主体以 `PERMISSION_DENIED` 拒绝**
+  （中文「当前调用主体未映射到本体建模角色，拒绝执行本体建模操作」，details 带 `principalKind`），
+  避免远端调用沿用 ROLE-01 配置主体提权。与知识库域门面同口径。
+- **服务来源**：`options.api` 显式注入，缺省读 `ctx.ontology`（由 `ontology-modeling` 插件 provide）；
+  缺失时显式抛错，不静默降级。
+- 本文件**不进 `api/index.ts` barrel**：Node 侧既有测试不因门面拉入 typert-protocol。
+
+### 生成物与依赖前置条件（自测步核验）
+
+- `exports["./typert"] → lib/typert.host.js`、`exports["./remote"] → lib/typert.remote-client.js`
+  为**官方 Typert 生成器产物**，本步不手写、不生成；生成前 Client 打包（ui-ontology `build:client`）会显式报错。
+- `@deepseek-ai/dsh-typert-protocol@0.4.0-rc.2` 已按上游 cookbook 声明为 optional peer + devDependency
+  （版本取自 `platform/runtime-version.json` 的 `dshVersion`）；**真实可解析性未验证，本步不安装**，
+  安装前本包 `tsc -b` 无法通过 `remote.ts` 的模块解析。
+- `@Remote` 是标准（TC39）方法装饰器，收 `ClassMethodDecoratorContext`；本包 tsconfig **不开**
+  `experimentalDecorators`（开启会降级成 legacy 三参调用，与上游签名不兼容）。
+  依据：0.4 `docs/api-gateway.md` 明写「Standard decorator initializers」，上游 base tsconfig 亦未开该开关。
+- **code 约定张力**：上游约定 RemoteError code 为 `<domain>/<reason>` 且经 `RemoteErrorDetailsMap`
+  声明合并收窄；本域按工单要求保留 DomainError 既有 code（如 `REF_01_VIOLATION`）原样过线，
+  未注册进上游 code 表，类型上以构造参数断言过渡——是否改码表属后续决策，本步不扩scope。
+- 门面单测 `tests/remote-facade.test.ts` 以 vi.mock 替身驱动 protocol（记录 @Remote 注册名、
+  同构 RemoteError），真实协议行为待自测步核验。
 
 ## B-09 抽取 Schema 端口适配器（Slice 4）
 

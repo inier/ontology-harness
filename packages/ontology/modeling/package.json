@@ -10,15 +10,29 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./typert": {
+      "types": "./lib/typert.host.d.ts",
+      "default": "./lib/typert.host.js"
+    },
+    "./remote": {
+      "types": "./lib/typert.remote-client.d.ts",
+      "default": "./lib/typert.remote-client.js"
     }
   },
-  "files": ["dist", "README.md"],
+  "files": [
+    "dist",
+    "lib",
+    "README.md"
+  ],
   "dsh": {
     "plugin": {
       "id": "ontology-modeling",
       "runtime": "host",
       "entry": "./dist/plugin.js",
-      "provides": ["ontology"],
+      "provides": [
+        "ontology"
+      ],
       "tools": [
         "ontology_model_save",
         "ontology_element_save",
@@ -31,10 +45,14 @@
     }
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh": "*"
+    "@deepseek-ai/dsh": "*",
+    "@deepseek-ai/dsh-typert-protocol": "0.4.0-rc.2"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/dsh": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-typert-protocol": {
       "optional": true
     }
   },
@@ -46,5 +64,8 @@
   },
   "dependencies": {
     "@ontology-harness/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@deepseek-ai/dsh-typert-protocol": "0.4.0-rc.2"
   }
 }

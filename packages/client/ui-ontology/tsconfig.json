@@ -2,8 +2,12 @@
   "extends": "../../../tsconfig.base.json",
   "compilerOptions": {
     "rootDir": "src",
-    "outDir": "dist"
+    "outDir": "dist",
+    "lib": ["ES2022", "DOM"]
   },
   "include": ["src"],
-  "references": [{ "path": "../../shared/contracts" }]
+  "references": [
+    { "path": "../../shared/contracts" },
+    { "path": "../client-kit" }
+  ]
 }

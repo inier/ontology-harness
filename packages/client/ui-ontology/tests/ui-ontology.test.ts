@@ -108,14 +108,15 @@ describe('Client 插件清单与 package.json 声明一致', () => {
     expect(packageJson.name).toBe('@ontology-harness/ui-ontology');
   });
 
-  it('apply 向 ctx 贡献 ontology-ui 清单，默认导出即插件实例', () => {
+  it('apply 向 ctx 贡献 ontology-ui 清单，默认导出即插件实例', async () => {
     const provided = new Map<string, unknown>();
     const ctx: CordisContextLike = {
       provide(name, service) {
         provided.set(name, service);
       },
     };
-    uiOntologyPlugin.apply(ctx);
+    // apply 异步化：Node 台账口径（seam 缺席）依旧只 provide 不注册
+    await uiOntologyPlugin.apply(ctx);
     expect(uiOntologyPlugin.name).toBe(ONTOLOGY_UI_PLUGIN_ID);
     expect(ONTOLOGY_UI_SERVICE_KEY).toBe('ontology-ui');
     expect(provided.get('ontology-ui')).toBe(ontologyClientManifest);

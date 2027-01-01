@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "本体建模域 Client 界面插件包：MU 菜单、S01~S04 完整屏幕规格、21 个行动点控制器与纯 TS 自包含 HTML 渲染器",
+  "description": "本体建模域 Client 界面插件包：MU 菜单、S01~S04 完整屏幕规格、21 个行动点控制器、Remote 网关适配与 DSH 一级导航贡献（本体建模）",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -17,19 +17,33 @@
       "default": "./lib/client.js"
     }
   },
-  "files": ["dist", "lib", "README.md"],
+  "files": [
+    "dist",
+    "lib",
+    "README.md"
+  ],
   "dsh": {
     "client": {
       "id": "ui-ontology",
       "platform": "web",
       "runtime": "client",
       "entry": "./dist/client.js",
-      "menus": ["menu-ontology"],
+      "menus": [
+        "menu-ontology"
+      ],
       "screens": [
         "frmOntologyModelList",
         "frmOntologyElementEdit",
         "frmOntologyReleaseList",
         "frmOntologyQuery"
+      ],
+      "inject": [
+        "@deepseek-ai/dsh-api-remote-access",
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-sidebar"
       ]
     }
   },
@@ -48,7 +62,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@ontology-harness/contracts": "workspace:*"
+    "@ontology-harness/contracts": "workspace:*",
+    "@ontology-harness/client-kit": "workspace:*"
   },
   "devDependencies": {
     "esbuild": "^0.28.2"
