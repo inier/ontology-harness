@@ -125,8 +125,8 @@ const insertedRows = patch.flatMap((operation) => operation.insert ?? []);
 describe('知识库域 DSH 组合包声明一致性', () => {
   it('bundle id 与 package.json dsh.bundle 一致，插件清单逐项相同', () => {
     expect(KNOWLEDGE_BASE_BUNDLE_ID).toBe('knowledge-base');
-    expect(bundleJson.dsh.bundle.id).toBe(knowledgeBaseBundle.id);
-    expect(bundleJson.dsh.bundle.plugins).toEqual([...knowledgeBaseBundle.plugins]);
+    expect(bundleJson.ontologyHarness.bundle.id).toBe(knowledgeBaseBundle.id);
+    expect(bundleJson.ontologyHarness.bundle.plugins).toEqual([...knowledgeBaseBundle.plugins]);
     expect(bundleJson.name).toBe('@ontology-harness/knowledge-base-bundle');
   });
 
@@ -171,26 +171,26 @@ describe('知识库域 DSH 组合包声明一致性', () => {
   });
 
   it('Host 插件 manifest 声明的服务键与工具清单与实现一致', () => {
-    expect(hostJson.dsh.plugin.id).toBe(KNOWLEDGE_PLUGIN_NAME);
-    expect(hostJson.dsh.plugin.runtime).toBe('host');
-    expect(hostJson.dsh.plugin.provides).toEqual([KNOWLEDGE_SERVICE_KEY]);
+    expect(hostJson.ontologyHarness.plugin.id).toBe(KNOWLEDGE_PLUGIN_NAME);
+    expect(hostJson.ontologyHarness.plugin.runtime).toBe('host');
+    expect(hostJson.ontologyHarness.plugin.provides).toEqual([KNOWLEDGE_SERVICE_KEY]);
     const registered: ToolDefinitionLike[] = [];
     const ctx: CordisContextLike = {
       provide() {},
       tools: { register: (tool) => registered.push(tool) },
     };
     createKnowledgePlugin({ store: createMemoryKnowledgeStore() }).apply(ctx);
-    expect(hostJson.dsh.plugin.tools).toEqual(registered.map((tool) => tool.name));
+    expect(hostJson.ontologyHarness.plugin.tools).toEqual(registered.map((tool) => tool.name));
     expect(registered).toHaveLength(16);
   });
 
   it('Client 插件 manifest 的入口、菜单与屏幕清单与代码一致', () => {
-    expect(clientJson.dsh.client.id).toBe(KNOWLEDGE_UI_PLUGIN_ID);
-    expect(clientJson.dsh.client.runtime).toBe('client');
-    expect(clientJson.dsh.client.entry).toBe(knowledgeClientManifest.entry);
-    expect(clientJson.exports['./client']?.import).toBe(knowledgeClientManifest.entry);
-    expect(clientJson.dsh.client.menus).toEqual(knowledgeClientManifest.menus.map((menu) => menu.menuId));
-    expect(clientJson.dsh.client.screens).toEqual(KNOWLEDGE_SCREENS.map((screen) => screen.screenId));
+    expect(clientJson.ontologyHarness.client.id).toBe(KNOWLEDGE_UI_PLUGIN_ID);
+    expect(clientJson.ontologyHarness.client.runtime).toBe('client');
+    expect(clientJson.ontologyHarness.client.entry).toBe(knowledgeClientManifest.entry);
+    expect(clientJson.exports['./client']?.default).toBe(knowledgeClientManifest.entry);
+    expect(clientJson.ontologyHarness.client.menus).toEqual(knowledgeClientManifest.menus.map((menu) => menu.menuId));
+    expect(clientJson.ontologyHarness.client.screens).toEqual(KNOWLEDGE_SCREENS.map((screen) => screen.screenId));
   });
 });
 

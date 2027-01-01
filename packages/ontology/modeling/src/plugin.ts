@@ -8,6 +8,7 @@ import {
 } from '@ontology-harness/contracts';
 import type { ActorContext } from './dtos/index.js';
 import { OntologyApi } from './api/ontology-api.js';
+import { OntologyRemoteController } from './api/remote.js';
 import { createOntologyTools } from './api/tools.js';
 import { DEFAULT_DATA_FILE, createJsonFileStore } from './repository/json-file-store.js';
 import type { OntologyStore } from './repository/repository.js';
@@ -67,6 +68,8 @@ export function createOntologyPlugin(config: OntologyPluginConfig = {}): HostPlu
       const store = options.store ?? createJsonFileStore(options.dataFile ?? DEFAULT_DATA_FILE);
       const api = new OntologyApi(store, eventSinkOf(ctx, options.events), options.agentAppPort);
       ctx.provide(ONTOLOGY_SERVICE_KEY, api);
+      const pluginHost = ctx as unknown as { plugin?: (plugin: unknown, config?: unknown) => unknown };
+      pluginHost.plugin?.(OntologyRemoteController, { api });
       const registry = ctx.tools;
       if (!registry) {
         throw new Error(

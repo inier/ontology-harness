@@ -129,7 +129,6 @@ describe('Node 台账口径（官方 seam 不齐备）', () => {
   it('inject 声明 remote 与 remote:knowledgeBase 及四个官方 seam', () => {
     expect(uiKnowledgePlugin.inject).toEqual([
       'remote',
-      'remote:knowledgeBase',
       'slots',
       'locale',
       'layout',

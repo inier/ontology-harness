@@ -99,12 +99,12 @@ describe('MU 屏幕与操作点元数据（S01~S04）', () => {
 
 describe('Client 插件清单与 package.json 声明一致', () => {
   it('dsh.client 的 id/runtime/entry/menus/screens 与代码清单一致', () => {
-    expect(packageJson.dsh.client.id).toBe(ONTOLOGY_UI_PLUGIN_ID);
-    expect(packageJson.dsh.client.runtime).toBe('client');
-    expect(packageJson.dsh.client.entry).toBe(ontologyClientManifest.entry);
-    expect(packageJson.dsh.client.menus).toEqual(ontologyClientManifest.menus.map((menu) => menu.menuId));
-    expect(packageJson.dsh.client.screens).toEqual(ontologyClientManifest.screens.map((screen) => screen.screenId));
-    expect(packageJson.exports['./client']?.import).toBe(ontologyClientManifest.entry);
+    expect(packageJson.ontologyHarness.client.id).toBe(ONTOLOGY_UI_PLUGIN_ID);
+    expect(packageJson.ontologyHarness.client.runtime).toBe('client');
+    expect(packageJson.ontologyHarness.client.entry).toBe(ontologyClientManifest.entry);
+    expect(packageJson.ontologyHarness.client.menus).toEqual(ontologyClientManifest.menus.map((menu) => menu.menuId));
+    expect(packageJson.ontologyHarness.client.screens).toEqual(ontologyClientManifest.screens.map((screen) => screen.screenId));
+    expect(packageJson.exports['./client']?.default).toBe(ontologyClientManifest.entry);
     expect(packageJson.name).toBe('@ontology-harness/ui-ontology');
   });
 

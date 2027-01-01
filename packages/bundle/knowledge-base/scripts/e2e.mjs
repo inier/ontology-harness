@@ -2,7 +2,7 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { runKbDemo } from '../dist/e2e-demo.js';
+import { runKbDemo } from '../lib/types/e2e-demo.js';
 
 const outDir = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'knowledge-base-demo-'));
 const report = await runKbDemo(outDir);

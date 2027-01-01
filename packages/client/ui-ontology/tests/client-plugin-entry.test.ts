@@ -96,7 +96,6 @@ describe('Node 台账口径', () => {
   it('inject 声明 remote 与 remote:ontology 及四个官方 seam', () => {
     expect(uiOntologyPlugin.inject).toEqual([
       'remote',
-      'remote:ontology',
       'slots',
       'locale',
       'layout',
@@ -209,7 +208,8 @@ describe('浏览器 seam 齐备时的一级导航贡献', () => {
       message: '缺少访问本体建模域的权限',
     });
     expect(panelMocks.mountPanel).not.toHaveBeenCalled();
-    expect(runtime.mountedContributions).toHaveLength(0);
+    expect(runtime.mountedContributions).toHaveLength(1);
+    expect(runtime.unmountCount).toBe(1);
   });
 
   it('插件名与默认导出保持既有台账口径', () => {

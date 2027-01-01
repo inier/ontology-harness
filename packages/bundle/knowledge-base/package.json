@@ -4,20 +4,46 @@
   "private": true,
   "type": "module",
   "description": "知识库域 DSH 组合包：挂载知识库 Host 插件与知识库 Client 界面插件，不修改 DSH 核心",
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
+  "main": "./lib/index.js",
+  "types": "./lib/types/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
     },
-    "./cordis.patch.yml": "./cordis.patch.yml"
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
   },
-  "files": ["dist", "cordis.patch.yml", "README.md"],
+  "files": [
+    "lib",
+    "src",
+    "README.md",
+    "cordis.patch.yml"
+  ],
   "dsh": {
     "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b && node ../../../scripts/bundle-package.mjs",
+    "typecheck": "tsc -b",
+    "test": "vitest run",
+    "demo:kb": "node scripts/e2e.mjs"
+  },
+  "dependencies": {
+    "@ontology-harness/contracts": "workspace:*",
+    "@ontology-harness/knowledge-base": "workspace:*",
+    "@ontology-harness/ontology-modeling": "workspace:*",
+    "@ontology-harness/ui-knowledge": "workspace:*"
+  },
+  "engines": {
+    "dsh": ">=0.4.0-rc.2 <0.5.0"
+  },
+  "ontologyHarness": {
+    "bundle": {
       "id": "knowledge-base",
-      "patch": "./cordis.patch.yml",
       "plugins": [
         {
           "package": "@ontology-harness/knowledge-base",
@@ -31,17 +57,5 @@
         }
       ]
     }
-  },
-  "scripts": {
-    "build": "tsc -b",
-    "typecheck": "tsc -b",
-    "test": "vitest run",
-    "demo:kb": "node scripts/e2e.mjs"
-  },
-  "dependencies": {
-    "@ontology-harness/contracts": "workspace:*",
-    "@ontology-harness/knowledge-base": "workspace:*",
-    "@ontology-harness/ontology-modeling": "workspace:*",
-    "@ontology-harness/ui-knowledge": "workspace:*"
   }
 }

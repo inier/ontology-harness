@@ -16,4 +16,6 @@ declare module '@deepseek-ai/dsh-client-ui-primitives' {
   export const FailureNotice: unknown;
   export const StateDot: unknown;
   export const Pill: unknown;
+  export const SegmentedTabs: unknown;
+  export const Tag: unknown;
 }

@@ -10,6 +10,7 @@ import {
   type ClientScreenSpec,
   type OptionSetRef,
 } from '@ontology-harness/contracts';
+import styles from './styles.module.css';
 import type { PanelStatus } from './store.js';
 import type {
   ComponentKit,
@@ -163,12 +164,12 @@ function labelledField(input: RenderInput, element: ClientElementContribution, v
   const { h } = input;
   return h(
     'div',
-    { key: element.id, className: 'oh-field', 'data-field': bindingOf(element) },
+    { key: element.id, className: styles.field, 'data-field': bindingOf(element) },
     h('label', { htmlFor: element.id }, element.label),
     fieldControl(input, element, fieldValue(element, values), onChange),
     element.supplementRef === undefined
       ? null
-      : h('span', { className: 'oh-supplement', 'data-supplement-ref': element.supplementRef }, `增补 ${element.supplementRef}`),
+      : h('span', { className: styles.supplement, 'data-supplement-ref': element.supplementRef }, `增补 ${element.supplementRef}`),
   );
 }
 
@@ -181,6 +182,7 @@ function actionButton(input: RenderInput, element: ClientElementContribution): V
   return h(kit.Button, {
     key: element.id,
     type: 'button',
+    variant: 'outline',
     id: element.id,
     'data-element-id': element.id,
     ...(action === undefined ? { 'data-local': true } : { 'data-action-id': action.actionId, 'data-behavior-ref': action.behaviorRef }),
@@ -193,10 +195,27 @@ function actionButton(input: RenderInput, element: ClientElementContribution): V
   }, element.label);
 }
 
+const STATUS_TONES: Readonly<Record<string, string>> = {
+  启用: 'success', 已启用: 'success', 已发布: 'success', 已生效: 'success', 通过: 'success', 有效: 'success', 正常: 'success', 已校验: 'success', 已登记: 'info',
+  ENABLED: 'success', ACTIVE: 'success', PUBLISHED: 'success', PASS: 'success', PASSED: 'success', VALID: 'success', SUCCESS: 'success', ONLINE: 'success',
+  停用: 'warning', 已停用: 'warning', 未启用: 'neutral', 待校验: 'warning', 待解析: 'warning', 待处理: 'warning',
+  DRAFT: 'neutral', DISABLED: 'neutral', ARCHIVED: 'neutral', VOID: 'neutral', PENDING: 'warning', WARNING: 'warning',
+  校验中: 'info', 处理中: 'info', 运行中: 'info', RUNNING: 'info', PARSING: 'info',
+  失败: 'danger', 校验失败: 'danger', 已下架: 'danger', 已作废: 'danger', 已归档: 'neutral',
+  FAIL: 'danger', FAILED: 'danger', INVALID: 'danger', ERROR: 'danger', OFFLINE: 'danger',
+};
+
+function statusCell(input: RenderInput, column: ClientGridColumn, value: string): VNode | string {
+  if (input.kit.Tag === undefined || value === '' || !/status|state|enabled|result|valid/i.test(column.field)) return value;
+  const tone = STATUS_TONES[value.trim()] ?? STATUS_TONES[value.trim().toUpperCase()];
+  if (tone === undefined) return value;
+  return input.h(input.kit.Tag, { tone }, value);
+}
+
 function cellControl(input: RenderInput, column: ClientGridColumn, row: Readonly<Record<string, unknown>>, rowIndex: number): VNode {
   const { h, kit, view } = input;
   const value = text(row[column.field]);
-  if (!column.editable) return value;
+  if (!column.editable) return statusCell(input, column, value);
   const onChange = (next: string): void => { input.handlers.setCell(rowIndex, column.field, next); };
   const common: Record<string, unknown> = {
     'data-row': rowIndex,
@@ -233,7 +252,7 @@ function grid(input: RenderInput, gridIndex: number): VNode {
     'table',
     {
       key: contribution.elementId,
-      className: 'oh-grid',
+      className: styles.grid,
       'data-element-id': contribution.elementId,
       'data-inline-editable': contribution.inlineEditable ? 'true' : 'false',
     },
@@ -253,7 +272,7 @@ function grid(input: RenderInput, gridIndex: number): VNode {
       },
         ...contribution.columns.map((column) => h('td', { key: column.field, 'data-field': column.field }, cellControl(input, column, row, rowIndex))),
         hasActionColumn
-          ? h('td', { className: 'oh-row-actions' }, ...rowActions.map((action) => {
+          ? h('td', { className: styles.rowActions }, ...rowActions.map((action) => {
               const missing = missingPermissions(view, action.permissionRef);
               return h(kit.Button, {
                 key: action.actionId,
@@ -297,7 +316,7 @@ function pagination(input: RenderInput): VNode {
   const contribution = spec.pagination;
   if (contribution === undefined || !contribution.enabled) return null;
   const totalPages = view.totalPages ?? Math.max(1, Math.ceil(view.total / Math.max(1, view.pageSize)));
-  return h('div', { className: 'oh-pagination', 'data-region': 'pagination' },
+  return h('div', { className: styles.pagination, 'data-region': 'pagination' },
     h(kit.Button, { type: 'button', size: 'sm', 'data-action': 'prev', disabled: view.page <= 1, onClick: () => { handlers.setPage(view.page - 1, view.pageSize); } }, t('panel.prev')),
     h('span', { 'data-page': view.page }, t('panel.page', { page: view.page, totalPages })),
     h(kit.Button, { type: 'button', size: 'sm', 'data-action': 'next', disabled: view.page >= totalPages, onClick: () => { handlers.setPage(view.page + 1, view.pageSize); } }, t('panel.next')),
@@ -315,7 +334,7 @@ function pagination(input: RenderInput): VNode {
 function summary(input: RenderInput): VNode {
   const { h, kit, spec, view, t } = input;
   if (spec.summary === undefined || view.summary === undefined) return null;
-  return h('div', { className: 'oh-summary', 'data-region': 'summary', 'data-scope': spec.summary.scope },
+  return h('div', { className: styles.summary, 'data-region': 'summary', 'data-scope': spec.summary.scope },
     h('span', null, t('panel.summary')),
     ...view.summary.map((metric) => h(kit.Pill, { key: metric.label, 'data-metric': metric.label }, `${metric.label}：${metric.value}`)),
   );
@@ -405,7 +424,7 @@ function actionDialogField(
     : field.kind === 'textarea'
       ? h('textarea', { ...common, rows: 6, value, onChange: (event: { target: { value: string } }) => { onChange(event.target.value); } })
       : h(kit.Input, { ...common, type: 'text', value, onChange: (event: { target: { value: string } }) => { onChange(event.target.value); } });
-  return h('div', { key: field.binding, className: 'oh-field', 'data-field': field.binding },
+  return h('div', { key: field.binding, className: styles.field, 'data-field': field.binding },
     h('label', { htmlFor: controlId }, field.label),
     control,
   );
@@ -456,7 +475,7 @@ function actionDialog(input: RenderInput): VNode {
 function statusBanner(input: RenderInput): VNode {
   const { h, kit, status, error, handlers, view, t } = input;
   if (status === 'loading') {
-    return h('p', { className: 'oh-status', role: 'status', 'data-status': 'loading' }, h(kit.StateDot, { state: 'ongoing' }), t('panel.loading'));
+    return h('p', { className: styles.status, role: 'status', 'data-status': 'loading' }, h(kit.StateDot, { state: 'ongoing' }), t('panel.loading'));
   }
   if (status === 'error') {
     return h(kit.FailureNotice, {
@@ -472,13 +491,13 @@ function statusBanner(input: RenderInput): VNode {
     if (guidance !== undefined) {
       // 未选定上下文的引导态：状态仍是 empty，但文案与纯空态可区分
       return h('p', {
-        className: 'oh-status oh-guidance',
+        className: `${styles.status} ${styles.guidance}`,
         role: 'status',
         'data-status': 'empty',
         'data-guidance': guidance.code,
-      }, guidance.message, h('span', { className: 'oh-guidance-hint' }, t('panel.guidanceHint')));
+      }, guidance.message, h('span', { className: styles.guidanceHint }, t('panel.guidanceHint')));
     }
-    return h('p', { className: 'oh-status', role: 'status', 'data-status': 'empty' }, t('panel.empty'));
+    return h('p', { className: styles.status, role: 'status', 'data-status': 'empty' }, t('panel.empty'));
   }
   return null;
 }
@@ -488,7 +507,7 @@ function region(input: RenderInput, name: string, children: readonly VNode[]): V
   const layout = SCREEN_LAYOUT_RULES[input.spec.screenType];
   return h('section', {
     key: name,
-    className: `oh-region oh-region-${name}`,
+    className: styles.region,
     'data-region': name,
     'data-controls-per-row': layout.controlsPerRow,
   }, ...children);
@@ -502,27 +521,27 @@ export function renderScreen(input: RenderInput): VNode {
   // 弹窗引用的元素同时留在本屏区域：同一份 MU 元素既是筛选/录入控件，也是弹窗编辑控件。
   const inlineFields = spec.elements.filter((element) => isField(element));
   const buttonNodes = buttons.map((element) => actionButton(input, element));
+  const fieldNodes = inlineFields.map((element) => labelledField(input, element, view.form, (next) => { handlers.setField(bindingOf(element), next); }));
+  const actionRow = (cls: string | undefined): VNode | null => buttonNodes.length === 0 ? null : h('div', { className: cls ?? '' }, ...buttonNodes);
+  const formGrid = (): VNode | null => fieldNodes.length === 0 ? null : h('div', { className: styles.formGrid }, ...fieldNodes);
   const regions: VNode[] = [];
 
   if (spec.screenType === 'LIST_MAINTENANCE') {
-    regions.push(region(input, 'toolbar', [...buttonNodes, ...inlineFields.map((element) => labelledField(input, element, view.form, (next) => { handlers.setField(bindingOf(element), next); }))]));
+    regions.push(region(input, 'toolbar', [actionRow(styles.toolbarActions), formGrid()]));
     regions.push(region(input, 'grid', spec.grids.map((_grid, index) => grid(input, index))));
     regions.push(pagination(input));
   } else if (spec.screenType === 'MASTER_DETAIL_FORM') {
-    regions.push(region(input, 'master', inlineFields.map((element) => labelledField(input, element, view.form, (next) => { handlers.setField(bindingOf(element), next); }))));
+    regions.push(region(input, 'master', [formGrid()]));
     regions.push(region(input, 'detailGrid', spec.grids.map((_grid, index) => grid(input, index))));
-    regions.push(region(input, 'actions', buttonNodes));
+    regions.push(region(input, 'actions', [actionRow(styles.regionActions)]));
   } else {
-    regions.push(region(input, 'conditions', [
-      ...inlineFields.map((element) => labelledField(input, element, view.form, (next) => { handlers.setField(bindingOf(element), next); })),
-      ...buttonNodes,
-    ]));
+    regions.push(region(input, 'conditions', [formGrid(), actionRow(styles.toolbarActions)]));
     regions.push(region(input, 'grid', spec.grids.map((_grid, index) => grid(input, index))));
     regions.push(pagination(input));
   }
 
   return h('div', {
-    className: 'oh-screen',
+    className: styles.screen,
     'data-screen-id': spec.screenId,
     'data-screen-type': spec.screenType,
     'data-layout-source-ref': spec.layoutSourceRef,
@@ -536,7 +555,7 @@ export function renderScreen(input: RenderInput): VNode {
     message === undefined
       ? null
       : h('p', {
-          className: 'oh-message',
+          className: styles.message,
           role: 'status',
           'data-message': 'true',
           'data-result': messageOk === false ? 'failed' : 'ok',

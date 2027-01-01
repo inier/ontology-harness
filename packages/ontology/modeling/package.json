@@ -4,12 +4,12 @@
   "private": true,
   "type": "module",
   "description": "本体建模域 Host 服务插件包：Palantir 本体建模、校验、发布、语义登记、下线/归档与资产查询（D1 最小纵切）",
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
+  "main": "./lib/index.js",
+  "types": "./lib/types/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
     },
     "./typert": {
       "types": "./lib/typert.host.d.ts",
@@ -18,32 +18,20 @@
     "./remote": {
       "types": "./lib/typert.remote-client.d.ts",
       "default": "./lib/typert.remote-client.js"
-    }
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
   },
   "files": [
-    "dist",
     "lib",
-    "README.md"
+    "src",
+    "README.md",
+    "lib/typert.host.js",
+    "lib/typert.host.d.ts",
+    "lib/typert.remote-client.js",
+    "lib/typert.remote-client.d.ts",
+    "lib/typert.remote-client.d.ts.map"
   ],
-  "dsh": {
-    "plugin": {
-      "id": "ontology-modeling",
-      "runtime": "host",
-      "entry": "./dist/plugin.js",
-      "provides": [
-        "ontology"
-      ],
-      "tools": [
-        "ontology_model_save",
-        "ontology_element_save",
-        "ontology_model_validate",
-        "ontology_model_publish",
-        "ontology_release_transition",
-        "ontology_model_archive",
-        "ontology_asset_query"
-      ]
-    }
-  },
   "peerDependencies": {
     "@deepseek-ai/dsh": "*",
     "@deepseek-ai/dsh-typert-protocol": "0.4.0-rc.2"
@@ -57,17 +45,40 @@
     }
   },
   "scripts": {
-    "build": "tsc -b",
+    "build": "tsc -b && node ../../../scripts/bundle-package.mjs",
     "typecheck": "tsc -b",
     "test": "vitest run",
     "smoke": "node scripts/smoke.mjs"
   },
   "dependencies": {
-    "@ontology-harness/contracts": "workspace:*"
+    "@ontology-harness/contracts": "workspace:*",
+    "zod": "4.6.6"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "~4.3.0",
     "@deepseek-ai/dsh-error": "0.4.0-rc.2",
     "@deepseek-ai/dsh-typert-protocol": "0.4.0-rc.2"
+  },
+  "engines": {
+    "dsh": ">=0.4.0-rc.2 <0.5.0"
+  },
+  "ontologyHarness": {
+    "plugin": {
+      "id": "ontology-modeling",
+      "runtime": "host",
+      "entry": "./lib/index.js",
+      "provides": [
+        "ontology"
+      ],
+      "tools": [
+        "ontology_model_save",
+        "ontology_element_save",
+        "ontology_model_validate",
+        "ontology_model_publish",
+        "ontology_release_transition",
+        "ontology_model_archive",
+        "ontology_asset_query"
+      ]
+    }
   }
 }

@@ -242,11 +242,11 @@ describe('cordis 挂载入口（Node barrel）', () => {
     expect(fake.logs).toHaveLength(1);
     const receipt = fake.logs[0] as string;
     expect(receipt).toContain(`${KNOWLEDGE_PLUGIN_NAME}: registered tools: `);
-    expect(packageJson.dsh.plugin.tools).toHaveLength(16);
-    for (const name of packageJson.dsh.plugin.tools) {
+    expect(packageJson.ontologyHarness.plugin.tools).toHaveLength(16);
+    for (const name of packageJson.ontologyHarness.plugin.tools) {
       expect(receipt).toContain(name);
     }
-    expect(fake.tools.map((tool) => tool.name).sort()).toEqual([...packageJson.dsh.plugin.tools].sort());
+    expect(fake.tools.map((tool) => tool.name).sort()).toEqual([...packageJson.ontologyHarness.plugin.tools].sort());
   });
 
   it('宿主无 logger 时回执落 console；无 tools 时不注册也不回执且不抛错', () => {

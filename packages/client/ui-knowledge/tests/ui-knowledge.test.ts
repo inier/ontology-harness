@@ -13,6 +13,7 @@ import {
   KNOWLEDGE_UI_SERVICE_KEY,
   knowledgeClientManifest,
   uiKnowledgePlugin,
+  uiKnowledgeHostPlugin,
 } from '../src/index.js';
 import * as nodeBarrel from '../src/index.js';
 
@@ -116,12 +117,12 @@ describe('MU 屏幕与操作点元数据（S05~S10）', () => {
 
 describe('Client 插件清单与 package.json 声明一致', () => {
   it('dsh.client 的 id/runtime/entry/menus/screens 与代码清单一致', () => {
-    expect(packageJson.dsh.client.id).toBe(KNOWLEDGE_UI_PLUGIN_ID);
-    expect(packageJson.dsh.client.runtime).toBe('client');
-    expect(packageJson.dsh.client.entry).toBe(knowledgeClientManifest.entry);
-    expect(packageJson.dsh.client.menus).toEqual(knowledgeClientManifest.menus.map((menu) => menu.menuId));
-    expect(packageJson.dsh.client.screens).toEqual(knowledgeClientManifest.screens.map((screen) => screen.screenId));
-    expect(packageJson.exports['./client']?.import).toBe(knowledgeClientManifest.entry);
+    expect(packageJson.ontologyHarness.client.id).toBe(KNOWLEDGE_UI_PLUGIN_ID);
+    expect(packageJson.ontologyHarness.client.runtime).toBe('client');
+    expect(packageJson.ontologyHarness.client.entry).toBe(knowledgeClientManifest.entry);
+    expect(packageJson.ontologyHarness.client.menus).toEqual(knowledgeClientManifest.menus.map((menu) => menu.menuId));
+    expect(packageJson.ontologyHarness.client.screens).toEqual(knowledgeClientManifest.screens.map((screen) => screen.screenId));
+    expect(packageJson.exports['./client']?.default).toBe(knowledgeClientManifest.entry);
     expect(packageJson.name).toBe('@ontology-harness/ui-knowledge');
   });
 
@@ -140,7 +141,7 @@ describe('Client 插件清单与 package.json 声明一致', () => {
 });
 describe('cordis 挂载入口（Node barrel）', () => {
   it('包根必须导出 default 插件对象，否则 registry.plugin 判 invalid plugin 且 entry 无 fiber', async () => {
-    expect(nodeBarrel.default).toBe(uiKnowledgePlugin);
+    expect(nodeBarrel.default).toBe(uiKnowledgeHostPlugin);
     expect(nodeBarrel.default.name).toBe(KNOWLEDGE_UI_PLUGIN_ID);
     expect(typeof nodeBarrel.default.apply).toBe('function');
     const provided = new Map<string, unknown>();

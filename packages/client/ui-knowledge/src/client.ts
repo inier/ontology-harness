@@ -2,11 +2,12 @@ import {
   KNOWLEDGE_REMOTE_NAMESPACE,
   isClientRuntimeContext,
   type ClientPluginManifest,
+  type ClientRemoteLike,
   type ClientScreenSpec,
   type CordisContextLike,
   type HostPluginLike,
 } from '@ontology-harness/contracts';
-import { mountPanel, panelDictionaries, type PanelSpec } from '@ontology-harness/client-kit';
+import type { PanelSpec } from '@ontology-harness/client-kit';
 import { KNOWLEDGE_MENU } from './menus.js';
 import { KB_DATA_SOURCE_LIST_SCREEN } from './screens/kb-data-source-list.js';
 import { KB_DOC_QUERY_SCREEN } from './screens/kb-doc-query.js';
@@ -38,7 +39,7 @@ export const KNOWLEDGE_SCREENS: readonly ClientScreenSpec[] = [
 export const knowledgeClientManifest: ClientPluginManifest = {
   id: KNOWLEDGE_UI_PLUGIN_ID,
   platform: 'web',
-  entry: './dist/client.js',
+  entry: './lib/client.js',
   browserEntry: './lib/client.js',
   menus: [KNOWLEDGE_MENU],
   screens: KNOWLEDGE_SCREENS,
@@ -57,7 +58,7 @@ export const KNOWLEDGE_PANEL_ORDER = 40;
  */
 export const uiKnowledgePlugin: HostPluginLike = {
   name: KNOWLEDGE_UI_PLUGIN_ID,
-  inject: ['remote', `remote:${KNOWLEDGE_REMOTE_NAMESPACE}`, 'slots', 'locale', 'layout', 'remoteAccess'],
+  inject: ['remote', 'slots', 'locale', 'layout', 'remoteAccess'],
   async apply(ctx: CordisContextLike): Promise<void> {
     ctx.provide(KNOWLEDGE_UI_SERVICE_KEY, knowledgeClientManifest);
     if (!isClientRuntimeContext(ctx)) return;
@@ -67,36 +68,51 @@ export const uiKnowledgePlugin: HostPluginLike = {
     );
     const { loadKnowledgeRemoteContribution } = await import('./remote/contribution.js');
     const contribution = await loadKnowledgeRemoteContribution();
-    const gateway = await createKnowledgeRemoteGateway(ctx.remote);
-    const controller = await createKnowledgeUiController(gateway);
+    const unmountRemote = await ctx.remote.$mount(contribution);
+    try {
+      const getter = (ctx as unknown as { get?: (name: string) => unknown }).get;
+      let knowledgeBase = getter?.call(ctx, `remote:${KNOWLEDGE_REMOTE_NAMESPACE}`);
+      if (knowledgeBase === undefined) {
+        try { knowledgeBase = (ctx.remote as unknown as Record<string, unknown>).knowledgeBase; } catch { knowledgeBase = undefined; }
+      }
+      if (knowledgeBase === undefined) throw new Error(`Remote 命名空间服务尚未就绪：remote:${KNOWLEDGE_REMOTE_NAMESPACE}`);
+      const { mountPanel, panelDictionaries } = await import('@ontology-harness/client-kit');
+      const gateway = await createKnowledgeRemoteGateway({ knowledgeBase } as unknown as ClientRemoteLike);
+      const controller = await createKnowledgeUiController(gateway);
 
-    const spec: PanelSpec = {
-      panelId: 'knowledge',
-      order: KNOWLEDGE_PANEL_ORDER,
-      namespace: KNOWLEDGE_REMOTE_NAMESPACE,
-      localeNamespace: 'knowledge.ui',
-      dictionaries: panelDictionaries('知识库', 'Knowledge Base'),
-      labelKey: 'panel.label',
-      accessEndpoint: 'knowledgeBase/listKnowledgeBases',
-      hashPrefix: '/knowledge',
-      menu: KNOWLEDGE_MENU,
-      screens: KNOWLEDGE_SCREENS,
-      adapters: createKnowledgeScreenAdapters(controller, gateway.actor.permissions),
-      actionIdOfElement,
-      isLocalElement,
-      contextKeys: KNOWLEDGE_CONTEXT_KEYS,
-      contextOf: knowledgeContextOf,
-      actionDialogs: KNOWLEDGE_ACTION_DIALOGS,
-      actionInputs: knowledgeActionInputs,
-      // 16×16 自绘图标：书册/知识库 glyph，不引用平台内部图标资源
-      icon: createGlyphIcon('M3 2.5h7.5a2 2 0 0 1 2 2v9H5a2 2 0 0 1-2-2v-9Zm0 9a2 2 0 0 1 2-2h8M6 5h4'),
-    };
-    const dispose = await mountPanel(ctx, spec, {
-      react: browserReact,
-      kit: browserComponentKit,
-      contribution,
-    });
-    ctx.effect(() => dispose, `${KNOWLEDGE_UI_PLUGIN_ID}: panel`);
+      const spec: PanelSpec = {
+        panelId: 'knowledge',
+        order: KNOWLEDGE_PANEL_ORDER,
+        namespace: KNOWLEDGE_REMOTE_NAMESPACE,
+        localeNamespace: 'knowledge.ui',
+        dictionaries: panelDictionaries('知识库', 'Knowledge Base'),
+        labelKey: 'panel.label',
+        accessEndpoint: 'knowledgeBase/listKnowledgeBases',
+        hashPrefix: '/knowledge',
+        menu: KNOWLEDGE_MENU,
+        screens: KNOWLEDGE_SCREENS,
+        adapters: createKnowledgeScreenAdapters(controller, gateway.actor.permissions),
+        actionIdOfElement,
+        isLocalElement,
+        contextKeys: KNOWLEDGE_CONTEXT_KEYS,
+        contextOf: knowledgeContextOf,
+        actionDialogs: KNOWLEDGE_ACTION_DIALOGS,
+        actionInputs: knowledgeActionInputs,
+        // 16×16 自绘图标：书册/知识库 glyph，不引用平台内部图标资源
+        icon: createGlyphIcon('M3 2.5h7.5a2 2 0 0 1 2 2v9H5a2 2 0 0 1-2-2v-9Zm0 9a2 2 0 0 1 2-2h8M6 5h4'),
+      };
+      const dispose = await mountPanel(ctx, spec, {
+        react: browserReact,
+        kit: browserComponentKit,
+      });
+      ctx.effect(() => async () => {
+        await dispose();
+        await unmountRemote();
+      }, `${KNOWLEDGE_UI_PLUGIN_ID}: panel`);
+    } catch (error) {
+      await unmountRemote();
+      throw error;
+    }
   },
 };
 

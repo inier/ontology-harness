@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "paths": {
+      "@deepseek-ai/dsh-typert-protocol": ["./types/dsh-typert-protocol.d.ts"],
+      "@ontology-harness/contracts": ["./packages/shared/contracts/src/index.ts"],
+      "@ontology-harness/contracts/types": ["./packages/shared/contracts/src/types.ts"]
+    }
+  },
+  "files": [],
+  "references": [
+    { "path": "packages/client/client-kit" },
+    { "path": "packages/client/ui-ontology" },
+    { "path": "packages/client/ui-knowledge" },
+    { "path": "packages/client/ui-skill" }
+  ]
+}

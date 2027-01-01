@@ -6,7 +6,9 @@ import {
   Input,
   Modal,
   Pill,
+  SegmentedTabs,
   StateDot,
+  Tag,
 } from '@deepseek-ai/dsh-client-ui-primitives';
 import type { ComponentKit, ReactLike, VNode } from './types.js';
 
@@ -22,6 +24,8 @@ export const browserComponentKit: ComponentKit = {
   FailureNotice,
   StateDot,
   Pill,
+  SegmentedTabs,
+  Tag,
 };
 
 export const browserReact = React as unknown as ReactLike;

@@ -11,7 +11,8 @@ import {
   wrapClientFactory,
   workspaceSources,
 } from '../scripts/build-client.mjs';
-import { KNOWLEDGE_UI_PLUGIN_ID, knowledgeClientManifest, uiKnowledgePlugin } from '../src/client.js';
+import { KNOWLEDGE_UI_PLUGIN_ID, knowledgeClientManifest } from '../src/client.js';
+import { uiKnowledgeHostPlugin } from '../src/index.js';
 import * as nodeBarrel from '../src/index.js';
 
 const PACKAGE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -75,21 +76,20 @@ describe('知识库 Client 宿主装载声明（与本体域同口径）', () =>
   it('dsh.client 声明 platform=web 且 id/entry 与 manifest 一致', () => {
     expect(packageJson.dsh.client.platform).toBe('web');
     expect(knowledgeClientManifest.platform).toBe('web');
-    expect(packageJson.dsh.client.id).toBe(KNOWLEDGE_UI_PLUGIN_ID);
-    expect(packageJson.dsh.client.entry).toBe(knowledgeClientManifest.entry);
-    expect(packageJson.dsh.client.screens).toEqual(knowledgeClientManifest.screens.map((screen) => screen.screenId));
+    expect(packageJson.ontologyHarness.client.id).toBe(KNOWLEDGE_UI_PLUGIN_ID);
+    expect(packageJson.ontologyHarness.client.entry).toBe(knowledgeClientManifest.entry);
+    expect(packageJson.ontologyHarness.client.screens).toEqual(knowledgeClientManifest.screens.map((screen) => screen.screenId));
   });
 
   it('exports["./client"].default 指向浏览器产物，Node 侧 import 仍指向 tsc 产物', () => {
     const clientExport = packageJson.exports['./client'] as Record<string, string>;
     expect(clientExport['default']).toBe('./' + BROWSER_ENTRY_RELATIVE);
-    expect(clientExport['import']).toBe(knowledgeClientManifest.entry);
     expect(knowledgeClientManifest.browserEntry).toBe('./' + BROWSER_ENTRY_RELATIVE);
     expect(CLIENT_MODULE_ID).toBe('@ontology-harness/ui-knowledge');
   });
 
   it('构建脚本同时产出 tsc 与浏览器产物', () => {
-    expect(packageJson.scripts['build']).toContain('scripts/build-client.mjs');
+    expect(packageJson.scripts['build']).toContain('scripts/bundle-package.mjs');
     expect(packageJson.scripts['build:client']).toBe('node scripts/build-client.mjs');
   });
 });
@@ -154,7 +154,7 @@ describe('workspace 源码精确映射（exact 而非前缀）', () => {
 describe('cordis 挂载入口（Node barrel）', () => {
   it('包根必须导出 default 插件对象，否则 registry.plugin 判 invalid plugin', () => {
     const plugin = (nodeBarrel as { default?: { name: string; apply: unknown } }).default;
-    expect(plugin).toBe(uiKnowledgePlugin);
+    expect(plugin).toBe(uiKnowledgeHostPlugin);
     expect(plugin?.name).toBe(KNOWLEDGE_UI_PLUGIN_ID);
     expect(typeof plugin?.apply).toBe('function');
   });

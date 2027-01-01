@@ -35,6 +35,10 @@ export interface ComponentKit {
   readonly FailureNotice: unknown;
   readonly StateDot: unknown;
   readonly Pill: unknown;
+  /** 官方页面级页签；缺省时渲染器回落为自有次级导航 */
+  readonly SegmentedTabs?: unknown;
+  /** 官方只读状态徽章；缺省时渲染纯文本 */
+  readonly Tag?: unknown;
 }
 
 /** 行动点结果：与既有控制器 UiActionResult 结构一致，避免跨包反向依赖。 */
@@ -186,7 +190,8 @@ export type {
 export interface PanelDeps {
   readonly react: ReactLike;
   readonly kit: ComponentKit;
-  readonly contribution: unknown;
+  /** 已由调用方预先挂载时省略；缺省由 mountPanel 负责挂载与撤收 */
+  readonly contribution?: unknown;
   /** 可注入的 hash 宿主；缺省用真实浏览器 window */
   readonly hashHost?: HashHost;
 }

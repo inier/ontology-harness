@@ -67,8 +67,8 @@ const insertedRows = patch.flatMap((operation) => operation.insert ?? []);
 describe('DSH 组合包声明一致性', () => {
   it('bundle id 与 package.json dsh.bundle 一致，插件清单逐项相同', () => {
     expect(ONTOLOGY_HARNESS_BUNDLE_ID).toBe('ontology-harness');
-    expect(bundleJson.dsh.bundle.id).toBe(ontologyHarnessBundle.id);
-    expect(bundleJson.dsh.bundle.plugins).toEqual([...ontologyHarnessBundle.plugins]);
+    expect(bundleJson.ontologyHarness.bundle.id).toBe(ontologyHarnessBundle.id);
+    expect(bundleJson.ontologyHarness.bundle.plugins).toEqual([...ontologyHarnessBundle.plugins]);
     expect(bundleJson.name).toBe('@ontology-harness/ontology-harness-bundle');
   });
 
@@ -113,9 +113,9 @@ describe('DSH 组合包声明一致性', () => {
   });
 
   it('Host 插件 manifest 声明的服务键与工具清单与实现一致', () => {
-    expect(hostJson.dsh.plugin.id).toBe(ONTOLOGY_PLUGIN_NAME);
-    expect(hostJson.dsh.plugin.runtime).toBe('host');
-    expect(hostJson.dsh.plugin.provides).toEqual([ONTOLOGY_SERVICE_KEY]);
+    expect(hostJson.ontologyHarness.plugin.id).toBe(ONTOLOGY_PLUGIN_NAME);
+    expect(hostJson.ontologyHarness.plugin.runtime).toBe('host');
+    expect(hostJson.ontologyHarness.plugin.provides).toEqual([ONTOLOGY_SERVICE_KEY]);
     const store = createMemoryStore();
     const registered: ToolDefinitionLike[] = [];
     const ctx: CordisContextLike = {
@@ -123,13 +123,13 @@ describe('DSH 组合包声明一致性', () => {
       tools: { register: (tool) => registered.push(tool) },
     };
     createOntologyPlugin({ store }).apply(ctx);
-    expect(hostJson.dsh.plugin.tools).toEqual(registered.map((tool) => tool.name));
+    expect(hostJson.ontologyHarness.plugin.tools).toEqual(registered.map((tool) => tool.name));
   });
 
   it('Client 插件 manifest 的入口与代码清单一致', () => {
-    expect(clientJson.dsh.client.id).toBe(ONTOLOGY_UI_PLUGIN_ID);
-    expect(clientJson.dsh.client.runtime).toBe('client');
-    expect(clientJson.dsh.client.entry).toBe(ontologyClientManifest.entry);
+    expect(clientJson.ontologyHarness.client.id).toBe(ONTOLOGY_UI_PLUGIN_ID);
+    expect(clientJson.ontologyHarness.client.runtime).toBe('client');
+    expect(clientJson.ontologyHarness.client.entry).toBe(ontologyClientManifest.entry);
   });
 });
 

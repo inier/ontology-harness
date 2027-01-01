@@ -4,23 +4,45 @@
   "private": true,
   "type": "module",
   "description": "技能管理域 Host 服务插件包：技能来源登记与启停、技能导入与版本切换、调用策略、启用/停用（LJ-08 联动 B-06）、下架（R-02）与删除、REP-03 查询导出，并向 DSH ctx.skills 注册唯一自定义 provider",
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
+  "main": "./lib/index.js",
+  "types": "./lib/types/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
-    }
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
   },
   "files": [
-    "dist",
+    "lib",
+    "src",
     "README.md"
   ],
-  "dsh": {
+  "peerDependencies": {
+    "@deepseek-ai/dsh": "*"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "build": "tsc -b && node ../../../scripts/bundle-package.mjs",
+    "typecheck": "tsc -b",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ontology-harness/contracts": "workspace:*"
+  },
+  "engines": {
+    "dsh": ">=0.4.0-rc.2 <0.5.0"
+  },
+  "ontologyHarness": {
     "plugin": {
       "id": "skill-management",
       "runtime": "host",
-      "entry": "./dist/plugin.js",
+      "entry": "./lib/index.js",
       "provides": [
         "skillsManagement"
       ],
@@ -36,21 +58,5 @@
         "skill_catalog_export"
       ]
     }
-  },
-  "peerDependencies": {
-    "@deepseek-ai/dsh": "*"
-  },
-  "peerDependenciesMeta": {
-    "@deepseek-ai/dsh": {
-      "optional": true
-    }
-  },
-  "scripts": {
-    "build": "tsc -b",
-    "typecheck": "tsc -b",
-    "test": "vitest run"
-  },
-  "dependencies": {
-    "@ontology-harness/contracts": "workspace:*"
   }
 }

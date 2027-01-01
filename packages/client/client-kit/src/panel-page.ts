@@ -1,3 +1,4 @@
+import styles from './styles.module.css';
 import { renderScreen, type RenderHandlers, type Translate } from './screen-renderer.js';
 import { panelStatus, type PanelStore } from './store.js';
 import { serializePanelContext, writePanelHash } from './routing.js';
@@ -101,7 +102,7 @@ export function createPanelPage(input: PanelPageInput): () => VNode {
     };
 
     const leaves = panel.menu.children ?? [];
-    const subnav = h('nav', { className: 'oh-subnav', 'aria-label': t('panel.subnav'), 'data-panel-id': panel.panelId },
+    const fallbackSubnav = (): VNode => h('nav', { className: `${styles.subnav} ${styles.subnavFallback}`, 'aria-label': t('panel.subnav'), 'data-panel-id': panel.panelId },
       ...leaves.map((leaf) => h(kit.Button, {
         key: leaf.menuId,
         type: 'button',
@@ -112,9 +113,27 @@ export function createPanelPage(input: PanelPageInput): () => VNode {
         onClick: () => { selectScreen(leaf.screenRef); },
       }, leaf.name)),
     );
+    const subnav = leaves.length === 0
+      ? null
+      : kit.SegmentedTabs === undefined
+        ? fallbackSubnav()
+        : h(kit.SegmentedTabs, {
+            items: leaves.map((leaf) => ({
+              value: leaf.screenRef,
+              label: leaf.name,
+              id: `${panel.panelId}-${leaf.menuId}`,
+              panelId: `${panel.panelId}-${leaf.menuId}-panel`,
+            })),
+            value: store.current(),
+            onChange: (next: string) => {
+              if (next !== store.current()) selectScreen(next);
+            },
+            label: t('panel.subnav'),
+            className: styles.subnav,
+          });
 
     if (adapter === undefined || spec === undefined) {
-      return h('div', { className: 'oh-panel', 'data-panel-id': panel.panelId }, subnav,
+      return h('div', { className: styles.panel, 'data-panel-id': panel.panelId }, subnav,
         h(kit.FailureNotice, { message: `界面 ${screenId} 未接线`, role: 'alert', 'data-status': 'error' }));
     }
 
@@ -242,8 +261,8 @@ export function createPanelPage(input: PanelPageInput): () => VNode {
       },
     };
 
-    return h('div', { className: 'oh-panel', 'data-panel-id': panel.panelId },
-      h('header', { className: 'oh-panel-header' }, h('h1', null, spec.name)),
+    return h('div', { className: styles.panel, 'data-panel-id': panel.panelId },
+      h('header', { className: styles.panelHeader }, h('h1', null, spec.name)),
       subnav,
       renderScreen({
         h,

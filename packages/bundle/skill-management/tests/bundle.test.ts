@@ -146,8 +146,8 @@ const insertedRows = patch.flatMap((operation) => operation.insert ?? []);
 describe('技能管理域 DSH 组合包声明一致性', () => {
   it('bundle id 与 package.json dsh.bundle 一致，插件清单逐项相同', () => {
     expect(SKILL_MANAGEMENT_BUNDLE_ID).toBe('skill-management');
-    expect(bundleJson.dsh.bundle.id).toBe(skillManagementBundle.id);
-    expect(bundleJson.dsh.bundle.plugins).toEqual([...skillManagementBundle.plugins]);
+    expect(bundleJson.ontologyHarness.bundle.id).toBe(skillManagementBundle.id);
+    expect(bundleJson.ontologyHarness.bundle.plugins).toEqual([...skillManagementBundle.plugins]);
     expect(bundleJson.name).toBe('@ontology-harness/skill-management-bundle');
   });
 
@@ -192,11 +192,11 @@ describe('技能管理域 DSH 组合包声明一致性', () => {
   });
 
   it('Host 插件 manifest 声明的服务键与 9 个工具清单与实现一致', () => {
-    expect(hostJson.dsh.plugin.id).toBe(SKILL_PLUGIN_NAME);
-    expect(hostJson.dsh.plugin.runtime).toBe('host');
-    expect(hostJson.dsh.plugin.provides).toEqual([SKILL_SERVICE_KEY]);
+    expect(hostJson.ontologyHarness.plugin.id).toBe(SKILL_PLUGIN_NAME);
+    expect(hostJson.ontologyHarness.plugin.runtime).toBe('host');
+    expect(hostJson.ontologyHarness.plugin.provides).toEqual([SKILL_SERVICE_KEY]);
     const host = mountSkillHost();
-    expect(hostJson.dsh.plugin.tools).toEqual(host.tools.map((tool) => tool.name));
+    expect(hostJson.ontologyHarness.plugin.tools).toEqual(host.tools.map((tool) => tool.name));
     expect(host.tools).toHaveLength(9);
     expect(host.tools.every((tool) => tool.name.startsWith('skill_'))).toBe(true);
   });
@@ -208,15 +208,15 @@ describe('技能管理域 DSH 组合包声明一致性', () => {
   });
 
   it('Client 插件 manifest 的 web 平台、入口、菜单与屏幕清单与代码一致', () => {
-    expect(clientJson.dsh.client.id).toBe(SKILL_UI_PLUGIN_ID);
+    expect(clientJson.ontologyHarness.client.id).toBe(SKILL_UI_PLUGIN_ID);
     expect(clientJson.dsh.client.platform).toBe('web');
     expect(clientJson.dsh.client.platform).toBe(skillClientManifest.platform);
-    expect(clientJson.dsh.client.runtime).toBe('client');
-    expect(clientJson.dsh.client.entry).toBe(skillClientManifest.entry);
-    expect(clientJson.exports['./client']?.import).toBe(skillClientManifest.entry);
+    expect(clientJson.ontologyHarness.client.runtime).toBe('client');
+    expect(clientJson.ontologyHarness.client.entry).toBe(skillClientManifest.entry);
+    expect(clientJson.exports['./client']?.default).toBe(skillClientManifest.entry);
     expect(clientJson.exports['./client']?.default).toBe(skillClientManifest.browserEntry);
-    expect(clientJson.dsh.client.menus).toEqual(skillClientManifest.menus.map((menu) => menu.menuId));
-    expect(clientJson.dsh.client.screens).toEqual(SKILL_SCREENS.map((screen) => screen.screenId));
+    expect(clientJson.ontologyHarness.client.menus).toEqual(skillClientManifest.menus.map((menu) => menu.menuId));
+    expect(clientJson.ontologyHarness.client.screens).toEqual(SKILL_SCREENS.map((screen) => screen.screenId));
     expect(SKILL_SCREENS.map((screen) => screen.screenId)).toEqual([
       'frmSkillSourceList',
       'frmSkillList',

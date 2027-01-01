@@ -255,12 +255,12 @@ describe('cordis 挂载入口（Node barrel）', () => {
   it('package.json 插件声明与运行时注册台账逐字一致', () => {
     const fake = fakeCtx();
     createSkillPlugin({ store: createMemorySkillStore() }).apply(fake.ctx);
-    expect(packageJson.dsh.plugin.id).toBe(SKILL_PLUGIN_NAME);
-    expect(packageJson.dsh.plugin.runtime).toBe('host');
-    expect(packageJson.dsh.plugin.entry).toBe('./dist/plugin.js');
-    expect(packageJson.dsh.plugin.provides).toEqual([SKILL_SERVICE_KEY]);
-    expect(packageJson.dsh.plugin.tools).toHaveLength(9);
-    expect(fake.tools.map((tool) => tool.name).sort()).toEqual([...packageJson.dsh.plugin.tools].sort());
+    expect(packageJson.ontologyHarness.plugin.id).toBe(SKILL_PLUGIN_NAME);
+    expect(packageJson.ontologyHarness.plugin.runtime).toBe('host');
+    expect(packageJson.ontologyHarness.plugin.entry).toBe('./lib/index.js');
+    expect(packageJson.ontologyHarness.plugin.provides).toEqual([SKILL_SERVICE_KEY]);
+    expect(packageJson.ontologyHarness.plugin.tools).toHaveLength(9);
+    expect(fake.tools.map((tool) => tool.name).sort()).toEqual([...packageJson.ontologyHarness.plugin.tools].sort());
   });
 
   it('apply 输出工具与 provider 两条注册回执，含全部声明工具名', () => {
@@ -269,7 +269,7 @@ describe('cordis 挂载入口（Node barrel）', () => {
     expect(fake.logs).toHaveLength(2);
     const toolReceipt = fake.logs[0] as string;
     expect(toolReceipt).toContain(`${SKILL_PLUGIN_NAME}: registered tools: `);
-    for (const name of packageJson.dsh.plugin.tools) expect(toolReceipt).toContain(name);
+    for (const name of packageJson.ontologyHarness.plugin.tools) expect(toolReceipt).toContain(name);
     expect(fake.logs[1]).toBe(`${SKILL_PLUGIN_NAME}: registered skill provider: ${ONTOLOGY_SKILL_PROVIDER_NAME}`);
   });
 

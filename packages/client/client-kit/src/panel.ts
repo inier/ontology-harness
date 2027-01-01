@@ -159,7 +159,9 @@ export async function mountPanel(
   deps: PanelDeps,
 ): Promise<() => Promise<void>> {
   validatePanelSpec(spec);
-  const unmountRemote = await ctx.remote.$mount(deps.contribution);
+  const unmountRemote = deps.contribution === undefined
+    ? async () => {}
+    : await ctx.remote.$mount(deps.contribution);
   let ui: InjectHandle | undefined;
   try {
     // inject 同步抛错时 Remote 已挂载，必须与异步拒绝走同一条回收路径

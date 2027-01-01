@@ -30,11 +30,20 @@ export const BASELINE_EXTERNALS = ['react', '@deepseek-ai/dsh-client-ui-primitiv
  * 自有 workspace 源码（contracts、client-kit、Host 生成的 remote 客户端）全部内联，
  * 只有基线身份 React / 官方 primitives 经 require 向 module table 取，避免重复实例。
  */
-export function wrapClientFactory(moduleId, bundledCode) {
+export function wrapClientFactory(moduleId, bundledCode, cssText = '') {
   return [
     ';(function () {',
     "  'use strict';",
     `  var MODULE_ID = ${JSON.stringify(moduleId)};`,
+    ...(cssText === '' ? [] : [
+      `  var CSS_TEXT = ${JSON.stringify(cssText)};`,
+      "  if (typeof document !== 'undefined' && document.getElementById('ontology-harness-client-styles') === null) {",
+      "    var style = document.createElement('style');",
+      "    style.id = 'ontology-harness-client-styles';",
+      '    style.textContent = CSS_TEXT;',
+      '    document.head.appendChild(style);',
+      '  }',
+    ]),
     '  function factory(require) {',
     '    var module = { exports: {} };',
     '    var exports = module.exports;',
@@ -89,13 +98,17 @@ export async function buildClientBundle({ packageDir = PACKAGE_DIR } = {}) {
     target: 'es2022',
     legalComments: 'none',
     logLevel: 'silent',
+    outdir: path.join(packageDir, 'lib'),
+    entryNames: 'client',
+    loader: { '.module.css': 'local-css' },
     external: BASELINE_EXTERNALS,
     plugins: [workspaceSources()],
     alias: { '@ontology-harness/contracts': CONTRACTS_ENTRY },
   });
-  const output = result.outputFiles[0];
+  const output = result.outputFiles.find((file) => file.path.endsWith('.js'));
   if (!output) throw new Error('esbuild 未产出 Client 浏览器产物');
-  return wrapClientFactory(CLIENT_MODULE_ID, output.text);
+  const cssText = result.outputFiles.find((file) => file.path.endsWith('.css'))?.text ?? '';
+  return wrapClientFactory(CLIENT_MODULE_ID, output.text, cssText);
 }
 
 export async function writeClientBundle(options = {}) {

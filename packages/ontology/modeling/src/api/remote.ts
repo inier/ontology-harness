@@ -1,38 +1,44 @@
-import { Remote, RemoteError, TypertRemoteService, principalOf } from '@deepseek-ai/dsh-typert-protocol';
+import {
+  Remote,
+  RemoteError,
+  TypertRemoteService,
+  principalOf } from '@deepseek-ai/dsh-typert-protocol';
 import type { Context } from '@deepseek-ai/cordis';
 import {
   DomainError,
   ERROR_CODES,
   isDomainError,
   ONTOLOGY_REMOTE_NAMESPACE,
-  type ArchiveModelView,
-  type AssetExportCommand,
-  type AssetExportView,
-  type AssetQueryCommand,
-  type AssetQueryView,
-  type ClientActorView,
-  type CordisContextLike,
-  type CreateModelCommand,
-  type DeleteDraftView,
-  type ExportYamlCommand,
-  type ExportYamlView,
-  type ImportYamlCommand,
-  type ImportYamlView,
-  type ModelRefCommand,
-  type OntologyClientGateway,
-  type OntologyModelView,
-  type OntologyReleaseView,
-  type OntologyValidationView,
-  type PageCommand,
-  type PagedView,
-  type PublishModelCommand,
-  type PublishModelView,
-  type ReleaseQueryCommand,
-  type ReleaseTransitionCommand,
-  type ReleaseTransitionView,
-  type SaveElementsCommand,
-  type UpdateModelCommand,
 } from '@ontology-harness/contracts';
+import type {
+  ArchiveModelView,
+  AssetExportCommand,
+  AssetExportView,
+  AssetQueryCommand,
+  AssetQueryView,
+  ClientActorView,
+  CordisContextLike,
+  CreateModelCommand,
+  DeleteDraftView,
+  ExportYamlCommand,
+  ExportYamlView,
+  ImportYamlCommand,
+  ImportYamlView,
+  ModelRefCommand,
+  OntologyClientGateway,
+  OntologyModelView,
+  OntologyReleaseView,
+  OntologyValidationView,
+  PageCommand,
+  PagedView,
+  PublishModelCommand,
+  PublishModelView,
+  ReleaseQueryCommand,
+  ReleaseTransitionCommand,
+  ReleaseTransitionView,
+  SaveElementsCommand,
+  UpdateModelCommand,
+} from '@ontology-harness/contracts/types';
 import type { ActorContext } from '../dtos/index.js';
 import { DEFAULT_PLUGIN_ACTOR, ONTOLOGY_SERVICE_KEY } from '../plugin.js';
 import { createOntologyClientGateway } from './client-gateway.js';
@@ -70,7 +76,7 @@ export class OntologyRemoteController extends TypertRemoteService {
     // TypertRemoteService 的构造函数是 protected，ConstructorParameters 取不到首参类型；
     // 上游首参是 cordis Context，本仓按结构化 CordisContextLike 传参，只在此边界断言。
     super(ctx as unknown as Context, 'ontologyRemote', {
-      namespace: ONTOLOGY_REMOTE_NAMESPACE,
+      namespace: 'ontology',
     });
     // 构造期不解析服务：门面可能先于 ontology Host 插件装载，服务解析推迟到逐调用。
     this.hostCtx = ctx;
