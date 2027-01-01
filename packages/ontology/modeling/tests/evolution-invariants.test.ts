@@ -241,6 +241,47 @@ describe('OntologyApi.saveEvolution 演化标记维护', () => {
     expect(stored?.evolution).toEqual({ aliases: ['vendorName'] });
   });
 
+  it('整表保存新增元素时可直接携带演化标记', () => {
+    api.saveElements(ACTOR, {
+      modelCode,
+      elementDefinitions: [
+        ...VALID_ELEMENTS,
+        {
+          elementType: '属性类型',
+          elementKey: 'materialSpec',
+          elementName: '物料规格',
+          parentDefKey: 'Material',
+          definitionContent: '物料规格属性',
+          evolution: { aliases: ['spec'], changeSummary: '新增规格属性' },
+        },
+      ],
+    });
+    const stored = store.models
+      .list()[0]
+      ?.elementDefinitions.find((item) => item.elementKey === 'materialSpec');
+    expect(stored?.evolution).toEqual({ aliases: ['spec'], changeSummary: '新增规格属性' });
+  });
+
+  it('整表保存给空演化对象时清除既有标记', () => {
+    api.saveEvolution(ACTOR, {
+      modelCode,
+      elementType: '属性类型',
+      elementKey: 'supplierName',
+      evolution: { aliases: ['vendorName'] },
+    });
+    api.saveElements(ACTOR, {
+      modelCode,
+      elementDefinitions: VALID_ELEMENTS.map((item) =>
+        item.elementKey === 'supplierName' ? { ...item, evolution: {} } : item,
+      ),
+    });
+    const stored = store.models
+      .list()[0]
+      ?.elementDefinitions.find((item) => item.elementKey === 'supplierName');
+    expect(stored?.evolution).toBeUndefined();
+    expect(Object.hasOwn(stored ?? {}, 'evolution')).toBe(false);
+  });
+
   it('EVO-01/02/03 违规时整体不写入，错误码与中文提示透传', () => {
     api.saveEvolution(ACTOR, {
       modelCode,
