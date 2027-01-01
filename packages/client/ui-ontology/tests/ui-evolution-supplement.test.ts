@@ -559,4 +559,32 @@ describe('演化增补控制器', () => {
     expect(controller.actionIdOfElement('supOntoImpact', 'grdImpactApps')).toBeUndefined();
     expect(controller.supplements).toBe(ONTOLOGY_EVOLUTION_SUPPLEMENTS);
   });
+
+  it('字段暂存值参与渲染与提交，保存成功后清空暂存', () => {
+    controller.selectModel('MDL_1');
+    controller.selectElement('函数', 'vendorLabel');
+    controller.setEvolutionValue('aliases', 'supplierLabel');
+    controller.setEvolutionValue('changeSummary', '标识重命名');
+    expect(controller.renderStateOf('supOntoEvolution').values).toMatchObject({
+      elementKey: 'vendorLabel',
+      aliases: 'supplierLabel',
+      changeSummary: '标识重命名',
+    });
+    expect(controller.invoke('actOntoEvolutionSave', {}).ok).toBe(true);
+    expect(fake.saved[0]?.evolution).toEqual({
+      aliases: ['supplierLabel'],
+      changeSummary: '标识重命名',
+    });
+    expect(controller.state().evolutionValues).toEqual({});
+  });
+
+  it('给出合法元素类型但未选元素时仍提示选择元素', () => {
+    controller.selectModel('MDL_1');
+    expect(controller.invoke('actOntoEvolutionSave', { elementType: '函数' })).toMatchObject({
+      ok: false,
+      code: ERROR_CODES.REQUIRED_FIELD_MISSING,
+      message: '请选择要维护演化标记的元素',
+    });
+    expect(fake.calls).toEqual([]);
+  });
 });

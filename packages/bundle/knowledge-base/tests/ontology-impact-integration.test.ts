@@ -293,6 +293,25 @@ describe('组合根装配真实知识库只读端口', () => {
     ]);
   });
 
+  it('对象实例未带摘要时回退取链接实例的首个非空摘要', () => {
+    const isolated = createMemoryKnowledgeStore();
+    isolated.knowledgeBases.insert(kb('KB_L', '仅链接带摘要知识库', { ontologyModelCode: modelCode }));
+    isolated.objectInstances.insert(
+      objectInstance('OBJ_L', 'KB_L', { modelCode, ontologyReleaseId: releaseV1Code }),
+    );
+    isolated.linkInstances.insert(
+      linkInstance('LNK_L', 'KB_L', { ontologyReleaseId: releaseV1Code, schemaDigest: 'digest-link' }),
+    );
+    expect(new KnowledgeOntologyImpactQueryAdapter(isolated).listInstanceReleaseUsage(modelCode)).toEqual([
+      {
+        ontologyReleaseId: releaseV1Code,
+        schemaDigest: 'digest-link',
+        objectInstanceCount: 1,
+        linkInstanceCount: 1,
+      },
+    ]);
+  });
+
   it('未装配端口时退回空实现：两段不可用且不伪造计数', () => {
     const isolatedStore = createMemoryStore();
     const isolatedApi = new OntologyApi(isolatedStore);
