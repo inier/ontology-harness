@@ -16,10 +16,11 @@ export interface PanelPageInput extends PanelDeps {
   readonly store: PanelStore;
 }
 
-/** 面板层弹窗的本地态：只收集入参，不写控制器 */
+/** 面板层弹窗的本地态：只收集入参，不写控制器；error 承载提交前必填校验的中文原文 */
 interface OpenActionDialog {
   readonly dialog: PanelActionDialog;
   readonly values: Readonly<Record<string, string>>;
+  readonly error?: string;
 }
 
 export function errorMessage(error: unknown): string {
@@ -40,6 +41,9 @@ export function createPanelPage(input: PanelPageInput): () => VNode {
     react.useSyncExternalStore(store.subscribe, store.version, store.version);
     const [popupElementId, setPopupElementId] = react.useState<string | undefined>(undefined);
     const [actionDialog, setActionDialog] = react.useState<OpenActionDialog | undefined>(undefined);
+    // 取消/切屏后迟到的提交点击不得再按旧渲染的弹窗快照提交，故提交读最新本地态
+    const [dialogRef] = react.useState<{ current: OpenActionDialog | undefined }>(() => ({ current: undefined }));
+    dialogRef.current = actionDialog;
     // 撤收后在途行动点不得再写 store：与取数 effect 的 alive 守卫同口径
     const [liveness] = react.useState(() => ({ alive: true }));
     const screenId = store.current();
@@ -172,12 +176,26 @@ export function createPanelPage(input: PanelPageInput): () => VNode {
         );
       },
       submitActionDialog() {
-        const open = actionDialog;
+        const open = dialogRef.current;
         if (open === undefined) return;
-        setActionDialog(undefined);
+        // 必填判定与控制器 requireText 同口径（trim 后为空即缺项）；缺项不提交、不关弹窗，
+        // 提示复用必填入参映射里的中文原文，不新造文案。
+        const missing = open.dialog.fields.find(
+          (field) => field.required && (open.values[field.binding] ?? '').trim() === '',
+        );
+        if (missing !== undefined) {
+          const requirement = panel
+            .actionInputs(screenId, open.dialog.actionId)
+            .find((item) => item.binding === missing.binding);
+          setActionDialog({ ...open, error: requirement?.message ?? missing.label });
+          return;
+        }
         run(async () => {
           const result = await adapter.invoke(open.dialog.actionId, open.values);
-          if (liveness.alive) store.notify(result.message, result.ok);
+          if (!liveness.alive) return;
+          store.notify(result.message, result.ok);
+          // 成功才关闭；失败保留弹窗与已填值，错误经既有 notify/fail 通道呈现
+          if (result.ok) setActionDialog(undefined);
         });
       },
       closeActionDialog() {

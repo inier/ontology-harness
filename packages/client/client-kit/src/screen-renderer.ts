@@ -64,6 +64,7 @@ export interface RenderInput {
   readonly actionDialog?: {
     readonly dialog: PanelActionDialog;
     readonly values: Readonly<Record<string, string>>;
+    readonly error?: string;
   };
   readonly t: Translate;
 }
@@ -440,7 +441,11 @@ function actionDialog(input: RenderInput): VNode {
         onClick: handlers.closeActionDialog,
       }, declared.cancelLabel),
     ),
-  }, ...declared.fields.map((field) => actionDialogField(input, declared, field, values)));
+  }, ...declared.fields.map((field) => actionDialogField(input, declared, field, values)),
+    ...(open.error === undefined
+      ? []
+      : [h(kit.FailureNotice, { message: open.error, role: 'alert', 'data-action-dialog-error': 'true' })]),
+  );
 }
 
 function statusBanner(input: RenderInput): VNode {

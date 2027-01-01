@@ -335,11 +335,14 @@ describe('面板层参数弹窗', () => {
 
     (collectNodes(renderer.tree(), dialogField('releaseVersionNo'))[0]?.props['onChange'] as (event: { target: { value: string } }) => void)({ target: { value: 'v1.0.0' } });
     (collectNodes(renderer.tree(), dialogField('releaseNote'))[0]?.props['onChange'] as (event: { target: { value: string } }) => void)({ target: { value: '首次发布' } });
+    (collectNodes(renderer.tree(), (node) => node.props['data-upload-for'] === 'actEdit:yamlText')[0]?.props['onChange'] as (event: { target: { files: { text(): Promise<string> }[] } }) => void)({
+      target: { files: [{ text: async () => 'elements: []' }] },
+    });
     await renderer.settle();
     click((node) => node.props['data-action-dialog-submit'] === 'true');
     await renderer.settle();
     expect(adapters[0]?.calls).toContain('invoke:actEdit');
-    expect(adapters[0]?.lastInvokeForm).toEqual({ releaseVersionNo: 'v1.0.0', releaseNote: '首次发布' });
+    expect(adapters[0]?.lastInvokeForm).toEqual({ releaseVersionNo: 'v1.0.0', releaseNote: '首次发布', yamlText: 'elements: []' });
     expect(collectNodes(renderer.tree(), dialogNode)).toHaveLength(0);
     expect(nodeText(collectNodes(renderer.tree(), (node) => node.props['data-result'] === 'ok')[0])).toBe('操作成功');
     renderer.unmount();
@@ -354,13 +357,14 @@ describe('面板层参数弹窗', () => {
     expect(upload?.type).toBe('input');
     expect(upload?.props['type']).toBe('file');
     expect(upload?.props['accept']).toBe('.yaml,.yml');
+    (collectNodes(renderer.tree(), dialogField('releaseVersionNo'))[0]?.props['onChange'] as (event: { target: { value: string } }) => void)({ target: { value: 'v1.0.0' } });
     (upload?.props['onChange'] as (event: { target: { files: { text(): Promise<string> }[] } }) => void)({
       target: { files: [{ text: async () => 'elements: []' }] },
     });
     await renderer.settle();
     click((node) => node.props['data-action-dialog-submit'] === 'true');
     await renderer.settle();
-    expect(adapters[0]?.lastInvokeForm).toEqual({ yamlText: 'elements: []' });
+    expect(adapters[0]?.lastInvokeForm).toEqual({ releaseVersionNo: 'v1.0.0', yamlText: 'elements: []' });
     renderer.unmount();
 
     const failing = setup({ panel: DIALOG_PANEL });
@@ -406,6 +410,133 @@ describe('面板层参数弹窗', () => {
   });
 });
 
+describe('面板层弹窗提交前校验与失败保留（CR 非阻塞②③）', () => {
+  type Harness = ReturnType<typeof setup>;
+  const submitButton = (node: RecordedNode) => node.props['data-action-dialog-submit'] === 'true';
+  const dialogError = (node: RecordedNode) => node.props['data-action-dialog-error'] === 'true';
+
+  const openDialog = async (h: Harness): Promise<void> => {
+    await h.renderer.settle();
+    h.click((node) => node.props['data-action-id'] === 'actEdit' && node.props['data-row-index'] === 0);
+    await h.renderer.settle();
+  };
+  const fill = (h: Harness, binding: string, value: string): void => {
+    const node = collectNodes(h.renderer.tree(), dialogField(binding))[0];
+    (node?.props['onChange'] as (event: { target: { value: string } }) => void)({ target: { value } });
+  };
+  const upload = (h: Harness, text: string): void => {
+    const node = collectNodes(h.renderer.tree(), (item) => item.props['data-upload-for'] === 'actEdit:yamlText')[0];
+    (node?.props['onChange'] as (event: { target: { files: { text(): Promise<string> }[] } }) => void)({
+      target: { files: [{ text: async () => text }] },
+    });
+  };
+
+  it('必填项缺失时不提交不关弹窗，就地给出必填入参映射的中文原文', async () => {
+    const h = setup({ panel: DIALOG_PANEL });
+    await openDialog(h);
+    fill(h, 'releaseNote', '只填了非必填项');
+    await h.renderer.settle();
+    h.click(submitButton);
+    await h.renderer.settle();
+    expect(h.adapters[0]?.calls).not.toContain('invoke:actEdit');
+    expect(collectNodes(h.renderer.tree(), dialogNode)).toHaveLength(1);
+    expect(collectNodes(h.renderer.tree(), dialogError)[0]?.props['message']).toBe('发布版本号不能为空');
+    expect(collectNodes(h.renderer.tree(), dialogField('releaseNote'))[0]?.props['value']).toBe('只填了非必填项');
+    h.renderer.unmount();
+  });
+
+  it('改值即清旧提示，仍缺的下一项按各自原文提示，补齐后才提交并关闭', async () => {
+    const h = setup({ panel: DIALOG_PANEL });
+    await openDialog(h);
+    h.click(submitButton);
+    await h.renderer.settle();
+    expect(collectNodes(h.renderer.tree(), dialogError)[0]?.props['message']).toBe('发布版本号不能为空');
+    fill(h, 'releaseVersionNo', 'v1.0.0');
+    await h.renderer.settle();
+    expect(collectNodes(h.renderer.tree(), dialogError)).toHaveLength(0);
+    h.click(submitButton);
+    await h.renderer.settle();
+    expect(collectNodes(h.renderer.tree(), dialogError)[0]?.props['message']).toBe('导入内容不能为空');
+    expect(h.adapters[0]?.calls).not.toContain('invoke:actEdit');
+    upload(h, 'elements: []');
+    await h.renderer.settle();
+    h.click(submitButton);
+    await h.renderer.settle();
+    expect(h.adapters[0]?.calls).toContain('invoke:actEdit');
+    expect(collectNodes(h.renderer.tree(), dialogNode)).toHaveLength(0);
+    h.renderer.unmount();
+  });
+
+  it('纯空白按缺项处理，与控制器 requireText 同口径', async () => {
+    const h = setup({ panel: DIALOG_PANEL });
+    await openDialog(h);
+    fill(h, 'releaseVersionNo', '   ');
+    upload(h, 'elements: []');
+    await h.renderer.settle();
+    h.click(submitButton);
+    await h.renderer.settle();
+    expect(h.adapters[0]?.calls).not.toContain('invoke:actEdit');
+    expect(collectNodes(h.renderer.tree(), dialogError)[0]?.props['message']).toBe('发布版本号不能为空');
+    h.renderer.unmount();
+  });
+
+  it('提交返回失败时保留弹窗与已填值，消息走既有结果通道', async () => {
+    const h = setup({ panel: DIALOG_PANEL });
+    const adapter = h.adapters[0];
+    if (adapter !== undefined) {
+      adapter.invokeOk = false;
+      adapter.invokeMessage = '发布版本号已存在';
+    }
+    await openDialog(h);
+    fill(h, 'releaseVersionNo', 'v1.0.0');
+    upload(h, 'elements: []');
+    await h.renderer.settle();
+    h.click(submitButton);
+    await h.renderer.settle();
+    expect(adapter?.calls).toContain('invoke:actEdit');
+    expect(collectNodes(h.renderer.tree(), dialogNode)).toHaveLength(1);
+    expect(collectNodes(h.renderer.tree(), dialogField('releaseVersionNo'))[0]?.props['value']).toBe('v1.0.0');
+    expect(nodeText(collectNodes(h.renderer.tree(), (node) => node.props['data-result'] === 'failed')[0])).toBe('发布版本号已存在');
+    h.renderer.unmount();
+  });
+
+  it('提交抛异常时保留弹窗与已填值，错误进既有错误态', async () => {
+    const h = setup({ panel: DIALOG_PANEL });
+    await openDialog(h);
+    fill(h, 'releaseVersionNo', 'v1.0.0');
+    upload(h, 'elements: []');
+    await h.renderer.settle();
+    const adapter = h.adapters[0];
+    if (adapter !== undefined) {
+      adapter.invoke = async () => {
+        throw new Error('权限不足');
+      };
+    }
+    h.click(submitButton);
+    await h.renderer.settle();
+    expect(collectNodes(h.renderer.tree(), dialogNode)).toHaveLength(1);
+    expect(collectNodes(h.renderer.tree(), dialogField('releaseVersionNo'))[0]?.props['value']).toBe('v1.0.0');
+    expect(collectNodes(h.renderer.tree(), (node) => node.type === 'FailureNotice')[0]?.props['message']).toBe('权限不足');
+    h.renderer.unmount();
+  });
+
+  it('弹窗已关闭时改值与提交都安全无操作', async () => {
+    const h = setup({ panel: DIALOG_PANEL });
+    await openDialog(h);
+    const change = collectNodes(h.renderer.tree(), dialogField('releaseVersionNo'))[0]?.props['onChange'] as (event: { target: { value: string } }) => void;
+    const submit = collectNodes(h.renderer.tree(), submitButton)[0]?.props['onClick'] as () => void;
+    h.click((node) => node.props['data-action-dialog-cancel'] === 'true');
+    await h.renderer.settle();
+    expect(collectNodes(h.renderer.tree(), dialogNode)).toHaveLength(0);
+    expect(() => { change({ target: { value: '迟到改值' } }); }).not.toThrow();
+    expect(() => { submit(); }).not.toThrow();
+    await h.renderer.settle();
+    expect(h.adapters[0]?.calls).not.toContain('invoke:actEdit');
+    expect(collectNodes(h.renderer.tree(), dialogNode)).toHaveLength(0);
+    h.renderer.unmount();
+  });
+});
+
 describe('撤收后的存活守卫', () => {
   it('行动点未决时撤收，resolve 后不再写 store', async () => {
     const { renderer, store, adapters, click } = setup();
@@ -448,5 +579,25 @@ describe('撤收后的存活守卫', () => {
     await Promise.resolve();
     expect(store.version()).toBe(version);
     expect(store.error()).toBeUndefined();
+  });
+});
+
+describe('最小 hook 运行时的收敛诊断（CR 非阻塞⑦）', () => {
+  it('settle() 超 24 轮仍未静止时抛可诊断错误，不静默返回', async () => {
+    const { react, mount } = createTestReact();
+    let unstable = true;
+    const renderer = mount(() => {
+      const [tick, setTick] = react.useState(0);
+      // 依赖 tick 的 effect 在 unstable 期间每轮都改状态，制造持续不收敛
+      react.useEffect(() => {
+        if (unstable) setTick(tick + 1);
+      }, [tick]);
+      return react.createElement('p', null, String(tick));
+    });
+    await expect(renderer.settle()).rejects.toThrowError(/settle\(\) 24 轮未静止/);
+    unstable = false;
+    await renderer.settle();
+    expect(nodeText(renderer.tree())).not.toBe('0');
+    renderer.unmount();
   });
 });

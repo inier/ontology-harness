@@ -79,7 +79,8 @@ export async function apply(ctx) {
 
 - `PanelSpec.contextKeys`：白名单。hash query 只解析白名单内的键，其余一律丢弃。
 - `PanelSpec.contextOf(screenId, view)`：本屏选中态 → 上下文；返回 `undefined` 表示本屏不贡献（保留既有值）。
-- `ScreenAdapter.activate?(context)`：本屏成为当前屏时按上下文取数，随后仍走 `refresh()`。
+- `ScreenAdapter.activate?(context)`：本屏成为当前屏时登记上下文，取数统一由随后的 `refresh()` 发起
+  （`activate` 内再取数会与 `refresh` 双取数）。
 - `PanelStore.context()/setContext()`：**切屏不清上下文**（与「切屏清 error/message」是两种语义）；
   同值不通知，异值整体替换并通知。
 - 取数 effect 的依赖键是 `[screenId, serializePanelContext(context)]`，上下文变化即重新取数。
@@ -102,8 +103,12 @@ export async function apply(ctx) {
   `<input type="file" accept=…>`，经 `file.text()` 读文本后写入弹窗值（只取文本，不落盘、不传二进制），
   读取失败走错误态并呈现 `panel.uploadFailed`。
 - DOM 标记：`data-action-dialog-for="<actionId>"`、`data-panel-layer="true"`、
-  `data-source-ref="<FUNC 编号>"`、`data-upload-for="<actionId>:<binding>"`，与规格弹窗的 `data-dialog-id` 区分。
-- 必填校验仍由控制器 `requireText` 出中文原文，弹窗不提前拦截、不改写文案。
+  `data-source-ref="<FUNC 编号>"`、`data-upload-for="<actionId>:<binding>"`，与规格弹窗的 `data-dialog-id` 区分；
+  提交前校验的提示另带 `data-action-dialog-error="true"`。
+- 提交前按 `actionInputs` 的必填声明就地校验（trim 后为空即缺项，与控制器 `requireText` 同口径）：
+  缺项不提交、不关弹窗，提示逐字复用映射里的中文原文，改值即清旧提示。控制器仍是最终校验方，文案不改写。
+- 提交返回 `ok=false` 或抛异常时保留弹窗与已填值，消息/错误走既有 `notify`/`fail` 通道，只有成功才关闭；
+  取消或切屏后迟到的提交点击读最新本地态，不按旧渲染的弹窗快照提交。
 
 ## 必填入参映射（`actionInputs`，必填声明）
 

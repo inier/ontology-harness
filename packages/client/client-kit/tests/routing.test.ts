@@ -137,6 +137,13 @@ describe('hash 携带的面板上下文', () => {
     expect(parsePanelHash(hash, '/fixture', ['modelCode', 'kbCode']).context).toEqual(context);
   });
 
+  it('键存在但值缺失时按空串序列化，不产出 undefined 字面量', () => {
+    // 运行时可能拿到「键在值不在」的上下文（外部 JS 调用方/解析结果），类型上不可表达故显式断言形态
+    const context = { modelCode: undefined, kbCode: 'K-1' } as unknown as PanelContext;
+    expect(serializePanelContext(context)).toBe('kbCode=K-1&modelCode=');
+    expect(formatPanelHash('/fixture', 'frmFixtureMaster', context)).toBe('#/fixture/frmFixtureMaster?kbCode=K-1&modelCode=');
+  });
+
   it('无上下文时不写 query，有上下文时写入并幂等', () => {
     expect(formatPanelHash('/fixture', 'frmFixtureMaster')).toBe('#/fixture/frmFixtureMaster');
     expect(formatPanelHash('/fixture', 'frmFixtureMaster', { modelCode: 'M-01' })).toBe('#/fixture/frmFixtureMaster?modelCode=M-01');

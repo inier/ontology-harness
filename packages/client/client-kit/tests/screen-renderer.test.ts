@@ -395,4 +395,32 @@ describe('面板层参数弹窗渲染', () => {
     const tree = renderScreen(input());
     expect(collectNodes(tree, (node) => node.props['data-panel-layer'] !== undefined)).toHaveLength(0);
   });
+
+  it('上传控件：空 files 不写值不报错，读取失败按拒绝值类型透传原文', async () => {
+    const trace = handlers();
+    const tree = renderScreen(input({ handlers: trace, actionDialog: { dialog: ACTION_DIALOG, values: {} } }));
+    const upload = collectNodes(tree, (node) => node.props['data-upload-for'] === 'actSave:yamlText')[0];
+    const onChange = upload?.props['onChange'] as (event: { target: { files?: readonly { text(): Promise<string> }[] | null } }) => void;
+    const flush = async (): Promise<void> => { await Promise.resolve(); await Promise.resolve(); };
+
+    // 取消文件选择时浏览器给空列表/null，缺 files 键也不能抛错
+    onChange({ target: { files: [] } });
+    onChange({ target: { files: null } });
+    onChange({ target: {} });
+    await flush();
+    expect(trace.calls).toEqual([]);
+
+    onChange({ target: { files: [{ text: async () => 'elements: []' }] } });
+    await flush();
+    expect(trace.calls).toEqual(['setActionDialogValue:yamlText=elements: []']);
+
+    onChange({ target: { files: [{ text: () => Promise.reject(new Error('文件过大')) }] } });
+    await flush();
+    expect(trace.calls.at(-1)).toBe('uploadFailed:读取上传文件失败：文件过大');
+
+    // 拒绝值不是 Error 时按 String 兜底，仍走既有 uploadFailed 通道
+    onChange({ target: { files: [{ text: () => Promise.reject('磁盘已满') }] } });
+    await flush();
+    expect(trace.calls.at(-1)).toBe('uploadFailed:读取上传文件失败：磁盘已满');
+  });
 });

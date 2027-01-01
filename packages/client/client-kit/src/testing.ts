@@ -206,6 +206,10 @@ export function createTestReact(): { react: ReactLike; mount(component: () => VN
             quiet = still ? quiet + 1 : 0;
             if (quiet >= 2) return;
           }
+          // 超轮不静默返回：未收敛若伪装成通过，后续断言就是在半途状态上做的
+          throw new Error(
+            `settle() 24 轮未静止：renders=${renders} pending=${String(pending)} flushScheduled=${String(flushScheduled)} pendingEffects=${pendingEffects.length}`,
+          );
         },
         unmount() {
           mounted = false;
