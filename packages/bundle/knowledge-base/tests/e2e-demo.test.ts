@@ -14,8 +14,8 @@ import { runKbDemo, type KbDemoReport, type KbDemoStep } from '../src/index.js';
 const outDir = mkdtempSync(join(tmpdir(), 'knowledge-base-demo-test-'));
 let report: KbDemoReport;
 
-beforeAll(() => {
-  report = runKbDemo(outDir);
+beforeAll(async () => {
+  report = await runKbDemo(outDir);
 });
 
 afterAll(() => {

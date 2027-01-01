@@ -4,28 +4,37 @@
   "private": true,
   "type": "module",
   "description": "技能管理域 Client 界面插件包：MU 菜单、S11~S13 完整屏幕规格、13 个行动点控制器与纯 TS 自包含 HTML 渲染器",
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
+  "main": "./lib/index.js",
+  "types": "./lib/types/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
     },
     "./client": {
-      "types": "./dist/client.d.ts",
-      "import": "./dist/client.js",
+      "types": "./lib/types/client.d.ts",
       "default": "./lib/client.js"
-    }
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
   },
-  "files": ["dist", "lib", "README.md"],
+  "files": [
+    "lib",
+    "src",
+    "README.md"
+  ],
   "dsh": {
     "client": {
-      "id": "ui-skill",
       "platform": "web",
-      "runtime": "client",
-      "entry": "./dist/client.js",
-      "menus": ["menu-skill"],
-      "screens": ["frmSkillSourceList", "frmSkillList", "frmSkillQuery"]
+      "inject": [
+        "@deepseek-ai/dsh-api-remote-access",
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-primitives",
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-sidebar"
+      ]
     }
   },
   "peerDependencies": {
@@ -37,7 +46,7 @@
     }
   },
   "scripts": {
-    "build": "tsc -b && node scripts/build-client.mjs",
+    "build": "tsc -b && node ../../../scripts/bundle-package.mjs",
     "build:client": "node scripts/build-client.mjs",
     "typecheck": "tsc -b",
     "test": "vitest run"
@@ -47,5 +56,23 @@
   },
   "devDependencies": {
     "esbuild": "^0.28.2"
+  },
+  "engines": {
+    "dsh": ">=0.4.0-rc.2 <0.5.0"
+  },
+  "ontologyHarness": {
+    "client": {
+      "id": "ui-skill",
+      "runtime": "client",
+      "entry": "./lib/client.js",
+      "menus": [
+        "menu-skill"
+      ],
+      "screens": [
+        "frmSkillSourceList",
+        "frmSkillList",
+        "frmSkillQuery"
+      ]
+    }
   }
 }

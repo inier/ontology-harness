@@ -9,7 +9,7 @@
   },
   "packageManager": "pnpm@11.25.0",
   "scripts": {
-    "build": "tsc -b && node packages/client/ui-ontology/scripts/build-client.mjs && node packages/client/ui-knowledge/scripts/build-client.mjs && node packages/client/ui-skill/scripts/build-client.mjs",
+    "build": "tsc -b && node scripts/generate-typert.mjs && node scripts/bundle-package.mjs --all",
     "typecheck": "tsc -b",
     "clean": "tsc -b --clean",
     "test": "pnpm -r test && pnpm test:platform",
@@ -22,12 +22,15 @@
     "platform:install": "node platform/install.mjs",
     "platform:start": "node platform/start.mjs",
     "platform:stop": "node platform/stop.mjs",
-    "platform:smoke": "node platform/smoke.mjs"
+    "platform:smoke": "node platform/smoke.mjs",
+    "platform:nav": "node platform/nav-lifecycle.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
     "@vitest/coverage-v8": "^3.2.4",
     "typescript": "^5.9.3",
-    "vitest": "^3.2.4"
+    "vitest": "^3.2.4",
+    "@deepseek-ai/dsh-typert-generator": "0.4.0-rc.2",
+    "esbuild": "^0.28.2"
   }
 }

@@ -7,6 +7,15 @@ export default defineConfig({
       '@ontology-harness/contracts': fileURLToPath(
         new URL('./packages/shared/contracts/src/index.ts', import.meta.url),
       ),
+      '@ontology-harness/client-kit/browser': fileURLToPath(
+        new URL('./packages/client/client-kit/src/browser-kit.ts', import.meta.url),
+      ),
+      '@ontology-harness/client-kit/testing': fileURLToPath(
+        new URL('./packages/client/client-kit/src/testing.ts', import.meta.url),
+      ),
+      '@ontology-harness/client-kit': fileURLToPath(
+        new URL('./packages/client/client-kit/src/index.ts', import.meta.url),
+      ),
       '@ontology-harness/ontology-modeling': fileURLToPath(
         new URL('./packages/ontology/modeling/src/index.ts', import.meta.url),
       ),
@@ -36,7 +45,11 @@ export default defineConfig({
       reportsDirectory: 'coverage',
       include: [
         'packages/*/*/src/**/*.ts',
+        // 两域同构的 Client 打包脚本与两个组合包的可运行入口都纳入取数，避免只测一侧造成口径不对称
         'packages/client/ui-ontology/scripts/build-client.mjs',
+        'packages/client/ui-knowledge/scripts/build-client.mjs',
+        'packages/bundle/knowledge-base/scripts/e2e.mjs',
+        'packages/bundle/ontology-harness/scripts/ui-demo.mjs',
         'platform/lib/**/*.mjs',
         'platform/*.mjs',
       ],

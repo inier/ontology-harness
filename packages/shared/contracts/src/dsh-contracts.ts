@@ -14,6 +14,16 @@
  */
 
 import type { SkillRegistryLike } from './dsh-skill-contracts.js';
+import type {
+  ClientContextLike,
+  EffectBody,
+  InjectHandle,
+  LayoutLike,
+  LocaleLike,
+  RemoteAccessLike,
+  SlotsLike,
+} from './client-runtime.js';
+import type { ClientRemoteLike } from './client-remote.js';
 
 /** 上游 ContentBlock 的 text 分支（dsh-llm `TextBlock`） */
 export interface ToolTextBlock {
@@ -61,14 +71,22 @@ export interface CordisContextLike {
   /**
    * Cordis 作用域副作用回收：生成器 yield 出的 disposer 在作用域销毁时执行。
    * 上游用法见 dsh-skill-filesystem `apply`：`ctx.effect(function* () { yield async () => ... }, label)`。
+   * 上游同样接受直接返回 disposer 的写法，故这里取两者的并集。
    */
-  effect?(callback: () => Iterator<() => unknown>, label?: string): void;
+  effect?(callback: () => EffectBody, label?: string): void;
+  /** 以下官方 Client seam 只在浏览器装载时齐备，Node 台账口径下缺席 */
+  readonly slots?: SlotsLike;
+  readonly locale?: LocaleLike;
+  readonly layout?: LayoutLike;
+  readonly remote?: ClientRemoteLike;
+  readonly remoteAccess?: RemoteAccessLike;
+  inject?(deps: readonly string[], callback: (ctx: ClientContextLike) => void): InjectHandle;
 }
 
 export interface HostPluginLike {
   readonly name: string;
   readonly inject?: readonly string[];
-  apply(ctx: CordisContextLike, config?: unknown): void;
+  apply(ctx: CordisContextLike, config?: unknown): void | Promise<void>;
 }
 
 /**

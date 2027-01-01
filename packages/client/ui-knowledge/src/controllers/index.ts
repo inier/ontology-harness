@@ -2,7 +2,7 @@ import {
   DomainError,
   ERROR_CODES,
   type ClientScreenSpec,
-  type KnowledgeClientGateway,
+  type KnowledgeClientGatewayPort,
 } from '@ontology-harness/contracts';
 import { createDataSourceListController, type DataSourceListController } from './data-source-list.js';
 import { createDocQueryController, type DocQueryController } from './doc-query.js';
@@ -28,17 +28,22 @@ export interface KnowledgeUiController {
     screenId: string,
     actionId: string,
     form?: Readonly<Record<string, unknown>>,
-  ): UiActionResult;
+  ): Promise<UiActionResult>;
 }
 
-/** 六屏统一入口：Client 只依赖 contracts 网关契约，Host 实现由宿主注入（C-03 包独立性） */
-export function createKnowledgeUiController(gateway: KnowledgeClientGateway): KnowledgeUiController {
-  const kbList = createKbListController(gateway);
-  const dataSourceList = createDataSourceListController(gateway);
-  const documentList = createDocumentListController(gateway);
-  const docQuery = createDocQueryController(gateway);
-  const searchTest = createSearchTestController(gateway);
-  const ontologyGraphQuery = createOntologyGraphQueryController(gateway);
+/**
+ * 六屏统一入口：Client 只依赖 contracts 网关契约，Host 实现由宿主注入（C-03 包独立性）。
+ * 网关端口放宽为 Awaitable；构造期刷新走 await，进程内同步网关与浏览器 Remote 网关都可用。
+ */
+export async function createKnowledgeUiController(
+  gateway: KnowledgeClientGatewayPort,
+): Promise<KnowledgeUiController> {
+  const kbList = await createKbListController(gateway);
+  const dataSourceList = await createDataSourceListController(gateway);
+  const documentList = await createDocumentListController(gateway);
+  const docQuery = await createDocQueryController(gateway);
+  const searchTest = await createSearchTestController(gateway);
+  const ontologyGraphQuery = await createOntologyGraphQueryController(gateway);
   const screens = [
     kbList.screen,
     dataSourceList.screen,
@@ -49,7 +54,7 @@ export function createKnowledgeUiController(gateway: KnowledgeClientGateway): Kn
   ];
   const byScreenId = new Map<
     string,
-    { invoke: (actionId: string, form?: Readonly<Record<string, unknown>>) => UiActionResult }
+    { invoke: (actionId: string, form?: Readonly<Record<string, unknown>>) => Promise<UiActionResult> }
   >([
     [kbList.screen.screenId, kbList],
     [dataSourceList.screen.screenId, dataSourceList],
@@ -74,11 +79,11 @@ export function createKnowledgeUiController(gateway: KnowledgeClientGateway): Kn
       }
       return screen;
     },
-    invoke(
+    async invoke(
       screenId: string,
       actionId: string,
       form: Readonly<Record<string, unknown>> = {},
-    ): UiActionResult {
+    ): Promise<UiActionResult> {
       const controller = byScreenId.get(screenId);
       if (!controller) {
         return failureOf(
@@ -87,7 +92,7 @@ export function createKnowledgeUiController(gateway: KnowledgeClientGateway): Kn
         );
       }
       try {
-        return controller.invoke(actionId, form);
+        return await controller.invoke(actionId, form);
       } catch (error) {
         return failureOf(actionId, error);
       }

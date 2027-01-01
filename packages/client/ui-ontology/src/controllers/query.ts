@@ -7,7 +7,7 @@ import {
   type AssetQueryCommand,
   type AssetQueryView,
   type ModelStatus,
-  type OntologyClientGateway,
+  type OntologyClientGatewayPort,
   type Rep01ExportFormat,
   type Rep01ResultColumn,
   type Rep01Row,
@@ -69,8 +69,8 @@ function enumArray<T extends string>(
   return list as readonly T[];
 }
 
-/** S04 本体资产查询：2 个行动点（Q-01 查询/导出）+ 重置为本地操作 */
-export function createQueryController(gateway: OntologyClientGateway) {
+/** S04 本体资产查询：2 个行动点（Q-01 查询/导出）+ 重置为本地操作。网关端口异步化，业务语义不变。 */
+export async function createQueryController(gateway: OntologyClientGatewayPort) {
   const screen = ONTOLOGY_QUERY_SCREEN;
   let state: QueryState = {
     conditions: {},
@@ -125,21 +125,21 @@ export function createQueryController(gateway: OntologyClientGateway) {
       state = { ...state, exportFormat: format as Rep01ExportFormat };
     },
     /** btnReset：清空全部条件并回到首页，重新查询 */
-    reset(): void {
+    async reset(): Promise<void> {
       state = { ...state, conditions: {}, page: 1 };
-      applyView(gateway.queryAssetList(command(1)));
+      applyView(await gateway.queryAssetList(command(1)));
     },
-    gotoPage(page: number): void {
-      applyView(gateway.queryAssetList(command(page)));
+    async gotoPage(page: number): Promise<void> {
+      applyView(await gateway.queryAssetList(command(page)));
     },
-    setPageSize(pageSize: number): void {
-      applyView(gateway.queryAssetList(command(1, pageSize)));
+    async setPageSize(pageSize: number): Promise<void> {
+      applyView(await gateway.queryAssetList(command(1, pageSize)));
     },
-    invoke(actionId: string, form: Readonly<Record<string, unknown>> = {}): UiActionResult {
-      return runAction(gateway, screen.actions, actionId, () => {
+    async invoke(actionId: string, form: Readonly<Record<string, unknown>> = {}): Promise<UiActionResult> {
+      return runAction(gateway, screen.actions, actionId, async () => {
         switch (actionId) {
           case 'actOntoQuery': {
-            const view = gateway.queryAssetList(command());
+            const view = await gateway.queryAssetList(command());
             applyView(view);
             return {
               message: `查询完成：共 ${view.total} 条，第 ${view.page}/${Math.max(view.totalPages, 1)} 页；模型总数 ${view.summary.totalModels}、已发布模型数 ${view.summary.publishedModels}、最近校验不通过模型数 ${view.summary.validationFailedModels}`,
@@ -151,7 +151,7 @@ export function createQueryController(gateway: OntologyClientGateway) {
             if (!REP01_EXPORT_FORMATS.some((item) => item.format === format)) {
               throw uiPrecondition('导出格式只支持 XLSX 或 CSV', { format });
             }
-            const exported = gateway.exportAssetList({
+            const exported = await gateway.exportAssetList({
               ...command(),
               format: format as Rep01ExportFormat,
             });
@@ -169,5 +169,5 @@ export function createQueryController(gateway: OntologyClientGateway) {
   };
 }
 
-export type QueryController = ReturnType<typeof createQueryController>;
+export type QueryController = Awaited<ReturnType<typeof createQueryController>>;
 

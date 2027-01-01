@@ -183,7 +183,8 @@ describe('运行环境常量', () => {
     expect(RUNTIME_VERSION.nodeRange).toBe('^24.22.3 || >=26.13.1');
     expect(RUNTIME_VERSION.expectedTools).toHaveLength(32);
     expect(RUNTIME_VERSION.expectedSkillProviders).toEqual(['ontology-harness-skills']);
-    expect(RUNTIME_VERSION.linkedPackages).toHaveLength(10);
+    expect(RUNTIME_VERSION.linkedPackages).toHaveLength(11);
+    expect(RUNTIME_VERSION.linkedPackages).toContain('packages/client/client-kit');
     expect(RUNTIME_VERSION.observabilityPackages).toEqual([
       '@deepseek-ai/cordis-plugin-logger-console@1.3.0',
     ]);

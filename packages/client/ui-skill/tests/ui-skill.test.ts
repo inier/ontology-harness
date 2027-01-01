@@ -97,15 +97,15 @@ describe('MU 屏幕与操作点元数据（S11~S13）', () => {
 
 describe('Client 插件清单与 package.json 声明一致', () => {
   it('dsh.client 的 id/platform/runtime/entry/menus/screens 与代码清单一致', () => {
-    expect(packageJson.dsh.client.id).toBe(SKILL_UI_PLUGIN_ID);
+    expect(packageJson.ontologyHarness.client.id).toBe(SKILL_UI_PLUGIN_ID);
     expect(packageJson.dsh.client.platform).toBe(skillClientManifest.platform);
     expect(packageJson.dsh.client.platform).toBe('web');
-    expect(packageJson.dsh.client.runtime).toBe('client');
-    expect(packageJson.dsh.client.entry).toBe(skillClientManifest.entry);
-    expect(packageJson.exports['./client']?.import).toBe(skillClientManifest.entry);
+    expect(packageJson.ontologyHarness.client.runtime).toBe('client');
+    expect(packageJson.ontologyHarness.client.entry).toBe(skillClientManifest.entry);
+    expect(packageJson.exports['./client']?.default).toBe(skillClientManifest.entry);
     expect(packageJson.exports['./client']?.default).toBe(skillClientManifest.browserEntry);
-    expect(packageJson.dsh.client.menus).toEqual(skillClientManifest.menus.map((menu) => menu.menuId));
-    expect(packageJson.dsh.client.screens).toEqual(skillClientManifest.screens.map((screen) => screen.screenId));
+    expect(packageJson.ontologyHarness.client.menus).toEqual(skillClientManifest.menus.map((menu) => menu.menuId));
+    expect(packageJson.ontologyHarness.client.screens).toEqual(skillClientManifest.screens.map((screen) => screen.screenId));
     expect(packageJson.name).toBe('@ontology-harness/ui-skill');
   });
 

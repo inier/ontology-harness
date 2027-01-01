@@ -8,7 +8,7 @@ import {
   type DocQueryView,
   type DocStatus,
   type DocType,
-  type KnowledgeClientGateway,
+  type KnowledgeClientGatewayPort,
   type Rep02ExportFormat,
   type Rep02KbGroupSummary,
   type Rep02ResultColumn,
@@ -70,7 +70,7 @@ function assertExportFormat(format: string): Rep02ExportFormat {
 }
 
 /** S08 知识库查询：2 个行动点（Q-02 查询/导出），条件与分页为本地界面操作 */
-export function createDocQueryController(gateway: KnowledgeClientGateway) {
+export async function createDocQueryController(gateway: KnowledgeClientGatewayPort) {
   const screen = KB_DOC_QUERY_SCREEN;
   let state: DocQueryState = {
     conditions: {},
@@ -129,17 +129,17 @@ export function createDocQueryController(gateway: KnowledgeClientGateway) {
     setExportFormat(format: string): void {
       state = { ...state, exportFormat: assertExportFormat(format) };
     },
-    gotoPage(page: number): void {
-      applyView(gateway.queryDocuments(command(page)));
+    async gotoPage(page: number): Promise<void> {
+      applyView(await gateway.queryDocuments(command(page)));
     },
-    setPageSize(pageSize: number): void {
-      applyView(gateway.queryDocuments(command(1, pageSize)));
+    async setPageSize(pageSize: number): Promise<void> {
+      applyView(await gateway.queryDocuments(command(1, pageSize)));
     },
-    invoke(actionId: string, form: Readonly<Record<string, unknown>> = {}): UiActionResult {
-      return runAction(gateway, screen.actions, actionId, () => {
+    async invoke(actionId: string, form: Readonly<Record<string, unknown>> = {}): Promise<UiActionResult> {
+      return runAction(gateway, screen.actions, actionId, async () => {
         switch (actionId) {
           case 'actDocQuery': {
-            const view = gateway.queryDocuments(command());
+            const view = await gateway.queryDocuments(command());
             applyView(view);
             return {
               message: `查询完成：共 ${view.total} 条，第 ${view.page}/${Math.max(view.totalPages, 1)} 页；文档总数 ${view.summary.totalDocs}、已索引 ${view.summary.indexedDocs}、解析中 ${view.summary.parsingDocs}、解析失败 ${view.summary.failedDocs}、作废中 ${view.summary.deletingDocs}`,
@@ -148,7 +148,7 @@ export function createDocQueryController(gateway: KnowledgeClientGateway) {
           }
           case 'actDocQueryExport': {
             const format = assertExportFormat(optionalText(form, 'format') ?? state.exportFormat);
-            const exported = gateway.exportDocuments({ ...command(), format });
+            const exported = await gateway.exportDocuments({ ...command(), format });
             state = { ...state, lastExport: exported };
             return {
               message: `已导出 ${exported.rowCount} 行（${exported.format}）：${exported.fileName}`,
@@ -163,4 +163,4 @@ export function createDocQueryController(gateway: KnowledgeClientGateway) {
   };
 }
 
-export type DocQueryController = ReturnType<typeof createDocQueryController>;
+export type DocQueryController = Awaited<ReturnType<typeof createDocQueryController>>;

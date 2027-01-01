@@ -1,6 +1,6 @@
 import type {
   ExportYamlView,
-  OntologyClientGateway,
+  OntologyClientGatewayPort,
   OntologyModelView,
   OntologyValidationView,
 } from '@ontology-harness/contracts';
@@ -27,14 +27,16 @@ export interface ModelListState {
   readonly totalPages: number;
   readonly selectedModelCode?: string;
   readonly dialog?: ModelDialogState;
+  /** 本地表单暂存（仅界面状态，不发请求）：供屏幕适配器 setField 写入 */
+  readonly form: Readonly<Record<string, string>>;
   readonly lastValidation?: OntologyValidationView;
   readonly lastExport?: ExportYamlView;
 }
 
 const YAML_SOURCES = ['草稿定义', '发布版本快照'] as const;
 
-/** S01 本体模型维护：9 个行动点（FUNC-01/02/03/04/05/28） */
-export function createModelListController(gateway: OntologyClientGateway) {
+/** S01 本体模型维护：9 个行动点（FUNC-01/02/03/04/05/28）。网关端口异步化，业务语义不变。 */
+export async function createModelListController(gateway: OntologyClientGatewayPort) {
   const screen = ONTOLOGY_MODEL_LIST_SCREEN;
   let state: ModelListState = {
     rows: [],
@@ -42,10 +44,11 @@ export function createModelListController(gateway: OntologyClientGateway) {
     page: 1,
     pageSize: screen.pagination?.defaultPageSize ?? 20,
     totalPages: 0,
+    form: {},
   };
 
-  function refresh(page = state.page, pageSize = state.pageSize): void {
-    const view = gateway.listModels({ page, pageSize });
+  async function refresh(page = state.page, pageSize = state.pageSize): Promise<void> {
+    const view = await gateway.listModels({ page, pageSize });
     state = { ...state, ...view };
   }
 
@@ -64,7 +67,7 @@ export function createModelListController(gateway: OntologyClientGateway) {
     return state.dialog;
   }
 
-  refresh();
+  await refresh();
 
   return {
     screen,
@@ -73,6 +76,10 @@ export function createModelListController(gateway: OntologyClientGateway) {
     select(modelCode: string | undefined): void {
       state = { ...state, selectedModelCode: modelCode };
     },
+    /** 纯本地表单写入：只改界面状态，不发请求 */
+    setField(field: string, value: string): void {
+      state = { ...state, form: { ...state.form, [field]: value } };
+    },
     setDialogValue(field: string, value: string): void {
       const dialog = dialogValues();
       state = { ...state, dialog: { mode: dialog.mode, values: { ...dialog.values, [field]: value } } };
@@ -80,15 +87,15 @@ export function createModelListController(gateway: OntologyClientGateway) {
     closeDialog(): void {
       state = { ...state, dialog: undefined };
     },
-    invoke(actionId: string, form: Readonly<Record<string, unknown>> = {}): UiActionResult {
-      return runAction(gateway, screen.actions, actionId, () => {
+    async invoke(actionId: string, form: Readonly<Record<string, unknown>> = {}): Promise<UiActionResult> {
+      return runAction(gateway, screen.actions, actionId, async () => {
         switch (actionId) {
           case 'actOntoModelAdd': {
             openDialog('add', {});
             return { message: '已打开新增本体模型对话框' };
           }
           case 'actOntoModelEdit': {
-            const detail = gateway.getModelDetail({ modelCode: selectedModel() });
+            const detail = await gateway.getModelDetail({ modelCode: selectedModel() });
             openDialog('edit', {
               modelCode: detail.modelCode,
               modelName: detail.modelName,
@@ -106,8 +113,8 @@ export function createModelListController(gateway: OntologyClientGateway) {
             const modelDescription = optionalText(dialog.values, 'modelDescription');
             const saved =
               dialog.mode === 'add'
-                ? gateway.createModel({ modelName, businessDomain, businessOwner, modelDescription })
-                : gateway.updateModel({
+                ? await gateway.createModel({ modelName, businessDomain, businessOwner, modelDescription })
+                : await gateway.updateModel({
                     modelCode: dialog.values.modelCode ?? '',
                     modelName,
                     businessDomain,
@@ -115,23 +122,23 @@ export function createModelListController(gateway: OntologyClientGateway) {
                     modelDescription,
                   });
             state = { ...state, dialog: undefined, selectedModelCode: saved.modelCode };
-            refresh();
+            await refresh();
             return { message: `本体模型已保存：${saved.modelName}`, data: saved };
           }
           case 'actOntoModelDelete': {
             const modelCode = selectedModel();
-            const deleted = gateway.deleteDraft({ modelCode });
+            const deleted = await gateway.deleteDraft({ modelCode });
             state = { ...state, selectedModelCode: undefined };
-            refresh();
+            await refresh();
             return {
               message: `草稿已删除：${deleted.modelCode}，清理元素 ${deleted.deletedElementCount} 个、校验记录 ${deleted.deletedValidationCount} 条`,
               data: deleted,
             };
           }
           case 'actOntoModelValidate': {
-            const validation = gateway.validateModel({ modelCode: selectedModel() });
+            const validation = await gateway.validateModel({ modelCode: selectedModel() });
             state = { ...state, lastValidation: validation };
-            refresh();
+            await refresh();
             const violations = validation.checkItems.flatMap((item) => item.violations);
             const suffix = violations.length === 0 ? '' : `：${violations.join('；')}`;
             return {
@@ -142,20 +149,20 @@ export function createModelListController(gateway: OntologyClientGateway) {
           case 'actOntoModelPublish': {
             const modelCode = selectedModel();
             const releaseVersionNo = requireText(form, 'releaseVersionNo', '发布版本号不能为空');
-            const published = gateway.publishModel({
+            const published = await gateway.publishModel({
               modelCode,
               releaseVersionNo,
               releaseNote: optionalText(form, 'releaseNote'),
             });
-            refresh();
+            await refresh();
             return {
               message: `已发布版本 ${published.release.releaseVersionNo}，登记语义条目 ${published.semanticEntryCount} 条`,
               data: published,
             };
           }
           case 'actOntoModelArchive': {
-            const archived = gateway.archiveModel({ modelCode: selectedModel() });
-            refresh();
+            const archived = await gateway.archiveModel({ modelCode: selectedModel() });
+            await refresh();
             return {
               message: `模型已归档：${archived.model.modelName}，联动归档版本 ${archived.archivedReleaseCodes.length} 个、失效语义条目 ${archived.invalidatedEntryCount} 条`,
               data: archived,
@@ -163,12 +170,12 @@ export function createModelListController(gateway: OntologyClientGateway) {
           }
           case 'actOntoModelImport': {
             const yamlText = requireText(form, 'yamlText', '导入内容不能为空');
-            const imported = gateway.importYaml({
+            const imported = await gateway.importYaml({
               modelCode: optionalText(form, 'modelCode'),
               yamlText,
             });
             state = { ...state, selectedModelCode: imported.modelCode };
-            refresh();
+            await refresh();
             return {
               message: `已导入本体定义（${imported.mode}），元素 ${imported.elementCount} 个`,
               data: imported,
@@ -180,7 +187,7 @@ export function createModelListController(gateway: OntologyClientGateway) {
             if (!YAML_SOURCES.includes(source as (typeof YAML_SOURCES)[number])) {
               throw uiPrecondition('导出来源只支持草稿定义或发布版本快照', { source });
             }
-            const exported = gateway.exportYaml({
+            const exported = await gateway.exportYaml({
               modelCode,
               source: source as (typeof YAML_SOURCES)[number],
               releaseCode: optionalText(form, 'releaseCode'),
@@ -199,4 +206,4 @@ export function createModelListController(gateway: OntologyClientGateway) {
   };
 }
 
-export type ModelListController = ReturnType<typeof createModelListController>;
+export type ModelListController = Awaited<ReturnType<typeof createModelListController>>;

@@ -2,10 +2,10 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { runUiDemo } from '../dist/ui-demo.js';
+import { runUiDemo } from '../lib/types/ui-demo.js';
 
 const outDir = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'ontology-harness-ui-demo-'));
-const report = runUiDemo(outDir);
+const report = await runUiDemo(outDir);
 console.log(`产物目录：${outDir}`);
 console.log(`HTML：${report.htmlPath}`);
 console.log(`日志：${report.logPath}`);

@@ -1,0 +1,44 @@
+{
+  "name": "@ontology-harness/client-kit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "可复用的 DSH Client 导航/页面贡献器：官方卡位注册、hash 深链、规格驱动渲染与四态壳，传输与 React 均由调用方注入",
+  "main": "./lib/types/index.js",
+  "types": "./lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "import": "./lib/types/index.js"
+    },
+    "./browser": {
+      "types": "./lib/types/browser-kit.d.ts",
+      "import": "./lib/types/browser-kit.js"
+    },
+    "./testing": {
+      "types": "./lib/types/testing.d.ts",
+      "import": "./lib/types/testing.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "src",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ontology-harness/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.2",
+    "@types/react-dom": "^19.2.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}
