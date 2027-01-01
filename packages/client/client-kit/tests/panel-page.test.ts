@@ -535,6 +535,41 @@ describe('面板层弹窗提交前校验与失败保留（CR 非阻塞②③）'
     expect(collectNodes(h.renderer.tree(), dialogNode)).toHaveLength(0);
     h.renderer.unmount();
   });
+
+  it('必填项在必填入参映射中无对应条目时，提示回落到弹窗字段标签', async () => {
+    const h = setup({ panel: { actionDialogs: [ACTION_DIALOG], actionInputs: () => [] } });
+    await openDialog(h);
+    h.click(submitButton);
+    await h.renderer.settle();
+    expect(h.adapters[0]?.calls).not.toContain('invoke:actEdit');
+    expect(collectNodes(h.renderer.tree(), dialogNode)).toHaveLength(1);
+    expect(collectNodes(h.renderer.tree(), dialogError)[0]?.props['message']).toBe('发布版本号');
+    h.renderer.unmount();
+  });
+
+  it('弹窗提交未决时撤收，resolve 后不写结果通道', async () => {
+    const h = setup({ panel: DIALOG_PANEL });
+    await openDialog(h);
+    fill(h, 'releaseVersionNo', 'v1.0.0');
+    upload(h, 'elements: []');
+    await h.renderer.settle();
+    let release: (() => void) | undefined;
+    const adapter = h.adapters[0];
+    if (adapter !== undefined) {
+      adapter.invoke = () =>
+        new Promise((resolve) => {
+          release = () => { resolve({ actionId: 'actEdit', ok: true, message: '已发布版本 v1.0.0' }); };
+        });
+    }
+    h.click(submitButton);
+    const version = h.store.version();
+    h.renderer.unmount();
+    release?.();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(h.store.version()).toBe(version);
+    expect(h.store.message()).toBeUndefined();
+  });
 });
 
 describe('撤收后的存活守卫', () => {
