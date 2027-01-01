@@ -30,3 +30,6 @@ export * from './ontology-evolution-client-gateway.js';
 export * from './client-gateway-ports.js';
 export * from './client-remote.js';
 export * from './client-runtime.js';
+export * from './answer-policy.js';
+export * from './runtime-trace.js';
+export * from './supp-eval-ledger.js';
