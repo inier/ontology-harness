@@ -537,8 +537,10 @@ Host 7 个 `ontology_*` 工具注册回执与 Client combo 产物均取回成功
 本胶囊运行时不满足，故 D3 的装载与 `ctx.skills` 供料证据全部来自契约级替身，如实登记为 **BLOCKED（真实运行时）**。
 平台冒烟因此新增第 8 项 `skill-provider`：工具注册成功不代表供料成功（`inject` 少了 `'skills'` 时 provider 注册会静默失效），
 必须单独核对 Host 的 `registered skill provider: ontology-harness-skills` 回执。
-**Slice D1-E 的 5 个增补工具同样尚未在真实 DSH 运行时中装载**：`evolutionTools: true` 只改了组合包补丁行，
-12 工具注册回执与增补区浏览器渲染待自测步与 Slice 8 验证。
+**Slice D1-E 的 5 个增补工具同样尚未在真实 DSH 运行时中装载**：`evolutionTools: true` 只改了组合包补丁行。
+自测步已执行并通过 `pnpm -r build`（10 包 Done）、`pnpm test`（116 文件 / 1841 用例）与
+`pnpm demo:ui`（107/107 步骤，宿主行动点 21/21 + 增补行动点 5/5）；
+真实 DSH 的 12 工具注册回执与增补区浏览器渲染仍属 Slice 8。
 接入时需由宿主把 `provide / tools.register / emit` 与 Client 网关适配到既有 seam。
 真实浏览器渲染与全量业务装载验收仍属 Slice 8。`demo:ui` / `demo:kb` / `demo:skill` 验证的是
 「Client 控制器 → 进程内真实 Host 服务 → 仓储 / `ctx.skills` 供料」的完整业务链路，不等同于真实 DSH 前端渲染验收。
@@ -696,5 +698,7 @@ Slice 5 / D3 追加：
     需长期留存的制品应在版本可用时导出落盘；`ui-demo` 已把导出文件写入输出目录。
 27. **D4 应用绑定段恒为空**：`EmptyAgentAppOntologyBindingQueryPort` 使应用绑定影响段显式标注不可用、
     计数为 0，这是 D4 未落地的显式降级；Slice 6 注入真实端口后才有应用侧建议。
-28. **Slice D1-E 的编译、测试、增量覆盖率与装载冒烟尚未执行**：本步只做文件编辑与 commit，
-    结论以自测步证据为准，未通过前不宣称已验证。
+28. **Slice D1-E 的编译、测试与增量覆盖率已在自测步执行并通过**：`pnpm -r build` 10 包 Done、
+    `pnpm test` 116 文件 / 1841 用例全绿、`pnpm demo:ui` 107/107，增量行 99.87% / 分支 95.88%
+    （口径与逐文件明细见交付目录 `evidence/coverage-report.md`）；
+    **真实 DSH 运行时的 12 工具装载冒烟仍未执行**，属 Slice 8。

@@ -395,7 +395,7 @@ D1 侧未装配时该段显式标注不可用、计数为 0，不伪造数据。
 真实抽取溯源一致性）、`abox-rules.test.ts`（S-01 无损往返）。
 真实浏览器 + agent loop 的端到端闭环仍由 E2E 角色验收。
 
-**Slice D1-E 新增的影响查询适配器尚未运行编译与测试**：用例位于组合包
+**Slice D1-E 新增的影响查询适配器已在自测步通过编译与测试**：用例位于组合包
 `@ontology-harness/knowledge-base-bundle` 的 `tests/ontology-impact-integration.test.ts`
 （真实适配器 + 真实 `OntologyApi` 组合根装配、有效/失效与逻辑删除过滤、未标注分组、跨模型隔离、
-无变更时「无需处理」、未装配端口降级），结论以自测步证据为准。
+无变更时「无需处理」、链接摘要回退、未装配端口降级），自测步全绿（证据见交付目录 `evidence/`）。
