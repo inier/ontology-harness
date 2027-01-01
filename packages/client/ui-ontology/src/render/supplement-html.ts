@@ -1,13 +1,7 @@
-import {
-  ELEMENT_TYPES,
-  ENABLED_STATUSES,
-  MODEL_STATUSES,
-  RELEASE_STATUSES,
-  VALIDATION_RESULTS,
-  type ClientElementContribution,
-  type ClientGridColumn,
-  type ClientScreenSupplement,
-  type OptionSetRef,
+import type {
+  ClientElementContribution,
+  ClientGridColumn,
+  ClientScreenSupplement,
 } from '@ontology-harness/contracts';
 import { supplementActionIdOfElement } from '../screens/evolution-supplement.js';
 import { escapeHtml, type ScreenRenderState } from './html.js';
@@ -18,27 +12,8 @@ import { escapeHtml, type ScreenRenderState } from './html.js';
  * 权限门禁、增补溯源标记与转义口径与宿主渲染器一致。
  */
 
-const OPTION_VALUES: Readonly<Record<OptionSetRef, readonly string[]>> = {
-  MODEL_STATUSES,
-  VALIDATION_RESULTS,
-  ELEMENT_TYPES,
-  ENABLED_STATUSES,
-  RELEASE_STATUSES,
-};
-
 function permitted(state: ScreenRenderState, permissionRef: readonly string[]): boolean {
   return permissionRef.every((permission) => state.permissions.includes(permission));
-}
-
-function optionsOf(
-  element: ClientElementContribution,
-  state: ScreenRenderState,
-): readonly string[] {
-  return (
-    state.options?.[element.id] ??
-    element.optionValues ??
-    (element.optionsRef ? OPTION_VALUES[element.optionsRef] : [])
-  );
 }
 
 function supplementTag(ref: string): string {
@@ -78,22 +53,6 @@ function fieldHtml(element: ClientElementContribution, state: ScreenRenderState)
       break;
     case 'CHECKBOX':
       control = `<input type="checkbox" ${common}${text === 'true' ? ' checked' : ''}/>`;
-      break;
-    case 'COMBO': {
-      const options = optionsOf(element, state)
-        .map(
-          (option) =>
-            `<option value="${escapeHtml(option)}"${option === text ? ' selected' : ''}>${escapeHtml(option)}</option>`,
-        )
-        .join('');
-      control = `<select ${common}>${element.required ? '' : '<option value=""></option>'}${options}</select>`;
-      break;
-    }
-    case 'NUMBER':
-      control = `<input type="number" ${common} value="${escapeHtml(text)}"/>`;
-      break;
-    case 'DATEPICKER':
-      control = `<input type="datetime-local" ${common} value="${escapeHtml(text)}"/>`;
       break;
     case 'POPUP_SELECT':
       control = `<input type="text" ${common} value="${escapeHtml(text)}" data-popup-select="true"/><button type="button" data-popup-for="${escapeHtml(element.id)}">选择</button>`;
