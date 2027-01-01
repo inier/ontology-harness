@@ -163,7 +163,7 @@ pnpm platform:stop
 
 ```ts
 const dispose = await mountPanel(ctx, spec, {
-  contribution,   // Host 侧生成的 Typert remote contribution
+  contribution,   // Host 生成物的 default 出口（TypertRemoteContribution），不是模块命名空间
   react,          // 平台提供的 React（浏览器入口 require('react')）
   kit,            // 官方 primitives 组件表
   hashHost,       // 可注入，Node 单测用假 host
