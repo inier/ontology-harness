@@ -1,0 +1,362 @@
+import type {
+  ClientContextLike,
+  ComponentKit,
+  EffectBody,
+  EffectCleanup,
+  InjectHandle,
+  ReactLike,
+  VNode,
+} from './types.js';
+
+/** 记录式 createElement：产出可直接断言的纯对象树，Node 单测无需 DOM。 */
+export interface RecordedNode {
+  readonly type: unknown;
+  readonly props: Record<string, unknown>;
+  readonly children: readonly unknown[];
+}
+
+export function recordingCreateElement(
+  type: unknown,
+  props: Record<string, unknown> | null,
+  ...children: readonly unknown[]
+): VNode {
+  return { type, props: props ?? {}, children: children.flat(Infinity) } satisfies RecordedNode;
+}
+
+export function isRecordedNode(value: unknown): value is RecordedNode {
+  return typeof value === 'object' && value !== null && 'type' in value && 'props' in value && 'children' in value;
+}
+
+/** 深度收集满足条件的节点，供断言导航行、按钮、表格与四态。 */
+export function collectNodes(value: unknown, predicate: (node: RecordedNode) => boolean): RecordedNode[] {
+  const found: RecordedNode[] = [];
+  const walk = (item: unknown): void => {
+    if (Array.isArray(item)) {
+      for (const entry of item) walk(entry);
+      return;
+    }
+    if (!isRecordedNode(item)) return;
+    if (predicate(item)) found.push(item);
+    for (const child of item.children) walk(child);
+  };
+  walk(value);
+  return found;
+}
+
+export function nodeText(value: unknown): string {
+  if (typeof value === 'string' || typeof value === 'number') return String(value);
+  if (Array.isArray(value)) return value.map(nodeText).join('');
+  if (isRecordedNode(value)) return value.children.map(nodeText).join('');
+  return '';
+}
+
+/** 假官方组件表：用字符串标签占位，映射关系由 browser-kit 的单测单独核对。 */
+export const fakeComponentKit: ComponentKit = {
+  Button: 'Button',
+  Input: 'Input',
+  Checkbox: 'Checkbox',
+  Modal: 'Modal',
+  FailureNotice: 'FailureNotice',
+  StateDot: 'StateDot',
+  Pill: 'Pill',
+};
+
+interface HookSlot {
+  value: unknown;
+  deps?: readonly unknown[];
+  cleanup?: (() => void) | void;
+  subscribe?: () => void;
+  unsubscribe?: () => void;
+}
+
+export interface TestRenderer {
+  tree(): VNode;
+  rerender(): void;
+  settle(): Promise<void>;
+  unmount(): void;
+}
+
+/**
+ * 最小 hook 运行时：只实现本包用到的四个 hook，用于在 Node 中驱动真实页面组件的
+ * 异步加载、行动点与二级切换；不是 React 替代品，也不用于生产路径。
+ */
+export function createTestReact(): { react: ReactLike; mount(component: () => VNode): TestRenderer } {
+  let slots: HookSlot[] = [];
+  let cursor = 0;
+  let current: (() => VNode) | undefined;
+  let tree: VNode;
+  let rendering = false;
+  let pending = false;
+  let mounted = true;
+  const pendingEffects: (() => void)[] = [];
+
+  const render = (): void => {
+    if (!mounted || current === undefined) return;
+    if (rendering) {
+      pending = true;
+      return;
+    }
+    rendering = true;
+    cursor = 0;
+    tree = current();
+    rendering = false;
+    const effects = [...pendingEffects];
+    pendingEffects.length = 0;
+    for (const effect of effects) effect();
+    if (pending) {
+      pending = false;
+      render();
+    }
+  };
+
+  const slot = (): HookSlot => {
+    const existing = slots[cursor];
+    if (existing !== undefined) {
+      cursor += 1;
+      return existing;
+    }
+    const created: HookSlot = { value: undefined };
+    slots[cursor] = created;
+    cursor += 1;
+    return created;
+  };
+
+  const react: ReactLike = {
+    createElement: recordingCreateElement,
+    useState<S>(initial: S | (() => S)): [S, (next: S | ((prev: S) => S)) => void] {
+      const holder = slot();
+      if (holder.value === undefined && holder.deps === undefined) {
+        holder.value = typeof initial === 'function' ? (initial as () => S)() : initial;
+        holder.deps = [];
+      }
+      const set = (next: S | ((prev: S) => S)): void => {
+        holder.value = typeof next === 'function' ? (next as (prev: S) => S)(holder.value as S) : next;
+        render();
+      };
+      return [holder.value as S, set];
+    },
+    useEffect(effect: () => void | (() => void), deps?: readonly unknown[]): void {
+      const holder = slot();
+      const changed =
+        holder.deps === undefined ||
+        deps === undefined ||
+        deps.length !== holder.deps.length ||
+        deps.some((item, index) => item !== holder.deps?.[index]);
+      holder.deps = deps;
+      if (!changed) return;
+      pendingEffects.push(() => {
+        if (typeof holder.cleanup === 'function') holder.cleanup();
+        holder.cleanup = effect();
+        render();
+      });
+    },
+    useSyncExternalStore<T>(
+      subscribe: (onStoreChange: () => void) => () => void,
+      getSnapshot: () => T,
+      _getServerSnapshot: () => T,
+    ): T {
+      const holder = slot();
+      if (holder.subscribe === undefined) {
+        holder.subscribe = () => {
+          holder.unsubscribe = subscribe(() => {
+            render();
+          });
+        };
+        pendingEffects.push(() => {
+          holder.subscribe?.();
+        });
+      }
+      return getSnapshot();
+    },
+  };
+
+  return {
+    react,
+    mount(component) {
+      current = component;
+      slots = [];
+      render();
+      return {
+        tree: () => tree,
+        rerender: render,
+        async settle() {
+          for (let round = 0; round < 12; round += 1) {
+            await Promise.resolve();
+            await Promise.resolve();
+            render();
+            if (!pending && pendingEffects.length === 0) return;
+          }
+        },
+        unmount() {
+          mounted = false;
+          for (const holder of slots) {
+            if (typeof holder.cleanup === 'function') holder.cleanup();
+            holder.unsubscribe?.();
+          }
+          slots = [];
+        },
+      };
+    },
+  };
+}
+
+export interface FakeRegistration {
+  readonly name: string;
+  readonly options: Readonly<Record<string, unknown>>;
+  readonly component: unknown;
+}
+
+export interface FakeClientRuntime {
+  readonly ctx: ClientContextLike;
+  readonly registrations: FakeRegistration[];
+  readonly selected: (string | null)[];
+  readonly mountedContributions: unknown[];
+  readonly unmountCount: number;
+  readonly dictionaries: Record<string, Readonly<Record<string, string>>>;
+  setAccess(endpoint: string, allowed: boolean): void;
+  dispose(): Promise<void>;
+}
+
+/** 假 DSH Client 运行时：卡位注册、选中态、呈现门禁、Remote 挂载与 effect 撤收。 */
+export function createFakeClientRuntime(access: Readonly<Record<string, boolean>> = {}): FakeClientRuntime {
+  const registrations: FakeRegistration[] = [];
+  const selected: (string | null)[] = [];
+  const mountedContributions: unknown[] = [];
+  const dictionaries: Record<string, Readonly<Record<string, string>>> = {};
+  const grants = new Map<string, boolean>(Object.entries(access));
+  const gates = new Map<string, { body: () => Iterator<EffectCleanup | Promise<EffectCleanup>>; cleanups: EffectCleanup[] }>();
+  const scopes: EffectCleanup[][] = [[]];
+  let unmountCount = 0;
+
+  const currentScope = (): EffectCleanup[] => scopes[scopes.length - 1] ?? [];
+  const track = (cleanup: EffectCleanup): EffectCleanup => {
+    currentScope().push(cleanup);
+    return cleanup;
+  };
+  const runBody = (body: () => EffectBody): void => {
+    const result = body();
+    if (typeof result === 'function') {
+      track(result);
+      return;
+    }
+    if (result !== undefined && typeof (result as Iterator<EffectCleanup>).next === 'function') {
+      const iterator = result as Iterator<EffectCleanup | Promise<EffectCleanup>>;
+      for (let step = iterator.next(); step.done !== true; step = iterator.next()) {
+        const value = step.value;
+        if (typeof value === 'function') track(value);
+      }
+    }
+  };
+  const runGate = (endpoint: string): void => {
+    const gate = gates.get(endpoint);
+    if (gate === undefined || grants.get(endpoint) !== true) return;
+    scopes.push([]);
+    const iterator = gate.body();
+    for (let step = iterator.next(); step.done !== true; step = iterator.next()) {
+      const value = step.value;
+      if (typeof value === 'function') track(value);
+    }
+    gate.cleanups = scopes.pop() ?? [];
+  };
+  const closeGate = (endpoint: string): void => {
+    const gate = gates.get(endpoint);
+    if (gate === undefined) return;
+    for (const cleanup of [...gate.cleanups].reverse()) cleanup();
+    gate.cleanups = [];
+  };
+
+  const ctx: ClientContextLike = {
+    slots: {
+      inject(key, register) {
+        const cleanup = register();
+        return track(() => {
+          if (typeof cleanup === 'function') cleanup();
+        });
+      },
+      register(options, component) {
+        const entry: FakeRegistration = { name: String(options['name']), options, component };
+        registrations.push(entry);
+        return track(() => {
+          const index = registrations.indexOf(entry);
+          if (index >= 0) registrations.splice(index, 1);
+        });
+      },
+    },
+    locale: {
+      register(namespace, entries) {
+        const merged = { ...(dictionaries[namespace] ?? {}), ...entries['zh'] };
+        dictionaries[namespace] = merged;
+        return track(() => {
+          delete dictionaries[namespace];
+        });
+      },
+      bind(namespace) {
+        return (key, params) => {
+          const template = dictionaries[namespace]?.[key] ?? key;
+          return template.replace(/\{(\w+)\}/g, (_match, name: string) => String(params?.[name] ?? ''));
+        };
+      },
+    },
+    layout: {
+      selectPanel(panelId) {
+        selected.push(panelId);
+      },
+    },
+    remoteAccess: {
+      whenAccess(endpoint, body) {
+        gates.set(endpoint, { body, cleanups: [] });
+        runGate(endpoint);
+        return track(() => {
+          closeGate(endpoint);
+          gates.delete(endpoint);
+        });
+      },
+    },
+    remote: {
+      ontology: {} as never,
+      knowledgeBase: {} as never,
+      async $mount(contribution) {
+        mountedContributions.push(contribution);
+        return async () => {
+          unmountCount += 1;
+        };
+      },
+      $on() {
+        return () => {};
+      },
+    },
+    effect(body) {
+      runBody(body);
+    },
+    inject(_deps, callback) {
+      scopes.push([]);
+      callback(ctx);
+      const cleanups = scopes.pop() ?? [];
+      const handle = Promise.resolve() as InjectHandle;
+      handle.dispose = async () => {
+        for (const cleanup of [...cleanups].reverse()) await cleanup();
+      };
+      return handle;
+    },
+  };
+
+  return {
+    ctx,
+    registrations,
+    selected,
+    mountedContributions,
+    get unmountCount() {
+      return unmountCount;
+    },
+    dictionaries,
+    setAccess(endpoint, allowed) {
+      grants.set(endpoint, allowed);
+      if (allowed) runGate(endpoint);
+      else closeGate(endpoint);
+    },
+    async dispose() {
+      for (const cleanup of [...(scopes[0] ?? [])].reverse()) await cleanup();
+      scopes[0] = [];
+    },
+  };
+}

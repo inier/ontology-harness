@@ -25,3 +25,5 @@ export * from './skill-binding-port.js';
 export * from './skill-binding-query-port.js';
 export * from './report-rep03.js';
 export * from './skill-client-gateway.js';
+export * from './client-gateway-ports.js';
+export * from './client-remote.js';

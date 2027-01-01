@@ -7,6 +7,15 @@ export default defineConfig({
       '@ontology-harness/contracts': fileURLToPath(
         new URL('./packages/shared/contracts/src/index.ts', import.meta.url),
       ),
+      '@ontology-harness/client-kit/browser': fileURLToPath(
+        new URL('./packages/client/client-kit/src/browser-kit.ts', import.meta.url),
+      ),
+      '@ontology-harness/client-kit/testing': fileURLToPath(
+        new URL('./packages/client/client-kit/src/testing.ts', import.meta.url),
+      ),
+      '@ontology-harness/client-kit': fileURLToPath(
+        new URL('./packages/client/client-kit/src/index.ts', import.meta.url),
+      ),
       '@ontology-harness/ontology-modeling': fileURLToPath(
         new URL('./packages/ontology/modeling/src/index.ts', import.meta.url),
       ),

@@ -2,6 +2,7 @@
   "files": [],
   "references": [
     { "path": "packages/shared/contracts" },
+    { "path": "packages/client/client-kit" },
     { "path": "packages/ontology/modeling" },
     { "path": "packages/client/ui-ontology" },
     { "path": "packages/bundle/ontology-harness" },

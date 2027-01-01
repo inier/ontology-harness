@@ -33,6 +33,7 @@
   "linkedPackages": [
     "packages/bundle/ontology-harness",
     "packages/shared/contracts",
+    "packages/client/client-kit",
     "packages/ontology/modeling",
     "packages/client/ui-ontology",
     "packages/bundle/knowledge-base",
