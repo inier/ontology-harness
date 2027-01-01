@@ -22,7 +22,8 @@
     "platform:install": "node platform/install.mjs",
     "platform:start": "node platform/start.mjs",
     "platform:stop": "node platform/stop.mjs",
-    "platform:smoke": "node platform/smoke.mjs"
+    "platform:smoke": "node platform/smoke.mjs",
+    "platform:nav": "node platform/nav-lifecycle.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
