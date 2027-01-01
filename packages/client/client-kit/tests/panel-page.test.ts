@@ -814,13 +814,14 @@ describe('最小 hook 运行时的收敛诊断（CR 非阻塞⑦）', () => {
   });
 });
 /** 第二个面板层弹窗夹具：挂在主从屏既有行动点 actSave 上，用于验证守卫按行动点分键。
- *  仍不进 ClientScreenSpec.dialogs（MASTER_DETAIL_FORM 的 dialogs 保持 []），故不触碰规格弹窗约束。 */
+ *  仍不进 ClientScreenSpec.dialogs（MASTER_DETAIL_FORM 的 dialogs 保持 []），故不触碰规格弹窗约束。
+ *  溯源取 FUNC-01（新建/维护本体模型，操作步骤含「录入模型名称…保存」），不是发布语义的 FUNC-03。 */
 const MASTER_DIALOG: PanelActionDialog = {
   screenId: 'frmFixtureMaster',
   actionId: 'actSave',
   title: '保存主档',
   fields: [
-    { binding: 'masterName', label: '主档名称', kind: 'text', required: true, sourceRef: 'FUNC-03' },
+    { binding: 'masterName', label: '主档名称', kind: 'text', required: true, sourceRef: 'FUNC-01' },
   ],
   submitLabel: '确认保存',
   cancelLabel: '取消',
