@@ -7,7 +7,7 @@ import {
   type GraphExportView,
   type GraphQueryCommand,
   type GraphQueryView,
-  type KnowledgeClientGateway,
+  type KnowledgeClientGatewayPort,
   type LinkStatus,
   type ObjectStatus,
   type Rep06ExportFormat,
@@ -71,7 +71,7 @@ function assertExportFormat(format: string): Rep06ExportFormat {
 }
 
 /** S10 本体图谱查询：2 个行动点（Q-06 查询/导出），条件与分页为本地界面操作 */
-export function createOntologyGraphQueryController(gateway: KnowledgeClientGateway) {
+export async function createOntologyGraphQueryController(gateway: KnowledgeClientGatewayPort) {
   const screen = ONTOLOGY_GRAPH_QUERY_SCREEN;
   let state: GraphQueryState = {
     conditions: {},
@@ -126,17 +126,17 @@ export function createOntologyGraphQueryController(gateway: KnowledgeClientGatew
     setExportFormat(format: string): void {
       state = { ...state, exportFormat: assertExportFormat(format) };
     },
-    gotoPage(page: number): void {
-      applyView(gateway.queryOntologyGraph(command(page)));
+    async gotoPage(page: number): Promise<void> {
+      applyView(await gateway.queryOntologyGraph(command(page)));
     },
-    setPageSize(pageSize: number): void {
-      applyView(gateway.queryOntologyGraph(command(1, pageSize)));
+    async setPageSize(pageSize: number): Promise<void> {
+      applyView(await gateway.queryOntologyGraph(command(1, pageSize)));
     },
-    invoke(actionId: string, form: Readonly<Record<string, unknown>> = {}): UiActionResult {
-      return runAction(gateway, screen.actions, actionId, () => {
+    async invoke(actionId: string, form: Readonly<Record<string, unknown>> = {}): Promise<UiActionResult> {
+      return runAction(gateway, screen.actions, actionId, async () => {
         switch (actionId) {
           case 'actGraphQuery': {
-            const view = gateway.queryOntologyGraph(command());
+            const view = await gateway.queryOntologyGraph(command());
             applyView(view);
             return {
               message: `查询完成：共 ${view.total} 条，第 ${view.page}/${Math.max(view.totalPages, 1)} 页；对象实例数 ${view.summary.objectInstanceCount}、有效链接实例数 ${view.summary.validLinkInstanceCount}`,
@@ -145,7 +145,7 @@ export function createOntologyGraphQueryController(gateway: KnowledgeClientGatew
           }
           case 'actGraphQueryExport': {
             const format = assertExportFormat(optionalText(form, 'format') ?? state.exportFormat);
-            const exported = gateway.exportOntologyGraph({ ...command(), format });
+            const exported = await gateway.exportOntologyGraph({ ...command(), format });
             state = { ...state, lastExport: exported };
             return {
               message: `已导出 ${exported.rowCount} 行对象实例与 ${exported.linkRowCount} 行链接实例（${exported.format}）：${exported.fileName}`,
@@ -160,4 +160,4 @@ export function createOntologyGraphQueryController(gateway: KnowledgeClientGatew
   };
 }
 
-export type OntologyGraphQueryController = ReturnType<typeof createOntologyGraphQueryController>;
+export type OntologyGraphQueryController = Awaited<ReturnType<typeof createOntologyGraphQueryController>>;

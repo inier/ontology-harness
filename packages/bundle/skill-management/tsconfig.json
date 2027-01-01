@@ -2,12 +2,20 @@
   "extends": "../../../tsconfig.base.json",
   "compilerOptions": {
     "rootDir": "src",
-    "outDir": "dist"
+    "outDir": "lib/types"
   },
-  "include": ["src"],
+  "include": [
+    "src"
+  ],
   "references": [
-    { "path": "../../shared/contracts" },
-    { "path": "../../skill/management" },
-    { "path": "../../client/ui-skill" }
+    {
+      "path": "../../shared/contracts"
+    },
+    {
+      "path": "../../skill/management"
+    },
+    {
+      "path": "../../client/ui-skill"
+    }
   ]
 }

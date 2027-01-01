@@ -75,14 +75,18 @@ DSH 运行时的 `^24.22.3 || >=26.13.1` 由 `lib/env.mjs` 的 `assertSupportedN
   0.4 只是把类型迁到 `core/tools/src/contracts.ts:18-26,57-68`、校验抽到 `entries.ts:40-48`（错误文案不变），
   新增可选 `guidance`/`timeoutMs`。`inject=['tools']` 与 `ctx.tools.register(...)` 路径照旧，Host 插件无需改动。
 
-## 四个命令
+## 五个命令
 
 ```bash
 pnpm platform:install   # 安装运行时 + 创建 profile + link 装入 7 个包 + 装 exporter + 落盘组合树
 pnpm platform:start     # 后台启动，打印可访问 URL（含 token）
 pnpm platform:stop      # SIGTERM 停止并有界等待端口释放
 pnpm platform:smoke     # 真实 HTTP + 日志断言，输出 PASS/FAIL 与脱敏报告
+pnpm platform:nav -- --evidence <真机快照 JSON>   # 一级导航生命周期断言（见下）
 ```
+
+`platform:smoke` 只证明「装上了、起来了、工具注册了」，证明不了「导航里出现了两个一级入口、
+点进去是真实页面、停用后自动撤收」。后者由 `platform/nav-lifecycle.mjs` 判定。
 
 脚本是纯 Node ESM，路径一律 `node:path` 解析、子进程一律 `shell: false`，
 Windows Git Bash 与 PowerShell 行为一致。
@@ -187,6 +191,80 @@ Windows Git Bash 与 PowerShell 行为一致。
 | `unknown option '--patch'` | `--patch` 被排到了 app 参数之后，见上文 launcher 旗标顺序 |
 | `host-tools` FAIL | 先确认覆盖层已叠加（组合树含 `logger-console` 行）且 `levels.default=2`（0.4 的 INFO）；再检查 Host 是否声明 `inject=['tools']`，缺 `ctx.tools` 会显式抛错而非静默跳过 |
 | `cordis-rows` FAIL | 检查两个 `cordis.patch.yml` 各两条 insert 行与 profile 的 `dsh.profile.bundles` |
+| `nav-present` FAIL | 入口没出现：先看 `client-composed` / `client-bundle`，再确认浏览器 ctx 拿到了 `slots`/`layout` seam（Node 台账 ctx 没有这些 seam，插件会只走 `ctx.provide` 不做界面注册） |
+| `nav-absent` FAIL（原有行丢失） | 疑似把导航列整体替换了。一级入口只能经 `ctx.slots.inject('sidebar.panellist', …)` 追加，不得改写壳层导航 DOM |
+| `nav-selection` FAIL | 选中态由壳层给出：整列只应有一行 `aria-current=page`。自己给按钮加选中样式会造成两行同时选中 |
+| `panel-content` FAIL | 整页要用与 panellist 行**同一个 id** 作为 `key` 注册进 `main` 槽；`hash` 不符说明深链没接上 |
+| `nav-revoked` FAIL | 撤收靠 `ctx.effect` 的 disposer 链：`ui.dispose()` → `remote.$mount` 的 unmount。若正选中该面板，壳层 `retainMainPanels` 会把 `activePanelId` 复位为 null |
+| `nav-lifecycle-stages` FAIL | 少采了阶段。补采，不要删断言或改台账凑通过 |
+
+## 一级导航生命周期验收
+
+`platform/nav-lifecycle.mjs` 对**真机采集的快照**逐阶段判定，自身不开浏览器、不构造 DOM、
+不生成快照。采集在自测步用真实浏览器完成，脚本只负责判定与落盘。
+
+```bash
+pnpm platform:nav -- --evidence artifacts/output/evidence/nav-snapshots.json \
+  --report artifacts/output/evidence/nav-lifecycle-report.json
+```
+
+退出码 0 = 全部通过；1 = 有失败项或缺证据。报告经 `redactEvidence` 脱敏（抹掉 `?token=`）。
+
+### 台账（`runtime-version.json`）
+
+| 字段 | 含义 |
+| --- | --- |
+| `builtinNavIds` | DSH 自带的 panellist 行 `plugins` / `schedules`，撤收后必须仍在 |
+| `expectedNavEntries` | 四行的 id / 中文标签 / order / 归属包，安装启用后逐行核对 |
+| `navPanels` | 每个域的 `panelId` / `ownIds` / 首个二级屏 `screenId` / `hashPrefix` / 布局分区 / 菜单叶子数 |
+
+order 分配：`plugins=0`、`schedules=10`（上游既有）、`ontology=30`、`knowledge=40`（本项目）。
+留出 10 的间隔供后续 D3/D4/D5 插入，不改上游既有 order。
+「新会话」是壳层硬编码按钮、「工作区」是 `sidebar.workspaces` 单例槽，两者都不是 panellist 行，
+因此落进快照的 `shellFixtures` 布尔位单独校验，不混进 `panelRows`。
+
+### 六个阶段与 11 条断言
+
+每个域各采一份，缺任一阶段即判失败——**没采到不等于通过**。
+
+| 阶段 | 采集时机 | 断言 |
+| --- | --- | --- |
+| `beforeInstall` | 装本项目插件之前 | 我方入口缺席，且原有两行 + 新会话/工作区完好 |
+| `afterEnable` | 安装并启用后 | 四行齐备、标签与 order 与台账一致；控制台/网络无关键错误 |
+| `selected` | 点击一级入口 | 整列唯一 `aria-current=page` 且正是该行、`activePanelId` 一致；整页二级屏、子导航选中态、布局分区、hash 深链一致；控制台/网络无关键错误 |
+| `directAccess` | 带 hash 重新加载页面（刷新直达） | 与 `selected` 同一套断言，证明不是只有点击路径能用 |
+| `afterDisable` | 停用/卸载后 | 我方入口与整页贡献撤收、原有导航完好、选中态回落会话页（`activePanelId=null`）；控制台/网络无关键错误 |
+| `afterReenable` | 再次启用 | 四行重新齐备（证明可反复装卸，不是一次性副作用） |
+
+快照形状：
+
+```jsonc
+{
+  "ontology": {
+    "beforeInstall": { "panelRows": [{ "id": "plugins", "label": "插件", "order": 0 }], "shellFixtures": { "newSession": true, "workspaces": true } },
+    "selected": {
+      "panelRows": [{ "id": "ontology", "label": "本体建模", "order": 30, "ariaCurrent": "page" }],
+      "activePanelId": "ontology",
+      "panel": { "panelId": "ontology", "screenId": "frmOntologyModelList",
+                 "subnav": [{ "menuId": "menu-onto-model", "screenRef": "frmOntologyModelList", "ariaCurrent": "page" }],
+                 "regions": ["toolbar", "grid", "pagination"] },
+      "hash": "#/ontology/frmOntologyModelList",
+      "console": [{ "level": "error", "text": "..." }],
+      "network": [{ "url": "/api/...", "status": 200 }]
+    }
+  },
+  "knowledge": { }
+}
+```
+
+`panelRows` 取左侧主导航里 `sidebar.panellist` 投影出的行；`ariaCurrent` 取该行的 `aria-current`。
+控制台只对 `error` / `warning` 级里的装载失败与未捕获异常判失败
+（`failed to import`、`entry/entries did not activate`、`invalid plugin`、`is incompatible with dsh`、
+`uncaught`、`TypeError`、`ReferenceError`），普通 log 不误判；网络任一 ≥400 判失败。
+
+断言实现在 `platform/lib/nav-verify.mjs`，全部是纯函数，可单测；
+`platform/tests/nav-verify.test.ts` 覆盖每条断言的通过与失败分支，
+`platform/tests/nav-lifecycle.test.ts` 覆盖 CLI 的入参、取数失败、缺阶段、退出码与脱敏落盘。
 
 ## 数据与忽略项
 
@@ -208,6 +286,9 @@ D1+D2+D3 十包 link 清单与六条挂载行、32 个工具齐备、三个 Clie
 `skill-provider` 回执缺失（工具齐备但 `ctx.skills` 供料静默失效）时仍判失败、
 不兼容告警文案（`is incompatible with dsh`）的漏判回归、0.4 浏览器端 `web boot:` required/warning 四种写法、
 覆盖层阈值按 cordis `~4.3.0` 的 INFO=2 放行 info。
+Slice UI-G 新增：一级导航八组断言（齐备/缺席/选中态/整页内容/撤收/浏览器信号/生命周期）的通过与失败分支、
+order 与中文标签逐项核对、原有导航行与壳层区块丢失的回归、缺阶段不得冒充通过、
+CLI 的用法提示与取数失败、`--report` 覆盖与 token 脱敏。
 命令入口的 `nodeVersion` 可注入（默认仍取真实 `process.version`），用例断言四个入口在低于下限的 Node 上
 立即报错且不产生任何副作用——注入只为让用例与宿主 Node 无关，门禁本身不放宽。
 真实 install/start/stop/smoke 属自测步执行并落证据。

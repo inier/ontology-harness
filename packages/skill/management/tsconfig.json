@@ -2,8 +2,14 @@
   "extends": "../../../tsconfig.base.json",
   "compilerOptions": {
     "rootDir": "src",
-    "outDir": "dist"
+    "outDir": "lib/types"
   },
-  "include": ["src"],
-  "references": [{ "path": "../../shared/contracts" }]
+  "include": [
+    "src"
+  ],
+  "references": [
+    {
+      "path": "../../shared/contracts"
+    }
+  ]
 }

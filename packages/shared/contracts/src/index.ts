@@ -27,3 +27,6 @@ export * from './report-rep03.js';
 export * from './skill-client-gateway.js';
 export * from './ontology-evolution.js';
 export * from './ontology-evolution-client-gateway.js';
+export * from './client-gateway-ports.js';
+export * from './client-remote.js';
+export * from './client-runtime.js';

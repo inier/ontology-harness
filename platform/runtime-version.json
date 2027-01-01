@@ -33,6 +33,7 @@
   "linkedPackages": [
     "packages/bundle/ontology-harness",
     "packages/shared/contracts",
+    "packages/client/client-kit",
     "packages/ontology/modeling",
     "packages/client/ui-ontology",
     "packages/bundle/knowledge-base",
@@ -81,6 +82,66 @@
   ],
   "expectedSkillProviders": [
     "ontology-harness-skills"
+  ],
+  "builtinNavIds": [
+    "plugins",
+    "schedules"
+  ],
+  "expectedNavEntries": [
+    {
+      "id": "plugins",
+      "label": "插件",
+      "order": 0,
+      "owner": "@deepseek-ai/dsh-client-ui-plugin-manager"
+    },
+    {
+      "id": "schedules",
+      "label": "自动化任务",
+      "order": 10,
+      "owner": "@deepseek-ai/dsh-client-ui-schedule"
+    },
+    {
+      "id": "ontology",
+      "label": "本体建模",
+      "order": 30,
+      "owner": "@ontology-harness/ui-ontology"
+    },
+    {
+      "id": "knowledge",
+      "label": "知识库",
+      "order": 40,
+      "owner": "@ontology-harness/ui-knowledge"
+    }
+  ],
+  "navPanels": [
+    {
+      "panelId": "ontology",
+      "ownIds": [
+        "ontology"
+      ],
+      "screenId": "frmOntologyModelList",
+      "hashPrefix": "/ontology",
+      "regions": [
+        "toolbar",
+        "grid",
+        "pagination"
+      ],
+      "menuLeaves": 4
+    },
+    {
+      "panelId": "knowledge",
+      "ownIds": [
+        "knowledge"
+      ],
+      "screenId": "frmKbList",
+      "hashPrefix": "/knowledge",
+      "regions": [
+        "toolbar",
+        "grid",
+        "pagination"
+      ],
+      "menuLeaves": 6
+    }
   ],
   "compatibility": {
     "nodeEngines": "0.4.0-rc.2 的 engines.node 为 ^24.22.3 || >=26.13.1（npm view 实测）；平台脚本启动即断言，Node 22/23/25 与低于 24.22.3 的 24.x 均不支持",

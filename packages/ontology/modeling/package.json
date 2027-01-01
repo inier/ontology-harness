@@ -4,21 +4,72 @@
   "private": true,
   "type": "module",
   "description": "本体建模域 Host 服务插件包：Palantir 本体建模、校验、发布、语义登记、下线/归档与资产查询（D1 最小纵切）",
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
+  "main": "./lib/index.js",
+  "types": "./lib/types/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./typert": {
+      "types": "./lib/typert.host.d.ts",
+      "default": "./lib/typert.host.js"
+    },
+    "./remote": {
+      "types": "./lib/typert.remote-client.d.ts",
+      "default": "./lib/typert.remote-client.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "src",
+    "README.md",
+    "lib/typert.host.js",
+    "lib/typert.host.d.ts",
+    "lib/typert.remote-client.js",
+    "lib/typert.remote-client.d.ts",
+    "lib/typert.remote-client.d.ts.map"
+  ],
+  "peerDependencies": {
+    "@deepseek-ai/dsh": "*",
+    "@deepseek-ai/dsh-typert-protocol": "0.4.0-rc.2"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-typert-protocol": {
+      "optional": true
     }
   },
-  "files": ["dist", "README.md"],
-  "dsh": {
+  "scripts": {
+    "build": "tsc -b && node ../../../scripts/bundle-package.mjs",
+    "typecheck": "tsc -b",
+    "test": "vitest run",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "@ontology-harness/contracts": "workspace:*",
+    "zod": "4.6.6"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "~4.3.0",
+    "@deepseek-ai/dsh-error": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-typert-protocol": "0.4.0-rc.2"
+  },
+  "engines": {
+    "dsh": ">=0.4.0-rc.2 <0.5.0"
+  },
+  "ontologyHarness": {
     "plugin": {
       "id": "ontology-modeling",
       "runtime": "host",
-      "entry": "./dist/plugin.js",
-      "provides": ["ontology"],
+      "entry": "./lib/index.js",
+      "provides": [
+        "ontology"
+      ],
       "tools": [
         "ontology_model_save",
         "ontology_element_save",
@@ -36,22 +87,5 @@
         "ontology_impact_analyze"
       ]
     }
-  },
-  "peerDependencies": {
-    "@deepseek-ai/dsh": "*"
-  },
-  "peerDependenciesMeta": {
-    "@deepseek-ai/dsh": {
-      "optional": true
-    }
-  },
-  "scripts": {
-    "build": "tsc -b",
-    "typecheck": "tsc -b",
-    "test": "vitest run",
-    "smoke": "node scripts/smoke.mjs"
-  },
-  "dependencies": {
-    "@ontology-harness/contracts": "workspace:*"
   }
 }

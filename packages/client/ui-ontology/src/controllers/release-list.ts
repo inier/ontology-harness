@@ -1,5 +1,5 @@
 import type {
-  OntologyClientGateway,
+  OntologyClientGatewayPort,
   OntologyModelView,
   OntologyReleaseView,
   PublishModelView,
@@ -28,10 +28,12 @@ export interface ReleaseListState {
   readonly modelCodeFilter?: string;
   readonly selectedReleaseCode?: string;
   readonly dialog?: ReleaseDialogState;
+  /** 本地表单暂存（仅界面状态，不发请求）：供屏幕适配器 setField 写入 */
+  readonly form: Readonly<Record<string, string>>;
 }
 
-/** S03 本体发布版本：4 个行动点（FUNC-03 发布新版本/确认发布，FUNC-27 下线/归档） */
-export function createReleaseListController(gateway: OntologyClientGateway) {
+/** S03 本体发布版本：4 个行动点（FUNC-03 发布新版本/确认发布，FUNC-27 下线/归档）。网关端口异步化，业务语义不变。 */
+export async function createReleaseListController(gateway: OntologyClientGatewayPort) {
   const screen = ONTOLOGY_RELEASE_LIST_SCREEN;
   let state: ReleaseListState = {
     rows: [],
@@ -39,10 +41,11 @@ export function createReleaseListController(gateway: OntologyClientGateway) {
     page: 1,
     pageSize: screen.pagination?.defaultPageSize ?? 20,
     totalPages: 0,
+    form: {},
   };
 
-  function refresh(page = state.page, pageSize = state.pageSize): void {
-    const view = gateway.listReleases({ page, pageSize, modelCode: state.modelCodeFilter });
+  async function refresh(page = state.page, pageSize = state.pageSize): Promise<void> {
+    const view = await gateway.listReleases({ page, pageSize, modelCode: state.modelCodeFilter });
     state = { ...state, ...view };
   }
 
@@ -50,27 +53,31 @@ export function createReleaseListController(gateway: OntologyClientGateway) {
     return requireSelection(state.selectedReleaseCode, '请先在列表中选择一行发布版本');
   }
 
-  function transition(action: '下线' | '归档'): { message: string; data: unknown } {
-    const result = gateway.transitionRelease({ releaseCode: selectedRelease(), action });
-    refresh();
+  async function transition(action: '下线' | '归档'): Promise<{ message: string; data: unknown }> {
+    const result = await gateway.transitionRelease({ releaseCode: selectedRelease(), action });
+    await refresh();
     return {
       message: `版本已${action}：${result.releaseCode}，当前状态 ${result.releaseStatus}，失效语义条目 ${result.invalidatedEntryCount} 条`,
       data: result,
     };
   }
 
-  refresh();
+  await refresh();
 
   return {
     screen,
     state: (): ReleaseListState => state,
     refresh,
-    filterByModel(modelCode: string | undefined): void {
+    async filterByModel(modelCode: string | undefined): Promise<void> {
       state = { ...state, modelCodeFilter: modelCode, page: 1 };
-      refresh(1);
+      await refresh(1);
     },
     select(releaseCode: string | undefined): void {
       state = { ...state, selectedReleaseCode: releaseCode };
+    },
+    /** 纯本地表单写入：只改界面状态，不发请求 */
+    setField(field: string, value: string): void {
+      state = { ...state, form: { ...state.form, [field]: value } };
     },
     setDialogValue(field: string, value: string): void {
       if (!state.dialog) {
@@ -84,11 +91,11 @@ export function createReleaseListController(gateway: OntologyClientGateway) {
     closeDialog(): void {
       state = { ...state, dialog: undefined };
     },
-    invoke(actionId: string, form: Readonly<Record<string, unknown>> = {}): UiActionResult {
-      return runAction(gateway, screen.actions, actionId, () => {
+    async invoke(actionId: string, form: Readonly<Record<string, unknown>> = {}): Promise<UiActionResult> {
+      return runAction(gateway, screen.actions, actionId, async () => {
         switch (actionId) {
           case 'actReleaseNew': {
-            const candidates = gateway.listModels({ page: 1, pageSize: screen.pagination?.maxPageSize ?? 100 }).rows;
+            const candidates = (await gateway.listModels({ page: 1, pageSize: screen.pagination?.maxPageSize ?? 100 })).rows;
             state = { ...state, dialog: { candidates, values: {} } };
             return {
               message: `已打开发布本体模型版本对话框，可选本体模型 ${candidates.length} 个`,
@@ -99,13 +106,13 @@ export function createReleaseListController(gateway: OntologyClientGateway) {
             const values = state.dialog?.values ?? form;
             const modelCode = requireText(values, 'modelCode', '请选择要发布的本体模型');
             const releaseVersionNo = requireText(values, 'releaseVersionNo', '发布版本号不能为空');
-            const published: PublishModelView = gateway.publishModel({
+            const published: PublishModelView = await gateway.publishModel({
               modelCode,
               releaseVersionNo,
               releaseNote: optionalText(values, 'releaseNote'),
             });
             state = { ...state, dialog: undefined, selectedReleaseCode: published.release.releaseCode };
-            refresh();
+            await refresh();
             return {
               message: `已发布版本 ${published.release.releaseVersionNo}（${published.release.modelName}），登记语义条目 ${published.semanticEntryCount} 条`,
               data: published,
@@ -123,4 +130,4 @@ export function createReleaseListController(gateway: OntologyClientGateway) {
   };
 }
 
-export type ReleaseListController = ReturnType<typeof createReleaseListController>;
+export type ReleaseListController = Awaited<ReturnType<typeof createReleaseListController>>;

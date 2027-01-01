@@ -13,6 +13,7 @@ import {
   KNOWLEDGE_UI_SERVICE_KEY,
   knowledgeClientManifest,
   uiKnowledgePlugin,
+  uiKnowledgeHostPlugin,
 } from '../src/index.js';
 import * as nodeBarrel from '../src/index.js';
 
@@ -116,31 +117,31 @@ describe('MU 屏幕与操作点元数据（S05~S10）', () => {
 
 describe('Client 插件清单与 package.json 声明一致', () => {
   it('dsh.client 的 id/runtime/entry/menus/screens 与代码清单一致', () => {
-    expect(packageJson.dsh.client.id).toBe(KNOWLEDGE_UI_PLUGIN_ID);
-    expect(packageJson.dsh.client.runtime).toBe('client');
-    expect(packageJson.dsh.client.entry).toBe(knowledgeClientManifest.entry);
-    expect(packageJson.dsh.client.menus).toEqual(knowledgeClientManifest.menus.map((menu) => menu.menuId));
-    expect(packageJson.dsh.client.screens).toEqual(knowledgeClientManifest.screens.map((screen) => screen.screenId));
-    expect(packageJson.exports['./client']?.import).toBe(knowledgeClientManifest.entry);
+    expect(packageJson.ontologyHarness.client.id).toBe(KNOWLEDGE_UI_PLUGIN_ID);
+    expect(packageJson.ontologyHarness.client.runtime).toBe('client');
+    expect(packageJson.ontologyHarness.client.entry).toBe(knowledgeClientManifest.entry);
+    expect(packageJson.ontologyHarness.client.menus).toEqual(knowledgeClientManifest.menus.map((menu) => menu.menuId));
+    expect(packageJson.ontologyHarness.client.screens).toEqual(knowledgeClientManifest.screens.map((screen) => screen.screenId));
+    expect(packageJson.exports['./client']?.default).toBe(knowledgeClientManifest.entry);
     expect(packageJson.name).toBe('@ontology-harness/ui-knowledge');
   });
 
-  it('apply 向 ctx 贡献 knowledge-ui 清单，默认导出即插件实例', () => {
+  it('apply 向 ctx 贡献 knowledge-ui 清单，默认导出即插件实例', async () => {
     const provided = new Map<string, unknown>();
     const ctx: CordisContextLike = {
       provide(name, service) {
         provided.set(name, service);
       },
     };
-    uiKnowledgePlugin.apply(ctx);
+    await uiKnowledgePlugin.apply(ctx);
     expect(uiKnowledgePlugin.name).toBe(KNOWLEDGE_UI_PLUGIN_ID);
     expect(KNOWLEDGE_UI_SERVICE_KEY).toBe('knowledge-ui');
     expect(provided.get('knowledge-ui')).toBe(knowledgeClientManifest);
   });
 });
 describe('cordis 挂载入口（Node barrel）', () => {
-  it('包根必须导出 default 插件对象，否则 registry.plugin 判 invalid plugin 且 entry 无 fiber', () => {
-    expect(nodeBarrel.default).toBe(uiKnowledgePlugin);
+  it('包根必须导出 default 插件对象，否则 registry.plugin 判 invalid plugin 且 entry 无 fiber', async () => {
+    expect(nodeBarrel.default).toBe(uiKnowledgeHostPlugin);
     expect(nodeBarrel.default.name).toBe(KNOWLEDGE_UI_PLUGIN_ID);
     expect(typeof nodeBarrel.default.apply).toBe('function');
     const provided = new Map<string, unknown>();
@@ -149,7 +150,7 @@ describe('cordis 挂载入口（Node barrel）', () => {
         provided.set(name, service);
       },
     };
-    nodeBarrel.default.apply(ctx);
+    await nodeBarrel.default.apply(ctx);
     expect(provided.get(KNOWLEDGE_UI_SERVICE_KEY)).toBe(knowledgeClientManifest);
   });
 });

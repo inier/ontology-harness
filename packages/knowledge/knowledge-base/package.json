@@ -4,21 +4,71 @@
   "private": true,
   "type": "module",
   "description": "知识库域 Host 服务插件包：数据源接入、文档入库、多模态异步解析与状态机、分块向量索引、普通 RAG 与图谱增强检索、本体抽取建链（ABox）、作废与实例失效联动、REP-02/REP-06 查询导出",
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
+  "main": "./lib/index.js",
+  "types": "./lib/types/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./typert": {
+      "types": "./lib/typert.host.d.ts",
+      "default": "./lib/typert.host.js"
+    },
+    "./remote": {
+      "types": "./lib/typert.remote-client.d.ts",
+      "default": "./lib/typert.remote-client.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "src",
+    "README.md",
+    "lib/typert.host.js",
+    "lib/typert.host.d.ts",
+    "lib/typert.remote-client.js",
+    "lib/typert.remote-client.d.ts",
+    "lib/typert.remote-client.d.ts.map"
+  ],
+  "peerDependencies": {
+    "@deepseek-ai/dsh": "*",
+    "@deepseek-ai/dsh-typert-protocol": "0.4.0-rc.2"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-typert-protocol": {
+      "optional": true
     }
   },
-  "files": ["dist", "README.md"],
-  "dsh": {
+  "scripts": {
+    "build": "tsc -b && node ../../../scripts/bundle-package.mjs",
+    "typecheck": "tsc -b",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ontology-harness/contracts": "workspace:*",
+    "zod": "4.6.6"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "~4.3.0",
+    "@deepseek-ai/dsh-error": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-typert-protocol": "0.4.0-rc.2"
+  },
+  "engines": {
+    "dsh": ">=0.4.0-rc.2 <0.5.0"
+  },
+  "ontologyHarness": {
     "plugin": {
       "id": "knowledge-base",
       "runtime": "host",
-      "entry": "./dist/plugin.js",
-      "provides": ["knowledgeBase"],
+      "entry": "./lib/index.js",
+      "provides": [
+        "knowledgeBase"
+      ],
       "tools": [
         "kb_save",
         "kb_toggle",
@@ -38,21 +88,5 @@
         "kb_search"
       ]
     }
-  },
-  "peerDependencies": {
-    "@deepseek-ai/dsh": "*"
-  },
-  "peerDependenciesMeta": {
-    "@deepseek-ai/dsh": {
-      "optional": true
-    }
-  },
-  "scripts": {
-    "build": "tsc -b",
-    "typecheck": "tsc -b",
-    "test": "vitest run"
-  },
-  "dependencies": {
-    "@ontology-harness/contracts": "workspace:*"
   }
 }

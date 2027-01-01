@@ -9,6 +9,7 @@ import {
 import type { ActorContext } from './dtos/index.js';
 import { OntologyApi, type OntologyImpactPorts } from './api/ontology-api.js';
 import { createOntologyEvolutionTools } from './api/evolution-tools.js';
+import { OntologyRemoteController } from './api/remote.js';
 import { createOntologyTools } from './api/tools.js';
 import { DEFAULT_DATA_FILE, createJsonFileStore } from './repository/json-file-store.js';
 import type { OntologyStore } from './repository/repository.js';
@@ -80,6 +81,8 @@ export function createOntologyPlugin(config: OntologyPluginConfig = {}): HostPlu
         options.impactPorts,
       );
       ctx.provide(ONTOLOGY_SERVICE_KEY, api);
+      const pluginHost = ctx as unknown as { plugin?: (plugin: unknown, config?: unknown) => unknown };
+      pluginHost.plugin?.(OntologyRemoteController, { api });
       const registry = ctx.tools;
       if (!registry) {
         throw new Error(

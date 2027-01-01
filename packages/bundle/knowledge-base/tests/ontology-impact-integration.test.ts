@@ -185,8 +185,10 @@ describe('组合根装配真实知识库只读端口', () => {
       ) as { dependencies?: Record<string, string> };
       return Object.keys(json.dependencies ?? {});
     };
-    expect(depsOf('../../../knowledge/knowledge-base/package.json')).toEqual(['@ontology-harness/contracts']);
-    expect(depsOf('../../../ontology/modeling/package.json')).toEqual(['@ontology-harness/contracts']);
+    const internalDepsOf = (relativePath: string): string[] =>
+      depsOf(relativePath).filter((dep) => dep.startsWith('@ontology-harness/'));
+    expect(internalDepsOf('../../../knowledge/knowledge-base/package.json')).toEqual(['@ontology-harness/contracts']);
+    expect(internalDepsOf('../../../ontology/modeling/package.json')).toEqual(['@ontology-harness/contracts']);
     const bundleDeps = depsOf('../package.json');
     expect(bundleDeps).toContain('@ontology-harness/knowledge-base');
     expect(bundleDeps).toContain('@ontology-harness/ontology-modeling');

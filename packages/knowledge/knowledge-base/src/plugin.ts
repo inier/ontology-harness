@@ -13,6 +13,7 @@ import {
 } from '@ontology-harness/contracts';
 import type { ActorContext } from './dtos/index.js';
 import { KnowledgeApi } from './api/knowledge-api.js';
+import { KnowledgeRemoteController } from './api/remote.js';
 import { createKnowledgeTools } from './api/tools.js';
 import type { CredentialCipher } from './contracts/credential-cipher.js';
 import type { DataSourceProvider } from './contracts/data-source-provider.js';
@@ -135,6 +136,8 @@ export function createKnowledgePlugin(config: KnowledgePluginConfig = {}): HostP
         events,
       });
       ctx.provide(KNOWLEDGE_SERVICE_KEY, api);
+      const pluginHost = ctx as unknown as { plugin?: (plugin: unknown, config?: unknown) => unknown };
+      pluginHost.plugin?.(KnowledgeRemoteController, { api });
       const actor = options.actor ?? DEFAULT_KNOWLEDGE_PLUGIN_ACTOR;
       const registry = ctx.tools;
       if (registry) {

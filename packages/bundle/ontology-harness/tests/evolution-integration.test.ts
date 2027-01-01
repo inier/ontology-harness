@@ -56,8 +56,8 @@ const insertedRows = patch.flatMap((operation) => operation.insert ?? []);
 const outDir = mkdtempSync(join(tmpdir(), 'ontology-harness-evolution-it-'));
 let report: UiDemoReport;
 
-beforeAll(() => {
-  report = runUiDemo(outDir);
+beforeAll(async () => {
+  report = await runUiDemo(outDir);
 });
 
 afterAll(() => {

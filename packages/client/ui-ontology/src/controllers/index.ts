@@ -2,7 +2,7 @@ import {
   DomainError,
   ERROR_CODES,
   type ClientScreenSpec,
-  type OntologyClientGateway,
+  type OntologyClientGatewayPort,
 } from '@ontology-harness/contracts';
 import { createElementEditController, type ElementEditController } from './element-edit.js';
 import { createModelListController, type ModelListController } from './model-list.js';
@@ -21,17 +21,22 @@ export interface OntologyUiController {
     screenId: string,
     actionId: string,
     form?: Readonly<Record<string, unknown>>,
-  ): UiActionResult;
+  ): Promise<UiActionResult>;
 }
 
-/** 四屏统一入口：Client 只依赖 contracts 网关契约，Host 实现由宿主注入 */
-export function createOntologyUiController(gateway: OntologyClientGateway): OntologyUiController {
-  const modelList = createModelListController(gateway);
-  const elementEdit = createElementEditController(gateway);
-  const releaseList = createReleaseListController(gateway);
-  const query = createQueryController(gateway);
+/**
+ * 四屏统一入口：Client 只依赖 contracts 网关契约，Host 实现由宿主注入。
+ * 端口异步化后工厂返回 Promise；screenOf 与本地状态操作保持同步。
+ */
+export async function createOntologyUiController(
+  gateway: OntologyClientGatewayPort,
+): Promise<OntologyUiController> {
+  const modelList = await createModelListController(gateway);
+  const elementEdit = await createElementEditController(gateway);
+  const releaseList = await createReleaseListController(gateway);
+  const query = await createQueryController(gateway);
   const screens = [modelList.screen, elementEdit.screen, releaseList.screen, query.screen];
-  const byScreenId = new Map<string, { invoke: (actionId: string, form?: Readonly<Record<string, unknown>>) => UiActionResult }>([
+  const byScreenId = new Map<string, { invoke: (actionId: string, form?: Readonly<Record<string, unknown>>) => Promise<UiActionResult> }>([
     [modelList.screen.screenId, modelList],
     [elementEdit.screen.screenId, elementEdit],
     [releaseList.screen.screenId, releaseList],
@@ -51,11 +56,11 @@ export function createOntologyUiController(gateway: OntologyClientGateway): Onto
       }
       return screen;
     },
-    invoke(
+    async invoke(
       screenId: string,
       actionId: string,
       form: Readonly<Record<string, unknown>> = {},
-    ): UiActionResult {
+    ): Promise<UiActionResult> {
       const controller = byScreenId.get(screenId);
       if (!controller) {
         return failureOf(
@@ -64,7 +69,7 @@ export function createOntologyUiController(gateway: OntologyClientGateway): Onto
         );
       }
       try {
-        return controller.invoke(actionId, form);
+        return await controller.invoke(actionId, form);
       } catch (error) {
         return failureOf(actionId, error);
       }

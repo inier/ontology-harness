@@ -2,7 +2,7 @@ import {
   ACCESS_TYPES,
   DATA_SOURCE_ENABLED_DEFAULT,
   ENABLED_STATUSES,
-  type KnowledgeClientGateway,
+  type KnowledgeClientGatewayPort,
   type KnowledgeDataSourceView,
   type SyncDataSourceView,
 } from '@ontology-harness/contracts';
@@ -35,7 +35,7 @@ export interface DataSourceListState {
 }
 
 /** S06 知识数据源：5 个行动点（FUNC-33 新增/编辑/保存/启停、FUNC-34 同步） */
-export function createDataSourceListController(gateway: KnowledgeClientGateway) {
+export async function createDataSourceListController(gateway: KnowledgeClientGatewayPort) {
   const screen = KB_DATA_SOURCE_LIST_SCREEN;
   let state: DataSourceListState = {
     rows: [],
@@ -45,8 +45,8 @@ export function createDataSourceListController(gateway: KnowledgeClientGateway) 
     totalPages: 0,
   };
 
-  function refresh(page = state.page, pageSize = state.pageSize): void {
-    const view = gateway.listDataSources({ page, pageSize });
+  async function refresh(page = state.page, pageSize = state.pageSize): Promise<void> {
+    const view = await gateway.listDataSources({ page, pageSize });
     state = { ...state, ...view };
   }
 
@@ -74,17 +74,17 @@ export function createDataSourceListController(gateway: KnowledgeClientGateway) 
     return state.dialog;
   }
 
-  refresh();
+  await refresh();
 
   return {
     screen,
     state: (): DataSourceListState => state,
     refresh,
-    gotoPage(page: number): void {
-      refresh(page);
+    async gotoPage(page: number): Promise<void> {
+      await refresh(page);
     },
-    setPageSize(pageSize: number): void {
-      refresh(1, pageSize);
+    async setPageSize(pageSize: number): Promise<void> {
+      await refresh(1, pageSize);
     },
     select(dataSourceCode: string | undefined): void {
       state = { ...state, selectedDataSourceCode: dataSourceCode };
@@ -103,8 +103,8 @@ export function createDataSourceListController(gateway: KnowledgeClientGateway) 
     closeDialog(): void {
       state = { ...state, dialog: undefined };
     },
-    invoke(actionId: string): UiActionResult {
-      return runAction(gateway, screen.actions, actionId, () => {
+    async invoke(actionId: string): Promise<UiActionResult> {
+      return runAction(gateway, screen.actions, actionId, async () => {
         switch (actionId) {
           case 'actDsAdd': {
             openDialog('add', { enabledStatus: DATA_SOURCE_ENABLED_DEFAULT });
@@ -132,7 +132,7 @@ export function createDataSourceListController(gateway: KnowledgeClientGateway) 
               dialog.mode === 'add' || dialog.accessConfigTouched
                 ? requireText(dialog.values, 'accessConfig', '接入配置不能为空')
                 : undefined;
-            const saved = gateway.saveDataSource({
+            const saved = await gateway.saveDataSource({
               ...(dialog.mode === 'edit' ? { dataSourceCode: dialog.values.dataSourceCode ?? '' } : {}),
               kbCode,
               dataSourceName,
@@ -141,21 +141,21 @@ export function createDataSourceListController(gateway: KnowledgeClientGateway) 
               ...(accessConfig === undefined ? {} : { accessConfig }),
             });
             state = { ...state, dialog: undefined, selectedDataSourceCode: saved.dataSourceCode };
-            refresh();
+            await refresh();
             return { message: `知识数据源已保存：${saved.dataSourceName}`, data: saved };
           }
           case 'actDsToggle': {
             const row = selectedRow();
             const action = row.enabledStatus === '启用' ? '停用' : '启用';
-            const toggled = gateway.toggleDataSource({ dataSourceCode: row.dataSourceCode, action });
-            refresh();
+            const toggled = await gateway.toggleDataSource({ dataSourceCode: row.dataSourceCode, action });
+            await refresh();
             return { message: `数据源已${action}：${toggled.dataSourceName}`, data: toggled };
           }
           case 'actDsSync': {
             const row = selectedRow();
-            const synced = gateway.syncDataSource({ dataSourceCode: row.dataSourceCode });
+            const synced = await gateway.syncDataSource({ dataSourceCode: row.dataSourceCode });
             state = { ...state, lastSync: synced };
-            refresh();
+            await refresh();
             return {
               message: `数据源同步完成：${synced.dataSource.dataSourceName}，入库文档 ${synced.ingestedDocuments.length} 篇，知识库文档总数 ${synced.documentCount}`,
               data: synced,
@@ -169,4 +169,4 @@ export function createDataSourceListController(gateway: KnowledgeClientGateway) 
   };
 }
 
-export type DataSourceListController = ReturnType<typeof createDataSourceListController>;
+export type DataSourceListController = Awaited<ReturnType<typeof createDataSourceListController>>;

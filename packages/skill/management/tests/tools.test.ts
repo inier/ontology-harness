@@ -52,7 +52,7 @@ function tool(tools: Map<string, ToolDefinitionLike>, name: string): ToolDefinit
 function manifestTools(): string[] {
   const path = fileURLToPath(new URL('../package.json', import.meta.url));
   const manifest = JSON.parse(readFileSync(path, 'utf8')) as { dsh: { plugin: { tools: string[] } } };
-  return manifest.dsh.plugin.tools;
+  return manifest.ontologyHarness.plugin.tools;
 }
 
 describe('skill_* 工具台账与 manifest 一致', () => {
@@ -66,7 +66,7 @@ describe('skill_* 工具台账与 manifest 一致', () => {
     }
   });
 
-  it('package.json dsh.plugin.tools 与运行时注册台账逐字一致', () => {
+  it('package.json ontologyHarness.plugin.tools 与运行时注册台账逐字一致', () => {
     expect(manifestTools()).toEqual(EXPECTED_TOOLS.map(([name]) => name));
   });
 

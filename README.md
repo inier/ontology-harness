@@ -40,6 +40,8 @@ packages/
                             运行时制品编译与查询导出、版本差异、影响分析、5 个增补工具与增补网关
   client/ui-ontology        D1 Client 界面插件：MU 菜单与 S01~S04 完整屏幕规格、21 行动点控制器、纯 TS 渲染器；
                             D1-E 追加 5 个增补区（挂 S01~S03）、演化控制器与增补区渲染器
+  client/client-kit         可复用一级导航贡献器：官方 slots/layout/locale/remoteAccess seam 接线、
+                            hash 深链、规格驱动 React 渲染、面板状态存储与浏览器/测试双入口
   bundle/ontology-harness   D1 DSH 组合包：dsh.bundle + cordis.patch.yml，并承载 Host↔Client 真实链路集成与 UI 端到端演示
                             （D1-E 演示链路覆盖 5 个增补行动点，并把运行时制品 JSON 导出落盘）
   knowledge/knowledge-base  D2 Host 服务插件：知识库/数据源/文档/分块/解析任务/ABox 实例/抽取与作废任务模型与状态机、
@@ -89,6 +91,7 @@ pnpm platform:install # 安装锁定版 DSH 运行时并组装 ontology-harness 
 pnpm platform:start   # 后台启动 Web 平台，打印可访问地址（含 token）
 pnpm platform:stop    # 停止平台并有界等待端口释放
 pnpm platform:smoke   # 对运行中的平台做 8 项装载断言，产出脱敏报告
+pnpm platform:nav -- --evidence <真机快照 JSON>   # 一级导航生命周期断言（安装→出现→选中→直达→停用→撤收→再启用）
 ```
 
 测试不需要先构建：各包 `vitest.config.ts` 与根 `vitest.config.ts` 均把工作区包名别名到 `src/index.ts`。
@@ -160,6 +163,98 @@ pnpm platform:stop
 
 不做纠错记忆与新鲜度看板（工单 10012）；不做自动大规模数据迁移；不改 yaml 七模型与 V9 文档编号；
 不实现 D4 Agent 应用域（只交付绑定查询端口契约 + 空实现）；不复制 jonex / DSH 代码，不改 DSH 核心。
+
+## Slice UI-G：一级导航贡献（本体建模 / 知识库）
+
+在真实 DSH Web 平台左侧主导航（新会话 / 插件 / 自动化任务 / 工作区）中，把 **本体建模**（S01~S04）与
+**知识库**（S05~S10）作为与「插件」「自动化任务」同级的一级入口贡献进去。
+**只走 DSH 0.4.0-rc.2 官方插件安装/启用 + 菜单/界面贡献机制**：装上并启用即自动出现，
+停用或卸载即自动撤收（含路由与选中态回落）。不改 DSH 核心、不复制 DSH 源码、
+不在外部脚本里硬编码侧边栏或操作 DOM。
+
+### 官方 seam 对位
+
+| DSH rc.2 seam | 本仓库对位 | 说明 |
+| --- | --- | --- |
+| `ctx.slots.inject('sidebar.panellist', …)` + `ctx.slots.register({name:'sidebar.panellist', id, order, locale, label}, Icon)` | `mountPanel` 内注册导航行 | 一级入口的唯一官方通道。行 DOM、排序、选中态（`aria-current`）全部由壳层拥有 |
+| `ctx.slots.register({name:'main', key, locale}, Page)` | 整页贡献 | `key` 必须与 panellist 行的 `id` **同一个值**，壳层据此把导航行与整页配对 |
+| `ctx.layout.selectPanel(id)` / `selectPanel(null)` | hash 深链与二级屏切换 | 面板未注册时上游会抛错，故注册在 `remoteAccess.whenAccess` 内、依赖就绪后才接线 |
+| `ctx.locale.register(ns, dictionaries)` + `bind(ns)` | 中文标签与提示 | 导航标签走 `label: () => t(key)`，不写死字符串 |
+| `ctx.remote.$mount(contribution)` + `ctx.remote.<ns>.<method>()` | Host `ontology` / `knowledgeBase` 服务 | Typert Remote 主通道，返回 `RemoteResult`，按 `result.ok` 分支而非 try/catch |
+| `ctx.effect(() => disposer, label)` | 撤收链 | 作用域销毁即注销；`retainMainPanels` 在面板消失时把 `activePanelId` 复位为 null |
+
+上游**没有**导航分组 API、没有 per-registration `visible`、没有面板级 RBAC、没有官方 UI URL 路由。
+因此：菜单分组用二级子导航表达；权限不足由行动点守卫给出中文提示（`缺少执行「…」所需的权限`），
+不靠隐藏入口；深链用 hash（`#/ontology/<screenId>`）自管，刷新与直达走同一套选中逻辑。
+
+### order 分配
+
+| 入口 | id | order | 归属包 |
+| --- | --- | --- | --- |
+| 插件 | `plugins` | 0 | 上游 `@deepseek-ai/dsh-client-ui-plugin-manager` |
+| 自动化任务 | `schedules` | 10 | 上游 `@deepseek-ai/dsh-client-ui-schedule` |
+| 本体建模 | `ontology` | 30 | `@ontology-harness/ui-ontology` |
+| 知识库 | `knowledge` | 40 | `@ontology-harness/ui-knowledge` |
+
+不改上游既有 order；30/40 之间留白供 D3/D4/D5 后续插入。台账落在
+`platform/runtime-version.json` 的 `expectedNavEntries` / `builtinNavIds` / `navPanels`，验收脚本直接读它。
+「新会话」是壳层硬编码按钮、「工作区」是 `sidebar.workspaces` 单例槽，两者不是 panellist 行，
+验收时单独校验其存在，防止「整体替换导航列」被误判为通过。
+
+### 可复用贡献模式（供 D3/D4/D5 复用）
+
+`packages/client/client-kit` 把上述接线收敛成一个函数，域插件只提供规格与适配器：
+
+```ts
+const dispose = await mountPanel(ctx, spec, {
+  contribution,   // Host 生成物的 default 出口（TypertRemoteContribution），不是模块命名空间
+  react,          // 平台提供的 React（浏览器入口 require('react')）
+  kit,            // 官方 primitives 组件表
+  hashHost,       // 可注入，Node 单测用假 host
+});
+```
+
+- `PanelSpec` 只描述**规格**：`panelId` / `order` / `labelKey` / `localeNamespace` / `dictionaries` /
+  `accessEndpoint` / `namespace` / `hashPrefix` / MU 菜单 / 屏幕规格 / 屏幕适配器 / 图标，
+  以及元素→行动点接线函数 `actionIdOfElement` 与 `isLocalElement`（由各域既有 action-bindings 提供，
+  渲染层不复制业务映射）。
+- `validatePanelSpec` 在**装载期**自检既有界面契约：每个行动点必须可从工具栏按钮、弹窗提交或表格行操作触达；
+  菜单叶子必须指向存在的屏幕；声明表格内编辑/增行/删行的表格必须有对应适配器方法。缺口在装载期报错，
+  不拖到真机点击才发现。
+- 撤收顺序与上游官方 forge 组合包一致：**先撤 UI 再撤 Remote**；`ctx.inject` 失败时同样按此顺序回滚。
+- 双入口：`.`（`src/index.ts`，Node 可加载，不拉浏览器依赖）与 `./browser`
+  （`src/browser-kit.ts`，`require('react')` + `require('@deepseek-ai/dsh-client-ui-primitives')`）。
+  两者都是 **baseline** 模块，
+  esbuild 标 `external` 走宿主模块表（避免第二份 React），但**不写进 `dsh.client.external`**——
+  该字段按上游 `protocol.ts` 定义只用于 non-baseline 模块。
+- 域插件入口用 `isClientRuntimeContext(ctx)` 判别：浏览器 ctx 才做界面贡献，
+  Node 台账 ctx 只走 `ctx.provide`，不做半套注册。浏览器专用依赖在 `apply` 内动态 `import()`，
+  保证 `factory(require)` 装载期不发生外部 require。
+
+### 角色与权限
+
+本体建模对应 M5 `ROLE-01`（本体建模师），知识库对应 `ROLE-02`（知识库管理员），
+Q-06 图谱查询为双角色可见。权限判定仍由各域既有权限守卫在**行动点**上执行，
+界面按 `permissionRef` 计算按钮可用性并给出中文受限提示；入口本身不做面板级隐藏（上游无此能力）。
+
+### 生命周期验收
+
+`pnpm platform:nav -- --evidence <真机快照 JSON>` 对六个阶段逐条判定：
+安装前缺席 → 启用后四行齐备 → 点击选中态唯一 → 带 hash 刷新直达 → 停用后撤收并回落会话页 → 再启用恢复。
+每域 11 条断言，**缺任一采集阶段即判失败**。断言是纯函数（`platform/lib/nav-verify.mjs`），
+真机采集与截图在自测步完成，脚本自身不开浏览器、不造快照。口径与采集配方见
+[`platform/README.md`](platform/README.md#一级导航生命周期验收)。
+
+### 构建前置
+
+Client 浏览器产物依赖 Host 侧 Typert 生成物 `lib/typert.remote-client.js`（`exports["./remote"]`）。
+该产物由官方生成器产出、**不手写、不入库手写副本**；缺失时 `build-client.mjs` 显式报错而非静默跳过。
+生成器可用性与依赖解析属自测步门禁（G1 / R7），未通过时按事实记为阻塞，不伪造产物。
+
+### 本切片非目标
+
+不做 D3/D4/D5 业务页面；不改 DSH 核心或绕过导航机制；不接真实外部 LLM / 图数据库；
+不扩展工单范围外的业务能力。
 
 ## 本切片范围（Slice 5：技能管理域 D3）
 

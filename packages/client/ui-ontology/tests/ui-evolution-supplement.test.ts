@@ -184,9 +184,9 @@ function createFakeEvolutionGateway(permissions: readonly string[] = PERMISSIONS
 function packageJsonSupplements(): unknown {
   const path = fileURLToPath(new URL('../package.json', import.meta.url));
   const parsed = JSON.parse(readFileSync(path, 'utf8')) as {
-    dsh: { client: { supplements: unknown } };
+    ontologyHarness: { client: { supplements: unknown } };
   };
-  return parsed.dsh.client.supplements;
+  return parsed.ontologyHarness.client.supplements;
 }
 
 describe('SUPP-D1-EVO 界面增补契约', () => {
@@ -279,7 +279,7 @@ describe('SUPP-D1-EVO 界面增补契约', () => {
     );
   });
 
-  it('插件清单与 package.json 的 dsh.client.supplements 逐字一致', () => {
+  it('插件清单与 package.json 的 ontologyHarness.client.supplements 逐字一致', () => {
     expect(ontologyClientManifest.supplements).toEqual(packageJsonSupplements());
     expect(ontologyClientManifest.screens).toBe(ONTOLOGY_SCREENS);
     expect(ontologyClientManifest.supplements?.map((item) => item.supplementId)).toEqual(

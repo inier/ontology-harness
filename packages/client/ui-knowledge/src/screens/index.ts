@@ -7,3 +7,4 @@ export * from './ontology-graph-query.js';
 export * from './knowledge-ui-options.js';
 export * from './layouts.js';
 export * from './action-bindings.js';
+export * from './action-inputs.js';

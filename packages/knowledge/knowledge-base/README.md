@@ -6,10 +6,11 @@ Slice 4 在其上补齐「D1 发布版本编译 Schema → B-09/B-10 ABox 对象
 FUNC-29/FUNC-10 作废（B-12 清理 + B-11 失效）→ Q-06/REP-06 图谱查询与导出」。
 
 - 插件标识：`knowledge-base`（`package.json` 的 `dsh.plugin`）
-- 服务键：`knowledgeBase`（`ctx.provide`）
+- 服务键：`knowledgeBase`（`ctx.provide`）；Remote 门面服务键 `knowledgeBaseRemote`（wire namespace `knowledgeBase`）
 - 工具：16 个（`ctx.tools.register`）
 - 只依赖 `@ontology-harness/contracts`，不依赖 DSH 核心源码，不依赖 D1 Host 包，
   不复制 jonex / code-paas / techbase 代码。D1 能力只经契约端口注入（见「Provider 扩展点」）。
+  UI-G 起 `@deepseek-ai/dsh-typert-protocol`（0.4.0-rc.2）以 optional peer + devDep 声明，仅 Remote 门面使用。
 
 ## 能力与行为映射
 
@@ -256,6 +257,34 @@ XLSX 为最小 OOXML（inlineStr）+ 自写 ZIP，零第三方依赖。
 汇总与分组基于**过滤后全量结果集**，与分页无关；导出行数同样等于全量行数。
 CSV 为 RFC4180 + UTF-8 BOM + CRLF；XLSX 为最小 OOXML（inlineStr）+ 自写 ZIP，零第三方依赖。
 
+## Remote 门面（UI-G：Client→Host Typert Remote）
+
+`src/api/remote.ts` 的 `KnowledgeRemoteController` 继承官方 `TypertRemoteService`
+（`@deepseek-ai/dsh-typert-protocol`），以 `@Remote` 暴露 **23 个方法 + actor**，
+方法名与 `KnowledgeClientGateway` 端口逐字一致，入参一律必填单对象，`actor()` 无入参。
+每个方法委托既有 `createKnowledgeClientGateway(api, actor)`，**既有服务签名、JSON 仓储、工具定义一律不动**；
+权限守卫仍在 `KnowledgeApi` 内。
+
+**主体（actor）映射口径**：沿用既有 Host 约定 `options.actor ?? DEFAULT_KNOWLEDGE_PLUGIN_ACTOR`
+（`actorId=dsh-host`，`ROLE-02` 知识库管理员 + `ROLE-AUTO-02` 文档索引器，M5 角色→权限映射经
+`grantedPermissionsOf` = 角色权限 + 显式授权位）。远端调用主体经 `principalOf(ctx.invocation)` 读取：
+owner（或进程内无 invocation）沿用配置主体；**非 owner 主体未映射到知识库角色，按既有权限守卫口径以
+`PERMISSION_DENIED` 拒绝**（中文提示「当前调用主体未映射到知识库角色，拒绝执行知识库操作」），
+不自造身份、不硬编码账号。`knowledgeBase` 服务缺席时按 `PRECONDITION_FAILED` 拒绝。
+
+**失败边界**：只写一处边界 catch——`DomainError` 转官方 `RemoteError(code, message, details, { cause })`，
+**保留 code 与中文原文**，cause 挂原异常；其余异常原样上抛由 Gateway 折成 `gateway/internal`。
+知识库域全部错误码经 declaration merging 并入 `RemoteErrorDetailsMap`（details 统一 `DomainErrorDetails`）。
+
+**生成物前置条件**：`exports["./typert"]` → `lib/typert.host.js`、`exports["./remote"]` →
+`lib/typert.remote-client.js`（`files` 含 `lib`）。这两个文件是 typert 管线**生成物，由自测步产出，
+本步不手写**；`dsh-typert-protocol@0.4.0-rc.2` 的真实可解析性亦由自测步核验。
+`src/api/remote.ts` 不进 `api/index.ts` barrel：Node 侧既有测试不拉入协议包，协议包未安装时不影响本包主链路。
+manifest 只按官方形状增 `./typert` / `./remote` 两个导出、`files` 含 `lib` 与协议 peer 依赖，
+不自造 `dsh.plugin` 子字段（0.4 forge manifest 无此字段，上游装载也不读）。
+
+**凭据口径不变**：Remote 出口仍只有 `accessConfigMasked`，明文/密文不过线（见「凭据处理」）。
+
 ## 使用
 
 ```ts
@@ -388,6 +417,12 @@ D1 侧未装配时该段显式标注不可用、计数为 0，不伪造数据。
 **Slice 4 返工（CR-01/CR-02 + S-01~S-06）尚未运行编译与测试**：按 SDLC 分步约束，编码步只做文件编辑与 commit，
 `pnpm -r build` / `pnpm -r test` / 增量覆盖率（行 ≥80%、分支 ≥80%、场景 100%）与
 16 工具装载冒烟在自测步统一执行并以证据为准，**未通过前不宣称已验证**。
+
+**UI-G（Remote 门面）尚未运行编译与测试**：`src/api/remote.ts` 与新增 `tests/remote-facade.test.ts`
+依赖 `@deepseek-ai/dsh-typert-protocol@0.4.0-rc.2`，该包的可解析性、`TypertRemoteService` 构造对 ctx 的
+最小要求、`RemoteError` 构造签名与 details 类型合并均待自测步安装后核验；typert 生成物
+（`lib/typert.host.js` / `lib/typert.remote-client.js`）由自测步产出。既有 Node 侧测试不受影响
+（门面不进 `api/index.ts` barrel）。
 本轮新增/更新的用例：`task-convergence.test.ts`（级联收敛计数、三条 drain 自愈与混合批次、
 单任务守卫语义保留、provider 失败仍可重试）、`extraction-worker.test.ts`（S-02 发布失败解耦、
 溯源写入与 latest-wins 刷新）、`search-service.test.ts`（两条路径证据包同口径、失效实例不构成证据、

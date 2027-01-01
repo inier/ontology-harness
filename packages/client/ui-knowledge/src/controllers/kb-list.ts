@@ -2,7 +2,7 @@ import {
   ENABLED_STATUSES,
   ONTOLOGY_ENABLED_DEFAULT,
   type KnowledgeBaseView,
-  type KnowledgeClientGateway,
+  type KnowledgeClientGatewayPort,
   type ToggleKnowledgeBaseView,
   type VoidKnowledgeBaseView,
 } from '@ontology-harness/contracts';
@@ -38,7 +38,7 @@ export interface KbListState {
 }
 
 /** S05 知识库维护：5 个行动点（FUNC-06 新增/编辑/保存、FUNC-09 启停、FUNC-10 作废） */
-export function createKbListController(gateway: KnowledgeClientGateway) {
+export async function createKbListController(gateway: KnowledgeClientGatewayPort) {
   const screen = KB_LIST_SCREEN;
   let state: KbListState = {
     rows: [],
@@ -48,8 +48,8 @@ export function createKbListController(gateway: KnowledgeClientGateway) {
     totalPages: 0,
   };
 
-  function refresh(page = state.page, pageSize = state.pageSize): void {
-    const view = gateway.listKnowledgeBases({ page, pageSize });
+  async function refresh(page = state.page, pageSize = state.pageSize): Promise<void> {
+    const view = await gateway.listKnowledgeBases({ page, pageSize });
     state = { ...state, ...view };
   }
 
@@ -68,17 +68,17 @@ export function createKbListController(gateway: KnowledgeClientGateway) {
     return state.dialog;
   }
 
-  refresh();
+  await refresh();
 
   return {
     screen,
     state: (): KbListState => state,
     refresh,
-    gotoPage(page: number): void {
-      refresh(page);
+    async gotoPage(page: number): Promise<void> {
+      await refresh(page);
     },
-    setPageSize(pageSize: number): void {
-      refresh(1, pageSize);
+    async setPageSize(pageSize: number): Promise<void> {
+      await refresh(1, pageSize);
     },
     select(kbCode: string | undefined): void {
       // 换行即撤销待确认态，避免确认态跟着选择漂移到另一行
@@ -96,15 +96,15 @@ export function createKbListController(gateway: KnowledgeClientGateway) {
     closeDialog(): void {
       state = { ...state, dialog: undefined };
     },
-    invoke(actionId: string): UiActionResult {
-      return runAction(gateway, screen.actions, actionId, () => {
+    async invoke(actionId: string): Promise<UiActionResult> {
+      return runAction(gateway, screen.actions, actionId, async () => {
         switch (actionId) {
           case 'actKbAdd': {
             openDialog('add', { ontologyEnabled: ONTOLOGY_ENABLED_DEFAULT });
             return { message: '已打开新增知识库对话框' };
           }
           case 'actKbEdit': {
-            const detail = gateway.getKnowledgeBase({ kbCode: selectedKb() });
+            const detail = await gateway.getKnowledgeBase({ kbCode: selectedKb() });
             openDialog('edit', {
               kbCode: detail.kbCode,
               kbName: detail.kbName,
@@ -120,7 +120,7 @@ export function createKbListController(gateway: KnowledgeClientGateway) {
             const ontologyEnabled = requireEnum(dialog.values.ontologyEnabled, ENABLED_STATUSES, '本体启用状态');
             const kbDescription = optionalText(dialog.values, 'kbDescription');
             const ontologyModelCode = optionalText(dialog.values, 'ontologyModelCode');
-            const saved = gateway.saveKnowledgeBase({
+            const saved = await gateway.saveKnowledgeBase({
               ...(dialog.mode === 'edit' ? { kbCode: dialog.values.kbCode ?? '' } : {}),
               kbName,
               kbDescription,
@@ -128,17 +128,17 @@ export function createKbListController(gateway: KnowledgeClientGateway) {
               ontologyEnabled,
             });
             state = { ...state, dialog: undefined, selectedKbCode: saved.kbCode };
-            refresh();
+            await refresh();
             return { message: `知识库已保存：${saved.kbName}`, data: saved };
           }
           case 'actKbToggle': {
             const kbCode = selectedKb();
             const current =
-              state.rows.find((row) => row.kbCode === kbCode) ?? gateway.getKnowledgeBase({ kbCode });
+              state.rows.find((row) => row.kbCode === kbCode) ?? (await gateway.getKnowledgeBase({ kbCode }));
             const action = current.kbStatus === '已启用' ? '停用' : '启用';
-            const toggled = gateway.toggleKnowledgeBase({ kbCode, action });
+            const toggled = await gateway.toggleKnowledgeBase({ kbCode, action });
             state = { ...state, lastToggle: toggled };
-            refresh();
+            await refresh();
             const linkage =
               action === '停用'
                 ? `，联动失效应用能力绑定 ${toggled.invalidatedBindingCount} 个、标记需重新发布应用 ${toggled.markedAppCodes.length} 个`
@@ -151,20 +151,20 @@ export function createKbListController(gateway: KnowledgeClientGateway) {
           case 'actKbVoid': {
             const kbCode = selectedKb();
             const current =
-              state.rows.find((row) => row.kbCode === kbCode) ?? gateway.getKnowledgeBase({ kbCode });
+              state.rows.find((row) => row.kbCode === kbCode) ?? (await gateway.getKnowledgeBase({ kbCode }));
             if (state.voidConfirmKbCode !== kbCode) {
               const message = `作废不可恢复：「${current.kbName}」的全部知识文档与分块将级联作废，其本体对象/链接实例同步失效。请再次点击「作废」确认（V9 FUNC-10 操作步骤3）`;
               state = { ...state, voidConfirmKbCode: kbCode, voidConfirmMessage: message };
               return { message };
             }
-            const voided = gateway.voidKnowledgeBase({ kbCode });
+            const voided = await gateway.voidKnowledgeBase({ kbCode });
             state = {
               ...state,
               lastVoid: voided,
               voidConfirmKbCode: undefined,
               voidConfirmMessage: undefined,
             };
-            refresh();
+            await refresh();
             return {
               message: `知识库已作废：${current.kbName}（${voided.kbStatus}），级联作废文档 ${voided.voidedDocumentCount} 篇，失效对象实例 ${voided.invalidatedObjectCount} 个、链接实例 ${voided.invalidatedLinkCount} 个`,
               data: voided,
@@ -178,4 +178,4 @@ export function createKbListController(gateway: KnowledgeClientGateway) {
   };
 }
 
-export type KbListController = ReturnType<typeof createKbListController>;
+export type KbListController = Awaited<ReturnType<typeof createKbListController>>;

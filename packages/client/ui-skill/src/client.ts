@@ -22,7 +22,7 @@ export const SKILL_SCREENS: readonly ClientScreenSpec[] = [
 export const skillClientManifest: ClientPluginManifest = {
   id: SKILL_UI_PLUGIN_ID,
   platform: 'web',
-  entry: './dist/client.js',
+  entry: './lib/client.js',
   browserEntry: './lib/client.js',
   menus: [SKILL_MENU],
   screens: SKILL_SCREENS,

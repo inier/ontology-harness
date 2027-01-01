@@ -90,7 +90,7 @@ function tempDir(prefix: string): string {
 }
 
 /** S-06 作废二次确认：首次只登记确认态不进 Host，同一选中行再次触发才提交 */
-function confirmThenVoid(
+async function confirmThenVoid(
   ui: KnowledgeUiController,
   screenId: string,
   actionId: string,
@@ -98,13 +98,13 @@ function confirmThenVoid(
   // 重选当前行撤销残留确认态（上一轮提交被守卫拒绝时会保留），保证每次提交都经过一次显式确认
   if (screenId === 'frmKbList') ui.kbList.select(ui.kbList.state().selectedKbCode);
   else ui.documentList.select(ui.documentList.state().selectedDocCode);
-  const pending = ui.invoke(screenId, actionId);
+  const pending = await ui.invoke(screenId, actionId);
   expect(pending.ok).toBe(true);
   expect(pending.data).toBeUndefined();
   const message =
     screenId === 'frmKbList' ? ui.kbList.state().voidConfirmMessage : ui.documentList.state().voidConfirmMessage;
   expect(message).toContain('请再次点击「作废」确认');
-  return ui.invoke(screenId, actionId);
+  return await ui.invoke(screenId, actionId);
 }
 
 interface Harness {
@@ -123,7 +123,7 @@ function rowRecords(rows: readonly object[]): Record<string, unknown>[] {
 }
 
 /** 按组合包口径装载两个插件，再经 ctx 贡献的服务接线 Client 控制器 */
-function load(config: KnowledgePluginConfig = {}): Harness {
+async function load(config: KnowledgePluginConfig = {}): Promise<Harness> {
   const store =
     config.store ??
     (config.dataFile === undefined
@@ -144,7 +144,7 @@ function load(config: KnowledgePluginConfig = {}): Harness {
     store,
     api,
     gateway,
-    ui: createKnowledgeUiController(gateway),
+    ui: await createKnowledgeUiController(gateway),
     tools,
     permissions: gateway.actor.permissions,
     emitted,
@@ -158,33 +158,33 @@ function tool(harness: Harness, name: string): ToolDefinitionLike {
 }
 
 /** 建库 → 启用 → 建源 → 同步 → 解析，返回真实 Host 生成的业务编码 */
-function seedIndexed(harness: Harness): { kbCode: string; dataSourceCode: string; docCode: string } {
+async function seedIndexed(harness: Harness): Promise<{ kbCode: string; dataSourceCode: string; docCode: string }> {
   const { ui } = harness;
-  ui.invoke('frmKbList', 'actKbAdd');
+  await ui.invoke('frmKbList', 'actKbAdd');
   ui.kbList.setDialogValue('kbName', KB_NAME);
-  const kbCode = (ui.invoke('frmKbList', 'actKbSave').data as { kbCode: string }).kbCode;
+  const kbCode = ((await ui.invoke('frmKbList', 'actKbSave')).data as { kbCode: string }).kbCode;
   ui.kbList.select(kbCode);
-  ui.invoke('frmKbList', 'actKbToggle');
+  await ui.invoke('frmKbList', 'actKbToggle');
 
-  ui.invoke('frmKbDataSourceList', 'actDsAdd');
+  await ui.invoke('frmKbDataSourceList', 'actDsAdd');
   ui.dataSourceList.setDialogValue('kbCode', kbCode);
   ui.dataSourceList.setDialogValue('dataSourceName', '制度文件库');
   ui.dataSourceList.setDialogValue('accessType', '对象存储');
   ui.dataSourceList.setDialogValue('accessConfig', ACCESS_CONFIG);
-  const dataSourceCode = (ui.invoke('frmKbDataSourceList', 'actDsSave').data as KnowledgeDataSourceView).dataSourceCode;
+  const dataSourceCode = ((await ui.invoke('frmKbDataSourceList', 'actDsSave')).data as KnowledgeDataSourceView).dataSourceCode;
   ui.dataSourceList.select(dataSourceCode);
-  const synced = ui.invoke('frmKbDataSourceList', 'actDsSync').data as { ingestedDocuments: { docCode: string }[] };
+  const synced = (await ui.invoke('frmKbDataSourceList', 'actDsSync')).data as { ingestedDocuments: { docCode: string }[] };
   const docCode = synced.ingestedDocuments[0]?.docCode ?? '';
-  ui.documentList.refresh();
+  await ui.documentList.refresh();
   ui.documentList.select(docCode);
-  ui.invoke('frmKbDocumentList', 'actDocParse');
+  await ui.invoke('frmKbDocumentList', 'actDocParse');
   return { kbCode, dataSourceCode, docCode };
 }
 
 describe('Client 控制器 ↔ 真实 Host 服务全链路（经组合包 ctx 贡献接线）', () => {
-  it('建库→启用→建源→同步→解析后 Host 聚合与分块同步落地', () => {
-    const harness = load();
-    const { kbCode, docCode } = seedIndexed(harness);
+  it('建库→启用→建源→同步→解析后 Host 聚合与分块同步落地', async () => {
+    const harness = await load();
+    const { kbCode, docCode } = await seedIndexed(harness);
     const kb = harness.store.knowledgeBases.list().find((item) => item.kbCode === kbCode);
     const document = harness.store.documents.list().find((item) => item.docCode === docCode);
     expect(kb?.kbStatus).toBe('已启用');
@@ -194,23 +194,23 @@ describe('Client 控制器 ↔ 真实 Host 服务全链路（经组合包 ctx �
     expect(document?.indexDocId).toBeTruthy();
     expect(harness.store.chunks.list()).toHaveLength(1);
     // 列表屏按屏缓存，跨屏改动后重新进入该屏才读到最新聚合
-    harness.ui.kbList.refresh();
+    await harness.ui.kbList.refresh();
     expect(harness.ui.kbList.state().rows[0]?.indexedDocumentCount).toBe(1);
   });
 
-  it('kb_* 工具与界面共用同一仓储：工具查询与界面查询同口径', () => {
-    const harness = load();
-    const { kbCode } = seedIndexed(harness);
+  it('kb_* 工具与界面共用同一仓储：工具查询与界面查询同口径', async () => {
+    const harness = await load();
+    const { kbCode } = await seedIndexed(harness);
     const viaTool = tool(harness, 'kb_document_query').handler({ kbCode }) as { total: number; summary: { indexedDocs: number } };
-    const viaUi = harness.ui.invoke('frmKbDocQuery', 'actDocQuery').data as { total: number; summary: { indexedDocs: number } };
+    const viaUi = (await harness.ui.invoke('frmKbDocQuery', 'actDocQuery')).data as { total: number; summary: { indexedDocs: number } };
     expect(viaTool.total).toBe(viaUi.total);
     expect(viaTool.summary.indexedDocs).toBe(viaUi.summary.indexedDocs);
     expect(viaTool.total).toBe(1);
   });
 
-  it('工具入库的文档在界面列表与检索中同样可见', () => {
-    const harness = load();
-    const { kbCode } = seedIndexed(harness);
+  it('工具入库的文档在界面列表与检索中同样可见', async () => {
+    const harness = await load();
+    const { kbCode } = await seedIndexed(harness);
     const uploaded = tool(harness, 'kb_document_upload').handler({
       kbCode,
       docName: '工具录入说明',
@@ -221,20 +221,20 @@ describe('Client 控制器 ↔ 真实 Host 服务全链路（经组合包 ctx �
     }) as UploadDocumentView;
     tool(harness, 'kb_document_parse').handler({ docCode: uploaded.document.docCode });
     tool(harness, 'kb_parse_task_run').handler({});
-    harness.ui.documentList.refresh();
+    await harness.ui.documentList.refresh();
     expect(harness.ui.documentList.state().total).toBe(2);
     harness.ui.searchTest.setKb(kbCode);
     harness.ui.searchTest.setKeyword('供应商');
-    const searched = harness.ui.invoke('frmKbSearchTest', 'actKbSearch');
+    const searched = await harness.ui.invoke('frmKbSearchTest', 'actKbSearch');
     expect(searched.ok).toBe(true);
     expect(harness.ui.searchTest.state().total).toBe(2);
   });
 
-  it('LJ-07 停用事件经 ctx.emit 发出，界面提示含真实零计数', () => {
-    const harness = load();
-    const { kbCode } = seedIndexed(harness);
+  it('LJ-07 停用事件经 ctx.emit 发出，界面提示含真实零计数', async () => {
+    const harness = await load();
+    const { kbCode } = await seedIndexed(harness);
     harness.ui.kbList.select(kbCode);
-    const toggled = harness.ui.invoke('frmKbList', 'actKbToggle');
+    const toggled = await harness.ui.invoke('frmKbList', 'actKbToggle');
     expect(toggled.ok).toBe(true);
     expect(toggled.message).toContain('知识库已停用');
     expect(toggled.message).toContain('联动失效应用能力绑定 0 个');
@@ -249,26 +249,26 @@ describe('Client 控制器 ↔ 真实 Host 服务全链路（经组合包 ctx �
 });
 
 describe('Host DomainError 中文原文透传到界面（yaml violationMessage）', () => {
-  it('REF-04 知识库名称长度', () => {
-    const { ui } = load();
-    ui.invoke('frmKbList', 'actKbAdd');
+  it('REF-04 知识库名称长度', async () => {
+    const { ui } = await load();
+    await ui.invoke('frmKbList', 'actKbAdd');
     ui.kbList.setDialogValue('kbName', 'x');
-    expect(ui.invoke('frmKbList', 'actKbSave')).toMatchObject({
+    expect(await ui.invoke('frmKbList', 'actKbSave')).toMatchObject({
       ok: false,
       code: ERROR_CODES.REF_04,
       message: '知识库名称长度必须为 2～50 个字符',
     });
   });
 
-  it('INV-20 同一知识库下数据源名称重复', () => {
-    const harness = load();
-    const { kbCode } = seedIndexed(harness);
-    harness.ui.invoke('frmKbDataSourceList', 'actDsAdd');
+  it('INV-20 同一知识库下数据源名称重复', async () => {
+    const harness = await load();
+    const { kbCode } = await seedIndexed(harness);
+    await harness.ui.invoke('frmKbDataSourceList', 'actDsAdd');
     harness.ui.dataSourceList.setDialogValue('kbCode', kbCode);
     harness.ui.dataSourceList.setDialogValue('dataSourceName', '制度文件库');
     harness.ui.dataSourceList.setDialogValue('accessType', '对象存储');
     harness.ui.dataSourceList.setDialogValue('accessConfig', ACCESS_CONFIG);
-    expect(harness.ui.invoke('frmKbDataSourceList', 'actDsSave')).toMatchObject({
+    expect(await harness.ui.invoke('frmKbDataSourceList', 'actDsSave')).toMatchObject({
       ok: false,
       code: ERROR_CODES.INV_20,
       message: '同一知识库下数据源名称不可重复',
@@ -276,12 +276,12 @@ describe('Host DomainError 中文原文透传到界面（yaml violationMessage�
     expect(harness.store.dataSources.list()).toHaveLength(1);
   });
 
-  it('同步中单篇文档违反 REF-07 时整批回滚，界面统计不变', () => {
-    const harness = load();
-    harness.ui.invoke('frmKbList', 'actKbAdd');
+  it('同步中单篇文档违反 REF-07 时整批回滚，界面统计不变', async () => {
+    const harness = await load();
+    await harness.ui.invoke('frmKbList', 'actKbAdd');
     harness.ui.kbList.setDialogValue('kbName', KB_NAME);
-    const kbCode = (harness.ui.invoke('frmKbList', 'actKbSave').data as { kbCode: string }).kbCode;
-    harness.ui.invoke('frmKbDataSourceList', 'actDsAdd');
+    const kbCode = ((await harness.ui.invoke('frmKbList', 'actKbSave')).data as { kbCode: string }).kbCode;
+    await harness.ui.invoke('frmKbDataSourceList', 'actDsAdd');
     harness.ui.dataSourceList.setDialogValue('kbCode', kbCode);
     harness.ui.dataSourceList.setDialogValue('dataSourceName', '混合批次');
     harness.ui.dataSourceList.setDialogValue('accessType', 'API 拉取');
@@ -295,9 +295,9 @@ describe('Host DomainError 中文原文透传到界面（yaml violationMessage�
         ],
       }),
     );
-    const dataSourceCode = (harness.ui.invoke('frmKbDataSourceList', 'actDsSave').data as KnowledgeDataSourceView).dataSourceCode;
+    const dataSourceCode = ((await harness.ui.invoke('frmKbDataSourceList', 'actDsSave')).data as KnowledgeDataSourceView).dataSourceCode;
     harness.ui.dataSourceList.select(dataSourceCode);
-    expect(harness.ui.invoke('frmKbDataSourceList', 'actDsSync')).toMatchObject({
+    expect(await harness.ui.invoke('frmKbDataSourceList', 'actDsSync')).toMatchObject({
       ok: false,
       code: ERROR_CODES.REF_07,
       message: '文件大小必须大于 0',
@@ -307,61 +307,61 @@ describe('Host DomainError 中文原文透传到界面（yaml violationMessage�
     expect(harness.ui.dataSourceList.state().rows[0]?.lastSyncTime).toBeUndefined();
   });
 
-  it('解析失败不回滚录入：文档留在库内并可重新解析', () => {
-    const harness = load();
-    const { kbCode } = seedIndexed(harness);
-    harness.ui.invoke('frmKbDocumentList', 'actDocUpload');
+  it('解析失败不回滚录入：文档留在库内并可重新解析', async () => {
+    const harness = await load();
+    const { kbCode } = await seedIndexed(harness);
+    await harness.ui.invoke('frmKbDocumentList', 'actDocUpload');
     harness.ui.documentList.setDialogValue('kbCode', kbCode);
     harness.ui.documentList.setDialogValue('docName', '远端扫描件');
     harness.ui.documentList.setDialogValue('docType', 'PDF');
     harness.ui.documentList.setDialogValue('fileSource', 'oss://kb-demo/scan.pdf');
-    const uploaded = harness.ui.invoke('frmKbDocumentList', 'actDocSave', { fileSizeKb: 30 }).data as UploadDocumentView;
+    const uploaded = (await harness.ui.invoke('frmKbDocumentList', 'actDocSave', { fileSizeKb: 30 })).data as UploadDocumentView;
     harness.ui.documentList.select(uploaded.document.docCode);
-    const first = harness.ui.invoke('frmKbDocumentList', 'actDocParse').data as ParseDocumentView;
+    const first = (await harness.ui.invoke('frmKbDocumentList', 'actDocParse')).data as ParseDocumentView;
     expect(first.document.docStatus).toBe('解析失败');
     expect(first.document.parseFailureReason).toContain('未取到文档正文');
     expect(harness.store.documents.list()).toHaveLength(2);
-    const second = harness.ui.invoke('frmKbDocumentList', 'actDocParse').data as ParseDocumentView;
+    const second = (await harness.ui.invoke('frmKbDocumentList', 'actDocParse')).data as ParseDocumentView;
     expect(second.task.attemptCount).toBe(2);
-    harness.ui.kbList.refresh();
+    await harness.ui.kbList.refresh();
     expect(harness.ui.kbList.state().rows[0]?.documentCount).toBe(2);
   });
 
-  it('仅已启用的知识库可检索，停用后界面原样透传前置提示', () => {
-    const harness = load();
-    const { kbCode } = seedIndexed(harness);
+  it('仅已启用的知识库可检索，停用后界面原样透传前置提示', async () => {
+    const harness = await load();
+    const { kbCode } = await seedIndexed(harness);
     harness.ui.kbList.select(kbCode);
-    harness.ui.invoke('frmKbList', 'actKbToggle');
+    await harness.ui.invoke('frmKbList', 'actKbToggle');
     harness.ui.searchTest.setKb(kbCode);
     harness.ui.searchTest.setKeyword('供应商');
-    expect(harness.ui.invoke('frmKbSearchTest', 'actKbSearch')).toMatchObject({
+    expect(await harness.ui.invoke('frmKbSearchTest', 'actKbSearch')).toMatchObject({
       ok: false,
       code: ERROR_CODES.PRECONDITION_FAILED,
       message: '仅已启用的知识库可执行检索测试',
     });
   });
 
-  it('界面登记的非 JSON 接入配置在推送时归一化为中文错误，界面文案不含凭据明文', () => {
-    const harness = load();
+  it('界面登记的非 JSON 接入配置在推送时归一化为中文错误，界面文案不含凭据明文', async () => {
+    const harness = await load();
     const { ui, gateway } = harness;
-    ui.invoke('frmKbList', 'actKbAdd');
+    await ui.invoke('frmKbList', 'actKbAdd');
     ui.kbList.setDialogValue('kbName', '推送观察库');
-    const kbCode = (ui.invoke('frmKbList', 'actKbSave').data as { kbCode: string }).kbCode;
+    const kbCode = ((await ui.invoke('frmKbList', 'actKbSave')).data as { kbCode: string }).kbCode;
     ui.kbList.select(kbCode);
-    ui.invoke('frmKbList', 'actKbToggle');
+    await ui.invoke('frmKbList', 'actKbToggle');
 
     const cases = [
       { name: 'k=v 推送通道', accessConfig: 'ingestKey=abc123', secret: 'abc123' },
       { name: '不可识别推送通道', accessConfig: 'some-opaque-config', secret: 'some-opaque-config' },
     ];
     for (const item of cases) {
-      ui.invoke('frmKbDataSourceList', 'actDsAdd');
+      await ui.invoke('frmKbDataSourceList', 'actDsAdd');
       ui.dataSourceList.setDialogValue('kbCode', kbCode);
       ui.dataSourceList.setDialogValue('dataSourceName', item.name);
       ui.dataSourceList.setDialogValue('accessType', 'API 推送');
       ui.dataSourceList.setDialogValue('accessConfig', item.accessConfig);
       // 非 JSON 配置在登记侧是被接受的正常输入，缺陷只在推送时暴露
-      const saved = ui.invoke('frmKbDataSourceList', 'actDsSave');
+      const saved = await ui.invoke('frmKbDataSourceList', 'actDsSave');
       expect(saved.ok).toBe(true);
       const dataSourceCode = (saved.data as KnowledgeDataSourceView).dataSourceCode;
       let thrown: unknown;
@@ -388,15 +388,15 @@ describe('Host DomainError 中文原文透传到界面（yaml violationMessage�
       expect(result.message).not.toContain(item.secret);
     }
     expect(harness.store.documents.list()).toHaveLength(0);
-    ui.kbList.refresh();
+    await ui.kbList.refresh();
     expect(ui.kbList.state().rows[0]?.documentCount).toBe(0);
   });
 });
 
 describe('凭据边界与 REP-02 增补口径经界面可用', () => {
-  it('接入配置只以脱敏字段离开 Host，仓储内是可解密密文', () => {
-    const harness = load();
-    const { dataSourceCode } = seedIndexed(harness);
+  it('接入配置只以脱敏字段离开 Host，仓储内是可解密密文', async () => {
+    const harness = await load();
+    const { dataSourceCode } = await seedIndexed(harness);
     const view = harness.ui.dataSourceList.state().rows.find((row) => row.dataSourceCode === dataSourceCode);
     expect(view?.accessConfigMasked).toContain('"token":"***"');
     expect(view?.accessConfigMasked).not.toContain(PLACEHOLDER_TOKEN);
@@ -406,25 +406,25 @@ describe('凭据边界与 REP-02 增补口径经界面可用', () => {
     expect(record?.accessConfigCipher.split('.')).toHaveLength(3);
   });
 
-  it('编辑未改接入配置时保留原密文，改动后重新加密', () => {
-    const harness = load();
-    const { dataSourceCode } = seedIndexed(harness);
+  it('编辑未改接入配置时保留原密文，改动后重新加密', async () => {
+    const harness = await load();
+    const { dataSourceCode } = await seedIndexed(harness);
     const before = harness.store.dataSources.list()[0]?.accessConfigCipher;
     harness.ui.dataSourceList.select(dataSourceCode);
-    harness.ui.invoke('frmKbDataSourceList', 'actDsEdit');
-    expect(harness.ui.invoke('frmKbDataSourceList', 'actDsSave').ok).toBe(true);
+    await harness.ui.invoke('frmKbDataSourceList', 'actDsEdit');
+    expect((await harness.ui.invoke('frmKbDataSourceList', 'actDsSave')).ok).toBe(true);
     expect(harness.store.dataSources.list()[0]?.accessConfigCipher).toBe(before);
-    harness.ui.invoke('frmKbDataSourceList', 'actDsEdit');
+    await harness.ui.invoke('frmKbDataSourceList', 'actDsEdit');
     harness.ui.dataSourceList.setDialogValue('accessConfig', ACCESS_CONFIG);
-    expect(harness.ui.invoke('frmKbDataSourceList', 'actDsSave').ok).toBe(true);
+    expect((await harness.ui.invoke('frmKbDataSourceList', 'actDsSave')).ok).toBe(true);
     expect(harness.store.dataSources.list()[0]?.accessConfigCipher).not.toBe(before);
   });
 
-  it('CSV 导出真实字节：BOM + 11 列中文表头逐字取自 REP-02 契约', () => {
-    const harness = load();
-    seedIndexed(harness);
+  it('CSV 导出真实字节：BOM + 11 列中文表头逐字取自 REP-02 契约', async () => {
+    const harness = await load();
+    await seedIndexed(harness);
     harness.ui.docQuery.setExportFormat('CSV');
-    const exported = harness.ui.invoke('frmKbDocQuery', 'actDocQueryExport').data as DocExportView;
+    const exported = (await harness.ui.invoke('frmKbDocQuery', 'actDocQueryExport')).data as DocExportView;
     expect([...exported.content.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     const text = Buffer.from(exported.content).toString('utf8').slice(1);
     const [header, firstRow] = text.split('\r\n');
@@ -435,11 +435,11 @@ describe('凭据边界与 REP-02 增补口径经界面可用', () => {
     expect(exported.mimeType).toBe(REP02_EXPORT_FORMATS.find((item) => item.format === 'CSV')?.mimeType);
   });
 
-  it('XLSX 导出是真实 OOXML 包，行数与查询总数一致', () => {
-    const harness = load();
-    seedIndexed(harness);
+  it('XLSX 导出是真实 OOXML 包，行数与查询总数一致', async () => {
+    const harness = await load();
+    await seedIndexed(harness);
     harness.ui.docQuery.setExportFormat('XLSX');
-    const exported = harness.ui.invoke('frmKbDocQuery', 'actDocQueryExport').data as DocExportView;
+    const exported = (await harness.ui.invoke('frmKbDocQuery', 'actDocQueryExport')).data as DocExportView;
     expect([...exported.content.subarray(0, 2)]).toEqual([0x50, 0x4b]);
     expect(exported.fileName.endsWith('.xlsx')).toBe(true);
     expect(exported.rowCount).toBe(1);
@@ -448,27 +448,27 @@ describe('凭据边界与 REP-02 增补口径经界面可用', () => {
 });
 
 describe('JSON 文件仓储与渲染产物', () => {
-  it('组合包 dataFile 落盘后重新装载，界面仍读到同一批数据', () => {
+  it('组合包 dataFile 落盘后重新装载，界面仍读到同一批数据', async () => {
     const dataFile = join(tempDir('kb-store-'), 'knowledge-base.json');
     const credentialSecret = randomBytes(16).toString('hex');
-    const first = load({ dataFile, credentialSecret });
-    const { kbCode } = seedIndexed(first);
+    const first = await load({ dataFile, credentialSecret });
+    const { kbCode } = await seedIndexed(first);
     expect(existsSync(dataFile)).toBe(true);
     expect(JSON.parse(readFileSync(dataFile, 'utf8'))).toHaveProperty('knowledgeBases');
 
-    const second = load({ dataFile, credentialSecret });
+    const second = await load({ dataFile, credentialSecret });
     expect(second.ui.kbList.state().rows.map((row) => row.kbCode)).toContain(kbCode);
     expect(second.ui.documentList.state().total).toBe(1);
     expect(second.ui.dataSourceList.state().rows[0]?.accessConfigMasked).toContain('"token":"***"');
   });
 
-  it('六屏 HTML 取自真实 Host 状态，含逐字 MU 布局与全部行动点', () => {
-    const harness = load();
-    const { kbCode } = seedIndexed(harness);
-    harness.ui.invoke('frmKbDocQuery', 'actDocQuery');
+  it('六屏 HTML 取自真实 Host 状态，含逐字 MU 布局与全部行动点', async () => {
+    const harness = await load();
+    const { kbCode } = await seedIndexed(harness);
+    await harness.ui.invoke('frmKbDocQuery', 'actDocQuery');
     harness.ui.searchTest.setKb(kbCode);
     harness.ui.searchTest.setKeyword('供应商');
-    harness.ui.invoke('frmKbSearchTest', 'actKbSearch');
+    await harness.ui.invoke('frmKbSearchTest', 'actKbSearch');
 
     const permissions = harness.permissions;
     const states: Record<string, ScreenRenderState> = {};
@@ -478,8 +478,8 @@ describe('JSON 文件仓储与渲染产物', () => {
     const kbState = harness.ui.kbList.state();
     const queryState = harness.ui.docQuery.state();
     const searchState = harness.ui.searchTest.state();
-    harness.ui.dataSourceList.refresh();
-    harness.ui.documentList.refresh();
+    await harness.ui.dataSourceList.refresh();
+    await harness.ui.documentList.refresh();
     const dsState = harness.ui.dataSourceList.state();
     const docState = harness.ui.documentList.state();
     states['frmKbList'] = {
@@ -553,7 +553,7 @@ interface AboxHarness extends Harness {
 }
 
 /** 组合根装配 D1 发布版本端口 + 图存储：两个 Host 包只经组合包相遇，不互相依赖 */
-function loadAbox(): AboxHarness {
+async function loadAbox(): Promise<AboxHarness> {
   const ontologyStore = createMemoryStore();
   const ontologyApi = new OntologyApi(ontologyStore);
   const modelActor = { actorId: 'kb-it', roles: ['ROLE-01'] };
@@ -571,7 +571,7 @@ function loadAbox(): AboxHarness {
     store.documents.list().find((doc) => doc.docCode === docCode)?.docType;
   const graphStore = new LocalGraphStoreProvider(indexStore, docType);
   let bindings: readonly KnowledgeBaseBindingView[] = [];
-  const harness = load({
+  const harness = await load({
     store,
     indexProvider: new LocalVectorIndexProvider(indexStore),
     retrievalProvider: new LocalRetrievalProvider(indexStore, docType),
@@ -592,35 +592,35 @@ function loadAbox(): AboxHarness {
   };
 }
 
-function seedAboxKb(harness: AboxHarness): string {
+async function seedAboxKb(harness: AboxHarness): Promise<string> {
   const { ui } = harness;
-  ui.invoke('frmKbList', 'actKbAdd');
+  await ui.invoke('frmKbList', 'actKbAdd');
   ui.kbList.setDialogValue('kbName', KB_NAME);
   ui.kbList.setDialogValue('ontologyEnabled', '启用');
   ui.kbList.setDialogValue('ontologyModelCode', harness.modelCode);
-  const kbCode = (ui.invoke('frmKbList', 'actKbSave').data as KnowledgeBaseView).kbCode;
+  const kbCode = ((await ui.invoke('frmKbList', 'actKbSave')).data as KnowledgeBaseView).kbCode;
   ui.kbList.select(kbCode);
-  ui.invoke('frmKbList', 'actKbToggle');
+  await ui.invoke('frmKbList', 'actKbToggle');
   return kbCode;
 }
 
-function parseAboxDoc(harness: AboxHarness, kbCode: string, docName: string, content: string): ParseDocumentView {
+async function parseAboxDoc(harness: AboxHarness, kbCode: string, docName: string, content: string): Promise<ParseDocumentView> {
   const { ui } = harness;
-  ui.invoke('frmKbDocumentList', 'actDocUpload');
+  await ui.invoke('frmKbDocumentList', 'actDocUpload');
   ui.documentList.setDialogValue('kbCode', kbCode);
   ui.documentList.setDialogValue('docName', docName);
   ui.documentList.setDialogValue('docType', 'MARKDOWN');
   ui.documentList.setDialogValue('fileSource', 'manual://abox.md');
-  const uploaded = ui.invoke('frmKbDocumentList', 'actDocSave', { fileSizeKb: 12, content }).data as UploadDocumentView;
+  const uploaded = (await ui.invoke('frmKbDocumentList', 'actDocSave', { fileSizeKb: 12, content })).data as UploadDocumentView;
   ui.documentList.select(uploaded.document.docCode);
-  return ui.invoke('frmKbDocumentList', 'actDocParse').data as ParseDocumentView;
+  return (await ui.invoke('frmKbDocumentList', 'actDocParse')).data as ParseDocumentView;
 }
 
 describe('ABox 抽取链经组合包配置接线（D1 发布版本端口 + 本体图存储）', () => {
-  it('解析即触发 B-09/B-10：实例落库、图谱投影，S10 与工具同口径', () => {
-    const harness = loadAbox();
-    const kbCode = seedAboxKb(harness);
-    const parsed = parseAboxDoc(harness, kbCode, '供应商准入制度（本体标注）', ABOX_DOC_TEXT);
+  it('解析即触发 B-09/B-10：实例落库、图谱投影，S10 与工具同口径', async () => {
+    const harness = await loadAbox();
+    const kbCode = await seedAboxKb(harness);
+    const parsed = await parseAboxDoc(harness, kbCode, '供应商准入制度（本体标注）', ABOX_DOC_TEXT);
     expect(parsed.document.docStatus).toBe('已索引');
     expect(parsed.extractionTask?.taskStatus).toBe('成功');
     expect(parsed.extractionTask?.objectCount).toBe(2);
@@ -632,7 +632,7 @@ describe('ABox 抽取链经组合包配置接线（D1 发布版本端口 + 本�
     expect(harness.graphStore.listObjects(kbCode)).toHaveLength(2);
     expect(harness.graphStore.listLinks(kbCode)).toHaveLength(1);
 
-    const queried = harness.ui.invoke('frmOntologyGraphQuery', 'actGraphQuery').data as GraphQueryView;
+    const queried = (await harness.ui.invoke('frmOntologyGraphQuery', 'actGraphQuery')).data as GraphQueryView;
     expect(queried.total).toBe(2);
     expect(queried.summary).toEqual({ objectInstanceCount: 2, validLinkInstanceCount: 1 });
     expect(queried.rows.every((row) => row.modelName === ABOX_MODEL_NAME)).toBe(true);
@@ -643,20 +643,20 @@ describe('ABox 抽取链经组合包配置接线（D1 发布版本端口 + 本�
 
     harness.ui.searchTest.setKb(kbCode);
     harness.ui.searchTest.setKeyword('ACME');
-    harness.ui.invoke('frmKbSearchTest', 'actKbSearch');
+    await harness.ui.invoke('frmKbSearchTest', 'actKbSearch');
     const normalHits = harness.ui.searchTest.state().total;
     harness.ui.searchTest.setGraphEnhanced(true);
-    const enhanced = harness.ui.invoke('frmKbSearchTest', 'actKbSearch');
+    const enhanced = await harness.ui.invoke('frmKbSearchTest', 'actKbSearch');
     expect(enhanced.message).toContain('（本体图谱增强）');
     expect(harness.ui.searchTest.state().degraded).toBe(false);
     expect(harness.ui.searchTest.state().total).toBeGreaterThanOrEqual(normalHits);
   });
 
-  it('图存储故障只降级图谱投影，解析索引与增强检索不被阻塞', () => {
-    const harness = loadAbox();
-    const kbCode = seedAboxKb(harness);
+  it('图存储故障只降级图谱投影，解析索引与增强检索不被阻塞', async () => {
+    const harness = await loadAbox();
+    const kbCode = await seedAboxKb(harness);
     harness.graphStore.setAvailable(false);
-    const parsed = parseAboxDoc(harness, kbCode, '宏远供应商资质', ISOLATED_DOC_TEXT);
+    const parsed = await parseAboxDoc(harness, kbCode, '宏远供应商资质', ISOLATED_DOC_TEXT);
     expect(parsed.document.docStatus).toBe('已索引');
     expect(parsed.extractionTask?.taskStatus).toBe('成功');
     expect(parsed.extractionTask?.objectCount).toBe(1);
@@ -669,18 +669,18 @@ describe('ABox 抽取链经组合包配置接线（D1 发布版本端口 + 本�
     harness.ui.searchTest.setKb(kbCode);
     harness.ui.searchTest.setKeyword('宏远');
     harness.ui.searchTest.setGraphEnhanced(true);
-    expect(harness.ui.invoke('frmKbSearchTest', 'actKbSearch').ok).toBe(true);
+    expect((await harness.ui.invoke('frmKbSearchTest', 'actKbSearch')).ok).toBe(true);
     expect(harness.ui.searchTest.state().retrievalMode).toBe('本体图谱增强');
     expect(harness.ui.searchTest.state().degraded).toBe(false);
   });
 
-  it('FUNC-29 作废联动 B-12/B-11，INV-18 保留其他来源实例', () => {
-    const harness = loadAbox();
-    const kbCode = seedAboxKb(harness);
-    const annotated = parseAboxDoc(harness, kbCode, '供应商准入制度（本体标注）', ABOX_DOC_TEXT);
-    parseAboxDoc(harness, kbCode, '宏远供应商资质', ISOLATED_DOC_TEXT);
+  it('FUNC-29 作废联动 B-12/B-11，INV-18 保留其他来源实例', async () => {
+    const harness = await loadAbox();
+    const kbCode = await seedAboxKb(harness);
+    const annotated = await parseAboxDoc(harness, kbCode, '供应商准入制度（本体标注）', ABOX_DOC_TEXT);
+    await parseAboxDoc(harness, kbCode, '宏远供应商资质', ISOLATED_DOC_TEXT);
     harness.ui.documentList.select(annotated.document.docCode);
-    const voided = confirmThenVoid(harness.ui, 'frmKbDocumentList', 'actDocVoid').data as VoidDocumentResultView;
+    const voided = (await confirmThenVoid(harness.ui, 'frmKbDocumentList', 'actDocVoid')).data as VoidDocumentResultView;
     expect(voided.document.docStatus).toBe('已作废');
     expect(voided.document.indexDocId).toBeUndefined();
     expect(voided.task.taskStatus).toBe('成功');
@@ -704,21 +704,21 @@ describe('ABox 抽取链经组合包配置接线（D1 发布版本端口 + 本�
     expect(harness.emitted.map((item) => item.eventName)).toContain(KNOWLEDGE_DOCUMENT_VOIDED);
 
     harness.ui.ontologyGraphQuery.setCondition('objectStatus', '有效');
-    const valid = harness.ui.invoke('frmOntologyGraphQuery', 'actGraphQuery').data as GraphQueryView;
+    const valid = (await harness.ui.invoke('frmOntologyGraphQuery', 'actGraphQuery')).data as GraphQueryView;
     expect(valid.total).toBe(1);
     expect(valid.summary).toEqual({ objectInstanceCount: 1, validLinkInstanceCount: 0 });
   });
 
-  it('R-01 有效绑定阻止 FUNC-10，解除后级联作废并发出 LJ-11 事件', () => {
-    const harness = loadAbox();
-    const kbCode = seedAboxKb(harness);
-    parseAboxDoc(harness, kbCode, '供应商准入制度（本体标注）', ABOX_DOC_TEXT);
+  it('R-01 有效绑定阻止 FUNC-10，解除后级联作废并发出 LJ-11 事件', async () => {
+    const harness = await loadAbox();
+    const kbCode = await seedAboxKb(harness);
+    await parseAboxDoc(harness, kbCode, '供应商准入制度（本体标注）', ABOX_DOC_TEXT);
     harness.ui.kbList.select(kbCode);
-    harness.ui.invoke('frmKbList', 'actKbToggle');
+    await harness.ui.invoke('frmKbList', 'actKbToggle');
     harness.bindings.set([
       { bindingType: '知识库', bindingTargetKey: kbCode, bindingStatus: '有效', appCode: 'APP-IT', appStatus: '已发布', refHealthStatus: '正常' },
     ]);
-    const blocked = confirmThenVoid(harness.ui, 'frmKbList', 'actKbVoid');
+    const blocked = await confirmThenVoid(harness.ui, 'frmKbList', 'actKbVoid');
     expect(blocked.ok).toBe(false);
     expect(blocked.code).toBe(ERROR_CODES.PRECONDITION_FAILED);
     expect(blocked.message).toBe('请先解除应用能力绑定或重新发布应用后再作废知识库');
@@ -726,7 +726,7 @@ describe('ABox 抽取链经组合包配置接线（D1 发布版本端口 + 本�
     expect(harness.store.objectInstances.list().every((item) => item.objectStatus === '有效')).toBe(true);
 
     harness.bindings.set([]);
-    const voided = confirmThenVoid(harness.ui, 'frmKbList', 'actKbVoid').data as VoidKnowledgeBaseView;
+    const voided = (await confirmThenVoid(harness.ui, 'frmKbList', 'actKbVoid')).data as VoidKnowledgeBaseView;
     expect(voided.kbStatus).toBe('已作废');
     expect(voided.voidedDocumentCount).toBe(1);
     expect(voided.invalidatedObjectCount).toBe(2);
@@ -738,9 +738,9 @@ describe('ABox 抽取链经组合包配置接线（D1 发布版本端口 + 本�
     expect(emitted).toContain(KNOWLEDGE_BASE_VOIDED);
   });
 
-  it('缺省插件配置保持纯解析索引：R-05 跳过抽取，作废记录未装配图存储', () => {
-    const harness = load();
-    const { docCode } = seedIndexed(harness);
+  it('缺省插件配置保持纯解析索引：R-05 跳过抽取，作废记录未装配图存储', async () => {
+    const harness = await load();
+    const { docCode } = await seedIndexed(harness);
     const skipped = harness.store.extractionTasks.list()[0];
     expect(skipped?.taskStatus).toBe('成功');
     expect(skipped?.objectCount).toBe(0);
@@ -748,7 +748,7 @@ describe('ABox 抽取链经组合包配置接线（D1 发布版本端口 + 本�
     expect(harness.store.objectInstances.list()).toHaveLength(0);
 
     harness.ui.documentList.select(docCode);
-    const voided = confirmThenVoid(harness.ui, 'frmKbDocumentList', 'actDocVoid').data as VoidDocumentResultView;
+    const voided = (await confirmThenVoid(harness.ui, 'frmKbDocumentList', 'actDocVoid')).data as VoidDocumentResultView;
     expect(voided.document.docStatus).toBe('已作废');
     expect(voided.invalidatedObjectCount).toBe(0);
     expect(voided.invalidatedLinkCount).toBe(0);

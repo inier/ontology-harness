@@ -5,3 +5,4 @@ export * from './ontology-query.js';
 export * from './layouts.js';
 export * from './action-bindings.js';
 export * from './evolution-supplement.js';
+export * from './action-inputs.js';

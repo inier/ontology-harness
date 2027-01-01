@@ -3,7 +3,7 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { runSkillDemo } from '../dist/e2e-demo.js';
+import { runSkillDemo } from '../lib/types/e2e-demo.js';
 
 const outDir = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'skill-management-demo-'));
 const report = await runSkillDemo(outDir);
