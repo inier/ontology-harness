@@ -233,8 +233,26 @@ export interface FakeClientRuntime {
   dispose(): Promise<void>;
 }
 
-/** 假 DSH Client 运行时：卡位注册、选中态、呈现门禁、Remote 挂载与 effect 撤收。 */
-export function createFakeClientRuntime(access: Readonly<Record<string, boolean>> = {}): FakeClientRuntime {
+export interface FakeClientRuntimeOptions {
+  /** 词典合并所用语言，缺省 zh（与既有断言口径一致）；置 'en' 可核验英文词典完整性。 */
+  readonly language?: string;
+}
+
+/**
+ * 假 DSH Client 运行时：卡位注册、选中态、呈现门禁、Remote 挂载与 effect 撤收。
+ *
+ * 替身边界（真机核验必须覆盖这些差异，本替身不能替代真机证据）：
+ * - `slots.inject` 立即执行注册回调；官方是惰性 generator，依赖就绪后才注册。
+ * - `remoteAccess.whenAccess` 立即跑门禁体；官方按 `decide()` 结果异步放行/撤收。
+ * - `ctx.inject` 同步调用回调并返回已 resolve 的句柄；官方按依赖注入时序异步就绪。
+ * - `locale.register` 只合并一种语言（缺省 zh）；官方按当前会话语种取词典。
+ * - `remote.$mount` 只计数挂载/撤收，不建立真实 RPC 通道，也不校验生成物形状。
+ */
+export function createFakeClientRuntime(
+  access: Readonly<Record<string, boolean>> = {},
+  options: FakeClientRuntimeOptions = {},
+): FakeClientRuntime {
+  const language = options.language ?? 'zh';
   const registrations: FakeRegistration[] = [];
   const selected: (string | null)[] = [];
   const mountedContributions: unknown[] = [];
@@ -283,6 +301,7 @@ export function createFakeClientRuntime(access: Readonly<Record<string, boolean>
 
   const ctx: ClientContextLike = {
     slots: {
+      // 替身立即注册；官方惰性 generator 的差异见 createFakeClientRuntime 文档
       inject(key, register) {
         const cleanup = register();
         return track(() => {
@@ -300,7 +319,8 @@ export function createFakeClientRuntime(access: Readonly<Record<string, boolean>
     },
     locale: {
       register(namespace, entries) {
-        const merged = { ...(dictionaries[namespace] ?? {}), ...entries['zh'] };
+        // 替身只合并一种语言；缺该语言时词典为空，用例据此暴露漏译而不是静默回落中文
+        const merged = { ...(dictionaries[namespace] ?? {}), ...(entries[language] ?? {}) };
         dictionaries[namespace] = merged;
         return track(() => {
           delete dictionaries[namespace];
@@ -319,6 +339,7 @@ export function createFakeClientRuntime(access: Readonly<Record<string, boolean>
       },
     },
     remoteAccess: {
+      // 替身立即跑门禁体；官方按 decide() 异步放行，延迟时序需真机核验
       whenAccess(endpoint, body) {
         gates.set(endpoint, { body, cleanups: [] });
         runGate(endpoint);
@@ -344,6 +365,7 @@ export function createFakeClientRuntime(access: Readonly<Record<string, boolean>
     effect(body) {
       runBody(body);
     },
+    // 替身同步回调并返回已 resolve 句柄；官方依赖就绪时序需真机核验
     inject(_deps, callback) {
       scopes.push([]);
       callback(ctx);

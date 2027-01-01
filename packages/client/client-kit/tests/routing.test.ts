@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { bindHashRoute, formatPanelHash, parsePanelHash, writePanelHash, type HashHost } from '../src/index.js';
+import {
+  bindHashRoute,
+  formatPanelHash,
+  parsePanelHash,
+  serializePanelContext,
+  writePanelHash,
+  type HashHost,
+  type PanelContext,
+} from '../src/index.js';
 import { createFakeClientRuntime } from '../src/testing.js';
 import { createFixturePanel } from './fixture.js';
 
@@ -29,17 +37,17 @@ function fakeHost(hash: string): HashHost & { listeners: (() => void)[]; written
 
 describe('hash 深链约定', () => {
   it('解析面板前缀与二级屏', () => {
-    expect(parsePanelHash('#/fixture', '/fixture')).toEqual({ matched: true, screenId: undefined });
-    expect(parsePanelHash('#/fixture/frmFixtureQuery', '/fixture')).toEqual({ matched: true, screenId: 'frmFixtureQuery' });
-    expect(parsePanelHash('/fixture/frmFixtureQuery', '/fixture')).toEqual({ matched: true, screenId: 'frmFixtureQuery' });
-    expect(parsePanelHash('#/fixture/', '/fixture')).toEqual({ matched: true, screenId: undefined });
-    expect(parsePanelHash('#/fixture/a/b', '/fixture')).toEqual({ matched: true, screenId: 'a' });
+    expect(parsePanelHash('#/fixture', '/fixture')).toEqual({ matched: true, screenId: undefined, context: {} });
+    expect(parsePanelHash('#/fixture/frmFixtureQuery', '/fixture')).toEqual({ matched: true, screenId: 'frmFixtureQuery', context: {} });
+    expect(parsePanelHash('/fixture/frmFixtureQuery', '/fixture')).toEqual({ matched: true, screenId: 'frmFixtureQuery', context: {} });
+    expect(parsePanelHash('#/fixture/', '/fixture')).toEqual({ matched: true, screenId: undefined, context: {} });
+    expect(parsePanelHash('#/fixture/a/b', '/fixture')).toEqual({ matched: true, screenId: 'a', context: {} });
   });
 
   it('不命中前缀时不声称匹配', () => {
-    expect(parsePanelHash('#/plugins', '/fixture')).toEqual({ matched: false, screenId: undefined });
-    expect(parsePanelHash('', '/fixture')).toEqual({ matched: false, screenId: undefined });
-    expect(parsePanelHash('#/fixtureX', '/fixture')).toEqual({ matched: false, screenId: undefined });
+    expect(parsePanelHash('#/plugins', '/fixture')).toEqual({ matched: false, screenId: undefined, context: {} });
+    expect(parsePanelHash('', '/fixture')).toEqual({ matched: false, screenId: undefined, context: {} });
+    expect(parsePanelHash('#/fixtureX', '/fixture')).toEqual({ matched: false, screenId: undefined, context: {} });
   });
 
   it('格式化与写入幂等', () => {
@@ -84,5 +92,71 @@ describe('bindHashRoute', () => {
     const routed: (string | undefined)[] = [];
     bindHashRoute(runtime.ctx, createFixturePanel(), (screenId) => routed.push(screenId), host);
     expect(routed).toEqual([undefined]);
+  });
+});
+
+describe('hash 携带的面板上下文', () => {
+  it('只解析 contextKeys 白名单内的键，拒绝任意 query 注入', () => {
+    expect(parsePanelHash('#/fixture/frmFixtureMaster?modelCode=M-01&role=owner', '/fixture', ['modelCode'])).toEqual({
+      matched: true,
+      screenId: 'frmFixtureMaster',
+      context: { modelCode: 'M-01' },
+    });
+    expect(parsePanelHash('#/fixture/frmFixtureMaster?role=owner', '/fixture', ['modelCode'])).toEqual({
+      matched: true,
+      screenId: 'frmFixtureMaster',
+      context: {},
+    });
+  });
+
+  it('未声明白名单时忽略全部 query，旧 hash 语义不变', () => {
+    expect(parsePanelHash('#/fixture/frmFixtureMaster?modelCode=M-01', '/fixture')).toEqual({
+      matched: true,
+      screenId: 'frmFixtureMaster',
+      context: {},
+    });
+    expect(parsePanelHash('#/fixture/frmFixtureMaster', '/fixture', ['modelCode'])).toEqual({
+      matched: true,
+      screenId: 'frmFixtureMaster',
+      context: {},
+    });
+  });
+
+  it('空值键不进上下文，前缀屏也能带上下文', () => {
+    expect(parsePanelHash('#/fixture?modelCode=&kbCode=K-1', '/fixture', ['modelCode', 'kbCode']).context).toEqual({ kbCode: 'K-1' });
+    expect(parsePanelHash('#/fixture/frmFixtureMaster?modelCode=', '/fixture', ['modelCode']).context).toEqual({});
+  });
+
+  it('序列化按键排序、编码特殊字符，且与解析往返一致', () => {
+    const context: PanelContext = { modelCode: '模型 甲&乙=1', kbCode: 'K-1' };
+    const query = serializePanelContext(context);
+    expect(query).toBe('kbCode=K-1&modelCode=%E6%A8%A1%E5%9E%8B%20%E7%94%B2%26%E4%B9%99%3D1');
+    expect(serializePanelContext({ kbCode: 'K-1', modelCode: '模型 甲&乙=1' })).toBe(query);
+    expect(serializePanelContext({ modelCode: '' })).toBe('');
+    const hash = formatPanelHash('/fixture', 'frmFixtureMaster', context);
+    expect(parsePanelHash(hash, '/fixture', ['modelCode', 'kbCode']).context).toEqual(context);
+  });
+
+  it('无上下文时不写 query，有上下文时写入并幂等', () => {
+    expect(formatPanelHash('/fixture', 'frmFixtureMaster')).toBe('#/fixture/frmFixtureMaster');
+    expect(formatPanelHash('/fixture', 'frmFixtureMaster', { modelCode: 'M-01' })).toBe('#/fixture/frmFixtureMaster?modelCode=M-01');
+    const host = fakeHost('#/fixture/frmFixtureMaster?modelCode=M-01');
+    writePanelHash('/fixture', 'frmFixtureMaster', host, { modelCode: 'M-01' });
+    expect(host.written).toEqual([]);
+    writePanelHash('/fixture', 'frmFixtureMaster', host, { modelCode: 'M-02' });
+    expect(host.written).toEqual(['#/fixture/frmFixtureMaster?modelCode=M-02']);
+  });
+
+  it('深链直达与后续 hashchange 都把上下文交给回调', () => {
+    const runtime = createFakeClientRuntime();
+    const panel = createFixturePanel({ contextKeys: ['modelCode'] });
+    const host = fakeHost('#/fixture/frmFixtureMaster?modelCode=M-01');
+    const routed: { screenId: string | undefined; context: PanelContext }[] = [];
+    const dispose = bindHashRoute(runtime.ctx, panel, (screenId, context) => { routed.push({ screenId, context }); }, host);
+    expect(routed).toEqual([{ screenId: 'frmFixtureMaster', context: { modelCode: 'M-01' } }]);
+    host.location.hash = '#/fixture/frmFixtureMaster?modelCode=M-02';
+    for (const listener of [...host.listeners]) listener();
+    expect(routed[1]).toEqual({ screenId: 'frmFixtureMaster', context: { modelCode: 'M-02' } });
+    dispose();
   });
 });

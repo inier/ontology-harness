@@ -1,4 +1,5 @@
-import type { PanelSpec } from './types.js';
+import { serializePanelContext } from './routing.js';
+import type { PanelContext, PanelSpec } from './types.js';
 
 export type PanelStatus = 'loading' | 'ready' | 'empty' | 'error';
 
@@ -8,6 +9,8 @@ export interface PanelStore {
   subscribe(onStoreChange: () => void): () => void;
   current(): string;
   select(screenId: string | undefined): void;
+  context(): PanelContext;
+  setContext(next: PanelContext): void;
   busy(): boolean;
   error(): string | undefined;
   message(): string | undefined;
@@ -35,6 +38,7 @@ export function resolveScreenId(spec: PanelSpec, candidate: string | undefined):
 export function createPanelStore(spec: PanelSpec): PanelStore {
   let version = 0;
   let screenId = defaultScreenId(spec);
+  let context: PanelContext = {};
   let busy = false;
   let error: string | undefined;
   let message: string | undefined;
@@ -60,6 +64,13 @@ export function createPanelStore(spec: PanelSpec): PanelStore {
       error = undefined;
       message = undefined;
       messageOk = true;
+      bump();
+    },
+    context: () => context,
+    // 切屏不清上下文：跨屏携带的选中态与「切屏清 error/message」是两种语义
+    setContext(next) {
+      if (serializePanelContext(next) === serializePanelContext(context)) return;
+      context = { ...next };
       bump();
     },
     busy: () => busy,
@@ -89,6 +100,7 @@ export function createPanelStore(spec: PanelSpec): PanelStore {
   };
 }
 
+/** 四态判定。主从表「未选定上下文」与「从表真为空」同归 empty，由 ScreenView.guidance 区分呈现。 */
 export function panelStatus(store: PanelStore, rowCount: number): PanelStatus {
   if (store.busy()) return 'loading';
   if (store.error() !== undefined) return 'error';

@@ -1,5 +1,13 @@
 import type { ClientScreenSpec } from '@ontology-harness/contracts';
-import { panelDictionaries, type PanelSpec, type ScreenAdapter, type ScreenView } from '../src/index.js';
+import {
+  panelDictionaries,
+  serializePanelContext,
+  type PanelContext,
+  type PanelSpec,
+  type ScreenAdapter,
+  type ScreenGuidance,
+  type ScreenView,
+} from '../src/index.js';
 
 /** 合成规格：覆盖三种 screenType 与全部控件类型，不复制任何业务 yaml 内容。 */
 export const LIST_SCREEN: ClientScreenSpec = {
@@ -125,6 +133,10 @@ export interface FakeAdapter extends ScreenAdapter {
   invokeOk: boolean;
   invokeMessage: string;
   permissions: string[];
+  /** 每次 activate 收到的面板上下文，按调用顺序留存 */
+  activated: PanelContext[];
+  guidance: ScreenGuidance | undefined;
+  lastInvokeForm: Readonly<Record<string, string>> | undefined;
 }
 
 export function createFakeAdapter(screenId: string, rows: Readonly<Record<string, unknown>>[] = []): FakeAdapter {
@@ -145,6 +157,9 @@ export function createFakeAdapter(screenId: string, rows: Readonly<Record<string
     invokeOk: true,
     invokeMessage: '操作成功',
     permissions: ['onto.write', 'onto.read'],
+    activated: [],
+    guidance: undefined,
+    lastInvokeForm: undefined,
     view(): ScreenView {
       return {
         rows: adapter.rows,
@@ -165,9 +180,14 @@ export function createFakeAdapter(screenId: string, rows: Readonly<Record<string
               },
             }
           : {}),
+        ...(adapter.guidance === undefined ? {} : { guidance: adapter.guidance }),
         ...(adapter.message === undefined ? {} : { message: adapter.message }),
         summary: [{ label: '总数', value: String(adapter.total) }],
       };
+    },
+    async activate(context) {
+      calls.push(`activate:${serializePanelContext(context)}`);
+      adapter.activated.push(context);
     },
     async refresh() {
       calls.push('refresh');
@@ -194,8 +214,9 @@ export function createFakeAdapter(screenId: string, rows: Readonly<Record<string
       calls.push('closeDialog');
       adapter.dialogOpen = false;
     },
-    async invoke(actionId) {
+    async invoke(actionId, form) {
       calls.push(`invoke:${actionId}`);
+      adapter.lastInvokeForm = form;
       if (actionId === 'actAdd') adapter.dialogOpen = true;
       return { actionId, ok: adapter.invokeOk, message: adapter.invokeMessage };
     },
@@ -250,6 +271,7 @@ export function createFixturePanel(overrides: Partial<PanelSpec> = {}): PanelSpe
       };
       return locals[screenId]?.includes(elementId) ?? false;
     },
+    actionInputs: () => [],
     icon: 'FixtureIcon',
     ...overrides,
   };

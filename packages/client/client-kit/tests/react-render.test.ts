@@ -1,9 +1,18 @@
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { createPanelPage, createPanelStore, type ComponentKit, type ReactLike } from '../src/index.js';
+import {
+  createPanelPage,
+  createPanelStore,
+  panelDictionaries,
+  renderScreen,
+  type ComponentKit,
+  type PanelActionDialog,
+  type ReactLike,
+  type RenderHandlers,
+} from '../src/index.js';
 import { createFakeClientRuntime } from '../src/testing.js';
-import { createFixturePanel } from './fixture.js';
+import { LIST_SCREEN, createFakeAdapter, createFixturePanel } from './fixture.js';
 
 /**
  * 用真实 React 19 + react-dom/server 渲染同一套规格驱动逻辑，证明渲染层不依赖
@@ -82,5 +91,79 @@ describe('真实 React 渲染', () => {
     expect(html).toContain('role="alert"');
     expect(html).toContain('网关不可用');
     expect(html).toContain('重试');
+  });
+});
+
+describe('真实 React 下的新增呈现面', () => {
+  it('英文词典整页生效，不残留中文壳层文案', () => {
+    const panel = createFixturePanel();
+    const runtime = createFakeClientRuntime({}, { language: 'en' });
+    runtime.ctx.locale.register(panel.localeNamespace, panel.dictionaries);
+    const store = createPanelStore(panel);
+    store.select('frmFixtureQuery');
+    const page = createPanelPage({ react: reactLike, kit: domKit, contribution: {}, panel, ctx: runtime.ctx, store });
+    const html = renderToStaticMarkup(React.createElement(page));
+    expect(html).toContain('aria-label="Sections"');
+    expect(html).toContain('No data');
+    expect(html).toContain('Per page');
+    expect(html).not.toContain('暂无数据');
+    expect(html).not.toContain('二级导航');
+  });
+
+  it('未选定上下文的引导态产出可区分的真实 DOM', () => {
+    const panel = createFixturePanel();
+    const runtime = createFakeClientRuntime();
+    runtime.ctx.locale.register(panel.localeNamespace, panel.dictionaries);
+    const store = createPanelStore(panel);
+    const adapter = panel.adapters[1] as unknown as { guidance?: { code: string; message: string } };
+    adapter.guidance = { code: 'model-required', message: '请先选择要维护的本体模型' };
+    store.select('frmFixtureMaster');
+    const page = createPanelPage({ react: reactLike, kit: domKit, contribution: {}, panel, ctx: runtime.ctx, store });
+    const html = renderToStaticMarkup(React.createElement(page));
+    expect(html).toContain('data-status="empty"');
+    expect(html).toContain('data-guidance="model-required"');
+    expect(html).toContain('请先选择要维护的本体模型');
+    expect(html).not.toContain('暂无数据');
+  });
+
+  it('面板层参数弹窗产出真实 dialog 与文件上传控件', () => {
+    const dialog: PanelActionDialog = {
+      screenId: LIST_SCREEN.screenId,
+      actionId: 'actSave',
+      title: '发布本体模型',
+      fields: [
+        { binding: 'releaseVersionNo', label: '发布版本号', kind: 'text', required: true, sourceRef: 'FUNC-03' },
+        { binding: 'yamlText', label: '本体定义 YAML', kind: 'upload', required: true, accept: '.yaml,.yml', sourceRef: 'FUNC-05' },
+      ],
+      submitLabel: '确认发布',
+      cancelLabel: '取消',
+    };
+    const panel = createFixturePanel();
+    const dictionary = panelDictionaries('本体建模', 'Ontology')['zh'] ?? {};
+    const noop = (): void => {};
+    const handlers: RenderHandlers = {
+      invoke: noop, invokeLocal: noop, select: noop, setField: noop, setDialogValue: noop,
+      setCell: noop, addRow: noop, deleteRow: noop, closeDialog: noop,
+      setActionDialogValue: noop, submitActionDialog: noop, closeActionDialog: noop, uploadFailed: noop,
+      refresh: noop, setPage: noop, openPopup: noop, closePopup: noop,
+    };
+    const tree = renderScreen({
+      h: reactLike.createElement,
+      kit: domKit,
+      panel,
+      spec: LIST_SCREEN,
+      view: createFakeAdapter(LIST_SCREEN.screenId, [{ name: '甲', status: '草稿' }]).view(),
+      handlers,
+      status: 'ready',
+      actionDialog: { dialog, values: { releaseVersionNo: 'v1.0.0' } },
+      t: (key) => dictionary[key] ?? key,
+    });
+    const html = renderToStaticMarkup(tree as React.ReactElement);
+    expect(html).toContain('role="dialog"');
+    expect(html).toContain('发布本体模型');
+    expect(html).toContain('value="v1.0.0"');
+    expect(html).toContain('type="file"');
+    expect(html).toContain('accept=".yaml,.yml"');
+    expect(html).toContain('确认发布');
   });
 });

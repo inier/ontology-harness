@@ -46,6 +46,36 @@ describe('面板 store', () => {
     expect(store.version()).toBe(after + 1);
   });
 
+  it('上下文读写：同值不通知，异值通知并整体替换', () => {
+    const store = createPanelStore(createFixturePanel({ contextKeys: ['modelCode'] }));
+    expect(store.context()).toEqual({});
+    let notified = 0;
+    const unsubscribe = store.subscribe(() => {
+      notified += 1;
+    });
+    store.setContext({ modelCode: 'M-01' });
+    expect(store.context()).toEqual({ modelCode: 'M-01' });
+    expect(notified).toBe(1);
+    store.setContext({ modelCode: 'M-01' });
+    expect(notified).toBe(1);
+    store.setContext({ modelCode: 'M-02' });
+    expect(notified).toBe(2);
+    store.setContext({});
+    expect(store.context()).toEqual({});
+    expect(notified).toBe(3);
+    unsubscribe();
+  });
+
+  it('切屏保留上下文，与清错误/消息是两种语义', () => {
+    const store = createPanelStore(createFixturePanel({ contextKeys: ['modelCode'] }));
+    store.setContext({ modelCode: 'M-01' });
+    store.fail('加载失败');
+    store.select('frmFixtureMaster');
+    expect(store.current()).toBe('frmFixtureMaster');
+    expect(store.error()).toBeUndefined();
+    expect(store.context()).toEqual({ modelCode: 'M-01' });
+  });
+
   it('四态判定：加载中优先于错误，错误优先于空', () => {
     const store = createPanelStore(createFixturePanel());
     expect(panelStatus(store, 0)).toBe('empty');

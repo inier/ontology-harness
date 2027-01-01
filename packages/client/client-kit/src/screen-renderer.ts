@@ -11,7 +11,15 @@ import {
   type OptionSetRef,
 } from '@ontology-harness/contracts';
 import type { PanelStatus } from './store.js';
-import type { ComponentKit, CreateElement, PanelSpec, ScreenView, VNode } from './types.js';
+import type {
+  ComponentKit,
+  CreateElement,
+  PanelActionDialog,
+  PanelActionDialogField,
+  PanelSpec,
+  ScreenView,
+  VNode,
+} from './types.js';
 
 /**
  * 规格驱动渲染器：区域构成与每行控件数取自 SCREEN_LAYOUT_RULES（UI 原型 §2），
@@ -29,6 +37,10 @@ export interface RenderHandlers {
   addRow(): void;
   deleteRow(rowIndex: number): void;
   closeDialog(): void;
+  setActionDialogValue(binding: string, value: string): void;
+  submitActionDialog(): void;
+  closeActionDialog(): void;
+  uploadFailed(message: string): void;
   refresh(): void;
   setPage(page: number, pageSize: number): void;
   openPopup(elementId: string): void;
@@ -49,6 +61,10 @@ export interface RenderInput {
   readonly message?: string;
   readonly messageOk?: boolean;
   readonly popupElementId?: string;
+  readonly actionDialog?: {
+    readonly dialog: PanelActionDialog;
+    readonly values: Readonly<Record<string, string>>;
+  };
   readonly t: Translate;
 }
 
@@ -347,8 +363,88 @@ function popup(input: RenderInput): VNode {
         }, option)))));
 }
 
+/** 上传件只取文本：控制器入参是 YAML 字符串，不落盘、不传二进制。 */
+export interface UploadTextSource {
+  text(): Promise<string>;
+}
+
+function actionDialogField(
+  input: RenderInput,
+  dialog: PanelActionDialog,
+  field: PanelActionDialogField,
+  values: Readonly<Record<string, string>>,
+): VNode {
+  const { h, kit, handlers, t } = input;
+  const controlId = `${dialog.actionId}-${field.binding}`;
+  const value = values[field.binding] ?? '';
+  const onChange = (next: string): void => { handlers.setActionDialogValue(field.binding, next); };
+  const common: Record<string, unknown> = {
+    id: controlId,
+    name: field.binding,
+    'data-binding': field.binding,
+    'data-source-ref': field.sourceRef,
+    ...(field.required ? { required: true, 'aria-required': true } : {}),
+  };
+  const control = field.kind === 'upload'
+    ? h('input', {
+        ...common,
+        type: 'file',
+        accept: field.accept,
+        'data-upload-for': `${dialog.actionId}:${field.binding}`,
+        onChange: (event: { target: { files?: readonly UploadTextSource[] | null } }) => {
+          const file = event.target.files?.[0];
+          if (file === undefined) return;
+          void file.text().then(onChange, (error: unknown) => {
+            handlers.uploadFailed(t('panel.uploadFailed', { reason: error instanceof Error ? error.message : String(error) }));
+          });
+        },
+      })
+    : field.kind === 'textarea'
+      ? h('textarea', { ...common, rows: 6, value, onChange: (event: { target: { value: string } }) => { onChange(event.target.value); } })
+      : h(kit.Input, { ...common, type: 'text', value, onChange: (event: { target: { value: string } }) => { onChange(event.target.value); } });
+  return h('div', { key: field.binding, className: 'oh-field', 'data-field': field.binding },
+    h('label', { htmlFor: controlId }, field.label),
+    control,
+  );
+}
+
+/**
+ * 面板层参数弹窗：为既有行动点补必填入参的输入路径。声明来自 PanelSpec.actionDialogs，
+ * 不进 ClientScreenSpec.dialogs、不新增 MU 元素，故与规格弹窗的 data-dialog-id 区分标记。
+ */
+function actionDialog(input: RenderInput): VNode {
+  const { h, kit, handlers } = input;
+  const open = input.actionDialog;
+  if (open === undefined) return null;
+  const { dialog: declared, values } = open;
+  const sourceRefs = [...new Set(declared.fields.map((field) => field.sourceRef))].join(',');
+  return h(kit.Modal, {
+    open: true,
+    onClose: handlers.closeActionDialog,
+    title: declared.title,
+    closeLabel: input.t('panel.close'),
+    'data-action-dialog-for': declared.actionId,
+    'data-panel-layer': 'true',
+    'data-source-ref': sourceRefs,
+    footer: h('span', null,
+      h(kit.Button, {
+        type: 'button',
+        variant: 'primary',
+        'data-action-id': declared.actionId,
+        'data-action-dialog-submit': 'true',
+        onClick: handlers.submitActionDialog,
+      }, declared.submitLabel),
+      h(kit.Button, {
+        type: 'button',
+        'data-action-dialog-cancel': 'true',
+        onClick: handlers.closeActionDialog,
+      }, declared.cancelLabel),
+    ),
+  }, ...declared.fields.map((field) => actionDialogField(input, declared, field, values)));
+}
+
 function statusBanner(input: RenderInput): VNode {
-  const { h, kit, status, error, handlers, t } = input;
+  const { h, kit, status, error, handlers, view, t } = input;
   if (status === 'loading') {
     return h('p', { className: 'oh-status', role: 'status', 'data-status': 'loading' }, h(kit.StateDot, { state: 'ongoing' }), t('panel.loading'));
   }
@@ -362,6 +458,16 @@ function statusBanner(input: RenderInput): VNode {
     });
   }
   if (status === 'empty') {
+    const guidance = view.guidance;
+    if (guidance !== undefined) {
+      // 未选定上下文的引导态：状态仍是 empty，但文案与纯空态可区分
+      return h('p', {
+        className: 'oh-status oh-guidance',
+        role: 'status',
+        'data-status': 'empty',
+        'data-guidance': guidance.code,
+      }, guidance.message, h('span', { className: 'oh-guidance-hint' }, t('panel.guidanceHint')));
+    }
     return h('p', { className: 'oh-status', role: 'status', 'data-status': 'empty' }, t('panel.empty'));
   }
   return null;
@@ -414,6 +520,7 @@ export function renderScreen(input: RenderInput): VNode {
   },
     // 覆盖层先于底屏区域：同一元素可同时出现在底屏与弹窗，遍历时以覆盖层内的控件为先。
     dialog(input),
+    actionDialog(input),
     popup(input),
     statusBanner(input),
     message === undefined

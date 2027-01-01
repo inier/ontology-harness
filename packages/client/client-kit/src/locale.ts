@@ -25,6 +25,8 @@ export const PANEL_SHELL_KEYS = [
   'panel.master',
   'panel.addRow',
   'panel.deleteRow',
+  'panel.guidanceHint',
+  'panel.uploadFailed',
 ] as const;
 
 export type PanelShellKey = (typeof PANEL_SHELL_KEYS)[number];
@@ -52,6 +54,8 @@ const ZH: Readonly<Record<PanelShellKey, string>> = {
   'panel.master': '主表',
   'panel.addRow': '增加行',
   'panel.deleteRow': '删除行',
+  'panel.guidanceHint': '请先在上一屏选中一行，再回到本屏维护。',
+  'panel.uploadFailed': '读取上传文件失败：{reason}',
 };
 
 const EN: Readonly<Record<PanelShellKey, string>> = {
@@ -77,6 +81,8 @@ const EN: Readonly<Record<PanelShellKey, string>> = {
   'panel.master': 'Master',
   'panel.addRow': 'Add row',
   'panel.deleteRow': 'Delete row',
+  'panel.guidanceHint': 'Select a row in the previous section first, then return here.',
+  'panel.uploadFailed': 'Failed to read the uploaded file: {reason}',
 };
 
 /** 一级入口 label 由各域传入（逐字取自 yaml/mu-ui-model.yaml 的菜单名）。 */

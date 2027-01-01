@@ -59,6 +59,48 @@ export interface PanelSummaryMetric {
   readonly value: string;
 }
 
+/** 面板级跨屏上下文：只承载 contextKeys 白名单内的键，值一律字符串（可经 hash 往返）。 */
+export type PanelContext = Readonly<Record<string, string>>;
+
+/** 未选定上下文的引导态：与「取数成功但零行」的纯空态区分，四态枚举不变。 */
+export interface ScreenGuidance {
+  readonly code: string;
+  readonly message: string;
+}
+
+/**
+ * 面板层行动点参数弹窗的输入项。binding 逐字等于控制器 requireText 的键；
+ * label 取自 yaml 既有元素标签原文，sourceRef 指向规格说明书 FUNC 编号。
+ */
+export interface PanelActionDialogField {
+  readonly binding: string;
+  readonly label: string;
+  readonly kind: 'text' | 'textarea' | 'upload';
+  readonly required: boolean;
+  readonly accept?: string;
+  readonly sourceRef: string;
+}
+
+/**
+ * 面板层参数弹窗：为既有行动点补必填入参的输入路径，声明在面板层而非屏幕规格，
+ * 因此不新增 MU 元素、不进 ClientScreenSpec.dialogs、不改 yaml/原型逐字副本。
+ */
+export interface PanelActionDialog {
+  readonly screenId: string;
+  readonly actionId: string;
+  readonly title: string;
+  readonly fields: readonly PanelActionDialogField[];
+  readonly submitLabel: string;
+  readonly cancelLabel: string;
+}
+
+/** 行动点必填入参的输入路径声明，逐字来源于控制器 requireText/requireSelection。 */
+export interface ActionInputRequirement {
+  readonly binding: string;
+  readonly kind: 'field' | 'selection' | 'context' | 'upload';
+  readonly message: string;
+}
+
 /** 规格驱动渲染所需的归一化视图：控制器状态 → 渲染层，不含任何传输细节。 */
 export interface ScreenView {
   readonly rows: readonly Readonly<Record<string, unknown>>[];
@@ -71,6 +113,7 @@ export interface ScreenView {
   readonly selectedKey?: string;
   readonly form: Readonly<Record<string, string>>;
   readonly dialog?: PanelDialogView;
+  readonly guidance?: ScreenGuidance;
   readonly message?: string;
   readonly summary?: readonly PanelSummaryMetric[];
   /** 元素 id → 候选项，优先于规格里的 optionValues / optionsRef */
@@ -81,6 +124,8 @@ export interface ScreenView {
 export interface ScreenAdapter {
   readonly screenId: string;
   view(): ScreenView;
+  /** 本屏成为当前屏时按面板上下文取数；未声明的屏沿用 refresh() 语义 */
+  activate?(context: PanelContext): Promise<void> | void;
   refresh(): Promise<void>;
   setPage(page: number, pageSize: number): Promise<void>;
   select(key: string): void;
@@ -113,6 +158,14 @@ export interface PanelSpec {
   /** 元素 → 操作点接线，由各域既有 action-bindings 提供，渲染层不复制业务映射 */
   readonly actionIdOfElement: (screenId: string, elementId: string) => string | undefined;
   readonly isLocalElement: (screenId: string, elementId: string) => boolean;
+  /** 允许经 hash 携带/恢复的上下文键白名单，拒绝任意 query 注入 */
+  readonly contextKeys?: readonly string[];
+  /** 本屏选中态 → 面板上下文；返回 undefined 表示本屏不贡献上下文（保留既有值） */
+  readonly contextOf?: (screenId: string, view: ScreenView) => PanelContext | undefined;
+  /** 面板层参数弹窗：只覆盖既有行动点，不新增行动点 */
+  readonly actionDialogs?: readonly PanelActionDialog[];
+  /** 全部行动点的必填入参映射，装载期校验每条都有真实输入路径 */
+  readonly actionInputs: (screenId: string, actionId: string) => readonly ActionInputRequirement[];
   /** 导航行图标组件，收 {size, wide} */
   readonly icon: unknown;
 }

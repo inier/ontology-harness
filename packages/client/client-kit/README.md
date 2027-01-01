@@ -50,6 +50,10 @@ const spec: PanelSpec = {
   hashPrefix: '/skill',
   menu, screens, adapters,     // 逐字取自 yaml/mu-ui-model.yaml 与既有控制器
   actionIdOfElement, isLocalElement,
+  contextKeys: ['skillCode'],  // 允许经 hash 携带/恢复的上下文键白名单
+  contextOf,                   // 本屏选中态 → 面板上下文；不贡献时返回 undefined
+  actionDialogs,               // 可选：为既有行动点补必填入参的面板层弹窗
+  actionInputs,                // 必填：全部行动点的必填入参 → 输入路径映射
   icon: createGlyphIcon('M2 3h12v10H2z'),
 };
 
@@ -65,16 +69,78 @@ export async function apply(ctx) {
 
 `mountPanel` 装载前会跑 `validatePanelSpec`：屏幕与适配器一一对应、菜单叶子指向存在的屏幕、
 每个 BUTTON 元素要么绑定行动点要么声明为本地操作、**每个行动点必须有界面触达路径**、
-表格内编辑/增加行/删除行必须有对应适配器能力。接线缺口在装载期即报错，不留到真机。
+表格内编辑/增加行/删除行必须有对应适配器能力、**每个必填入参必须有真实输入路径**、
+面板层弹窗必须指向既有屏幕与行动点且必填项与映射一致。接线缺口在装载期即报错，不留到真机。
+
+## 跨屏上下文通道（主从表必需）
+
+主从表屏（`MASTER_DETAIL_FORM`）的主表字段在 yaml 里是只读输出，屏内没有选择器，
+因此「先选哪一行」必须由面板层携带，而不是往屏幕规格里增补元素：
+
+- `PanelSpec.contextKeys`：白名单。hash query 只解析白名单内的键，其余一律丢弃。
+- `PanelSpec.contextOf(screenId, view)`：本屏选中态 → 上下文；返回 `undefined` 表示本屏不贡献（保留既有值）。
+- `ScreenAdapter.activate?(context)`：本屏成为当前屏时按上下文取数，随后仍走 `refresh()`。
+- `PanelStore.context()/setContext()`：**切屏不清上下文**（与「切屏清 error/message」是两种语义）；
+  同值不通知，异值整体替换并通知。
+- 取数 effect 的依赖键是 `[screenId, serializePanelContext(context)]`，上下文变化即重新取数。
+- 深链 `#/<prefix>/<screenId>?<key>=<value>` 与面板内切屏走**同一条**恢复路径
+  （`bindHashRoute` → `store.select` + `store.setContext`）。无 query 的旧 hash 语义不变。
+
+未选定上下文时适配器在 `ScreenView.guidance` 给出 `{code, message}`（message 用控制器原文），
+渲染层在 `empty` 态上附加 `data-guidance="<code>"` 与路径提示键 `panel.guidanceHint`。
+**四态枚举不新增第五态**：「未选定上下文」与「取数成功但零行」同归 `empty`，靠 `data-guidance` 区分。
+
+## 面板层参数弹窗（不改规格补入参）
+
+发布/导入类行动点的必填入参（如 `releaseVersionNo`、`yamlText`）在 yaml 里没有对应输入元素时，
+用 `PanelSpec.actionDialogs` 在**面板层**补输入路径：
+
+- 声明不进 `ClientScreenSpec.dialogs`、不新增 MU 元素、不改 yaml/原型/屏幕规格逐字副本。
+- 只覆盖**既有**行动点；`handlers.invoke` 命中声明先收集入参，提交时显式 `adapter.invoke(actionId, values)`。
+- 弹窗值是面板层本地态（`useState`），不写控制器；取消与切屏都关闭弹窗且不触发行动点。
+- 控件映射：`text` → 官方 `Input`；`textarea` → 原生 `textarea`；`upload` → 原生
+  `<input type="file" accept=…>`，经 `file.text()` 读文本后写入弹窗值（只取文本，不落盘、不传二进制），
+  读取失败走错误态并呈现 `panel.uploadFailed`。
+- DOM 标记：`data-action-dialog-for="<actionId>"`、`data-panel-layer="true"`、
+  `data-source-ref="<FUNC 编号>"`、`data-upload-for="<actionId>:<binding>"`，与规格弹窗的 `data-dialog-id` 区分。
+- 必填校验仍由控制器 `requireText` 出中文原文，弹窗不提前拦截、不改写文案。
+
+## 必填入参映射（`actionInputs`，必填声明）
+
+`actionInputs(screenId, actionId)` 返回该行动点的必填入参清单，逐字来源于控制器
+`requireText`/`requireSelection` 的键与中文 message。`kind` 决定校验口径：
+
+| kind | 装载期要求 |
+|---|---|
+| `field` | 本屏可写元素 binding ∪ 本屏规格弹窗元素 binding ∪ 面板层弹窗字段 binding 中存在 |
+| `upload` | 面板层 upload 字段或本屏可写输入元素中存在 |
+| `selection` | 本屏有表格（可选行）或有绑定该键的可写输入元素 |
+| `context` | `contextKeys` 含该键，且本屏适配器提供 `activate` |
+
+无必填入参的行动点返回空数组。**该声明是必填项**，D3~D5 不能跳过；漏声明或路径缺失在装载期即抛中文错误。
 
 ## 已知能力缺口（如实披露）
 
 1. **官方无 UI URL 路由**：面板选择是纯内存态。刷新/直达由本包自有 hash 约定
-   `#/<prefix>/<screenId>` 实现（激活时读 hash、切换时 `history.replaceState`、监听 `hashchange`）。
-   这是插件层约定，不是 DSH 官方路由能力。
+   `#/<prefix>/<screenId>?<白名单键>=<值>` 实现（激活时读 hash、切换时 `history.replaceState`、
+   监听 `hashchange`）。这是插件层约定，不是 DSH 官方路由能力。
 2. **官方无导航分组 API**：一级入口平铺，二级叶子在整页组件内部渲染子导航。
 3. **官方无面板级 RBAC**：呈现层用 `whenAccess` 条件注册，行动点层用既有 `assertActionPermission`；
    M5 角色 → principal kind 的映射属我方层。
 4. **官方 primitives 无 Table / Select / Textarea**：表格用原生 `table`、枚举用原生 `select`、
    长文本用原生 `textarea`；其余控件一律走官方组件（Button / Input / Checkbox / Modal /
    FailureNotice / StateDot / Pill）。
+
+## 测试替身的边界（`./testing`）
+
+`createFakeClientRuntime(access, options?)` 是**替身**，不能替代真机证据。已知差异：
+
+| 替身行为 | 官方行为 | 真机需覆盖 |
+|---|---|---|
+| `slots.inject` 立即执行注册回调 | 惰性 generator，依赖就绪后才注册 | 注册时序 |
+| `remoteAccess.whenAccess` 立即跑门禁体 | 按 `decide()` 异步放行/撤收 | 门禁延迟与撤收时序 |
+| `ctx.inject` 同步回调 + 已 resolve 句柄 | 按依赖注入时序异步就绪 | 依赖未就绪/失败回收 |
+| `locale.register` 只合并一种语言（`options.language`，缺省 `zh`） | 按当前会话语种取词典 | en 及其他语种 |
+| `remote.$mount` 只计数挂载/撤收 | 建立真实 RPC 通道并校验生成物 | 浏览器 → Host 真实调用 |
+
+`options.language` 指定的语言缺席时词典为空（不静默回落中文），用例据此暴露漏译。

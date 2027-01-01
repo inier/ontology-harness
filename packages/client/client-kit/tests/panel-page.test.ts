@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { createPanelPage, createPanelStore, type PanelStore } from '../src/index.js';
+import {
+  createPanelPage,
+  createPanelStore,
+  type PanelActionDialog,
+  type PanelSpec,
+  type PanelStore,
+} from '../src/index.js';
 import { collectNodes, createFakeClientRuntime, createTestReact, fakeComponentKit, nodeText, type RecordedNode } from '../src/testing.js';
 import { createFakeAdapter, createFixturePanel, type FakeAdapter } from './fixture.js';
 
-function setup(overrides: { adapters?: FakeAdapter[]; hash?: string } = {}) {
-  const panel = createFixturePanel(overrides.adapters === undefined ? {} : { adapters: overrides.adapters });
+function setup(overrides: { adapters?: FakeAdapter[]; hash?: string; panel?: Partial<PanelSpec> } = {}) {
+  const panel = createFixturePanel({
+    ...(overrides.panel ?? {}),
+    ...(overrides.adapters === undefined ? {} : { adapters: overrides.adapters }),
+  });
   const store: PanelStore = createPanelStore(panel);
   const runtime = createFakeClientRuntime({ 'ontology/listModels': true });
   const written: string[] = [];
@@ -230,5 +239,213 @@ describe('一级入口整页组件', () => {
     const node = collectNodes(renderer.tree(), elementButton('btnAddRow'))[0];
     expect(() => (node?.props['onClick'] as () => void)()).not.toThrow();
     renderer.unmount();
+  });
+});
+
+/** 面板层参数弹窗夹具：只覆盖既有行动点 actEdit，不新增行动点、不进屏幕规格 dialogs。 */
+const ACTION_DIALOG: PanelActionDialog = {
+  screenId: 'frmFixtureList',
+  actionId: 'actEdit',
+  title: '发布本体模型',
+  fields: [
+    { binding: 'releaseVersionNo', label: '发布版本号', kind: 'text', required: true, sourceRef: 'FUNC-03' },
+    { binding: 'releaseNote', label: '发布说明', kind: 'textarea', required: false, sourceRef: 'FUNC-03' },
+    { binding: 'yamlText', label: '本体定义 YAML', kind: 'upload', required: true, accept: '.yaml,.yml', sourceRef: 'FUNC-05' },
+  ],
+  submitLabel: '确认发布',
+  cancelLabel: '取消',
+};
+
+const DIALOG_PANEL: Partial<PanelSpec> = {
+  actionDialogs: [ACTION_DIALOG],
+  actionInputs: (screenId, actionId) =>
+    screenId === 'frmFixtureList' && actionId === 'actEdit'
+      ? [
+          { binding: 'releaseVersionNo', kind: 'field', message: '发布版本号不能为空' },
+          { binding: 'yamlText', kind: 'upload', message: '导入内容不能为空' },
+        ]
+      : [],
+};
+
+const CONTEXT_PANEL: Partial<PanelSpec> = {
+  contextKeys: ['modelCode'],
+  contextOf: (screenId, view) =>
+    screenId === 'frmFixtureList' && view.selectedKey !== undefined ? { modelCode: view.selectedKey } : undefined,
+};
+
+const rowOf = (rowIndex: number) => (node: RecordedNode) => node.type === 'tr' && node.props['data-row-index'] === rowIndex;
+const dialogNode = (node: RecordedNode) => node.props['data-action-dialog-for'] === 'actEdit';
+const dialogField = (binding: string) => (node: RecordedNode) =>
+  node.props['data-binding'] === binding && node.props['id'] === `actEdit-${binding}`;
+
+describe('面板级跨屏上下文', () => {
+  it('成为当前屏时先 activate 再取数，上下文变化触发重新取数', async () => {
+    const { renderer, store, adapters } = setup({ panel: { contextKeys: ['modelCode'] } });
+    await renderer.settle();
+    expect(adapters[0]?.activated).toEqual([{}]);
+    expect(adapters[0]?.calls.slice(0, 2)).toEqual(['activate:', 'refresh']);
+    store.setContext({ modelCode: 'M-01' });
+    await renderer.settle();
+    expect(adapters[0]?.activated).toEqual([{}, { modelCode: 'M-01' }]);
+    expect(adapters[0]?.calls.filter((call) => call === 'refresh')).toHaveLength(2);
+    renderer.unmount();
+  });
+
+  it('选中行贡献上下文，切到不贡献的屏仍保留，并写进 hash', async () => {
+    const { renderer, store, adapters, written, click } = setup({ panel: CONTEXT_PANEL });
+    await renderer.settle();
+    click(rowOf(0));
+    await renderer.settle();
+    expect(adapters[0]?.calls).toContain('select:甲');
+    expect(store.context()).toEqual({ modelCode: '甲' });
+    click(menuButton('frmFixtureMaster'));
+    await renderer.settle();
+    expect(store.context()).toEqual({ modelCode: '甲' });
+    expect(written).toEqual(['#/fixture/frmFixtureMaster?modelCode=%E7%94%B2']);
+    expect(adapters[1]?.activated).toEqual([{ modelCode: '甲' }]);
+    renderer.unmount();
+  });
+
+  it('上下文未变时不重复取数', async () => {
+    const { renderer, store, adapters } = setup({ panel: CONTEXT_PANEL });
+    await renderer.settle();
+    click(rowOf(0));
+    await renderer.settle();
+    const refreshes = adapters[0]?.calls.filter((call) => call === 'refresh').length;
+    store.setContext({ modelCode: '甲' });
+    await renderer.settle();
+    expect(adapters[0]?.calls.filter((call) => call === 'refresh')).toHaveLength(refreshes ?? 0);
+    renderer.unmount();
+  });
+});
+
+describe('面板层参数弹窗', () => {
+  it('命中声明的行动点先收集入参，提交时显式传 form', async () => {
+    const { renderer, adapters, click } = setup({ panel: DIALOG_PANEL });
+    await renderer.settle();
+    click((node) => node.props['data-action-id'] === 'actEdit' && node.props['data-row-index'] === 0);
+    await renderer.settle();
+    const modal = collectNodes(renderer.tree(), dialogNode)[0];
+    expect(modal?.type).toBe('Modal');
+    expect(modal?.props['data-panel-layer']).toBe('true');
+    expect(modal?.props['data-source-ref']).toBe('FUNC-03,FUNC-05');
+    expect(modal?.props['title']).toBe('发布本体模型');
+    expect(adapters[0]?.calls).not.toContain('invoke:actEdit');
+
+    (collectNodes(renderer.tree(), dialogField('releaseVersionNo'))[0]?.props['onChange'] as (event: { target: { value: string } }) => void)({ target: { value: 'v1.0.0' } });
+    (collectNodes(renderer.tree(), dialogField('releaseNote'))[0]?.props['onChange'] as (event: { target: { value: string } }) => void)({ target: { value: '首次发布' } });
+    await renderer.settle();
+    click((node) => node.props['data-action-dialog-submit'] === 'true');
+    await renderer.settle();
+    expect(adapters[0]?.calls).toContain('invoke:actEdit');
+    expect(adapters[0]?.lastInvokeForm).toEqual({ releaseVersionNo: 'v1.0.0', releaseNote: '首次发布' });
+    expect(collectNodes(renderer.tree(), dialogNode)).toHaveLength(0);
+    expect(nodeText(collectNodes(renderer.tree(), (node) => node.props['data-result'] === 'ok')[0])).toBe('操作成功');
+    renderer.unmount();
+  });
+
+  it('上传控件读文本后写入弹窗值，读取失败走错误态', async () => {
+    const { renderer, adapters, click } = setup({ panel: DIALOG_PANEL });
+    await renderer.settle();
+    click((node) => node.props['data-action-id'] === 'actEdit' && node.props['data-row-index'] === 0);
+    await renderer.settle();
+    const upload = collectNodes(renderer.tree(), (node) => node.props['data-upload-for'] === 'actEdit:yamlText')[0];
+    expect(upload?.type).toBe('input');
+    expect(upload?.props['type']).toBe('file');
+    expect(upload?.props['accept']).toBe('.yaml,.yml');
+    (upload?.props['onChange'] as (event: { target: { files: { text(): Promise<string> }[] } }) => void)({
+      target: { files: [{ text: async () => 'elements: []' }] },
+    });
+    await renderer.settle();
+    click((node) => node.props['data-action-dialog-submit'] === 'true');
+    await renderer.settle();
+    expect(adapters[0]?.lastInvokeForm).toEqual({ yamlText: 'elements: []' });
+    renderer.unmount();
+
+    const failing = setup({ panel: DIALOG_PANEL });
+    await failing.renderer.settle();
+    failing.click((node) => node.props['data-action-id'] === 'actEdit' && node.props['data-row-index'] === 0);
+    await failing.renderer.settle();
+    const broken = collectNodes(failing.renderer.tree(), (node) => node.props['data-upload-for'] === 'actEdit:yamlText')[0];
+    (broken?.props['onChange'] as (event: { target: { files: { text(): Promise<string> }[] } }) => void)({
+      target: { files: [{ text: () => Promise.reject(new Error('文件不可读')) }] },
+    });
+    await failing.renderer.settle();
+    expect(collectNodes(failing.renderer.tree(), (node) => node.type === 'FailureNotice')[0]?.props['message']).toBe('读取上传文件失败：文件不可读');
+    failing.renderer.unmount();
+  });
+
+  it('取消与切屏都关闭弹窗且不触发行行动点', async () => {
+    const { renderer, adapters, click } = setup({ panel: DIALOG_PANEL });
+    await renderer.settle();
+    click((node) => node.props['data-action-id'] === 'actEdit' && node.props['data-row-index'] === 0);
+    await renderer.settle();
+    click((node) => node.props['data-action-dialog-cancel'] === 'true');
+    await renderer.settle();
+    expect(collectNodes(renderer.tree(), dialogNode)).toHaveLength(0);
+    expect(adapters[0]?.calls).not.toContain('invoke:actEdit');
+
+    click((node) => node.props['data-action-id'] === 'actEdit' && node.props['data-row-index'] === 0);
+    await renderer.settle();
+    click(menuButton('frmFixtureQuery'));
+    await renderer.settle();
+    expect(collectNodes(renderer.tree(), dialogNode)).toHaveLength(0);
+    expect(adapters[0]?.calls).not.toContain('invoke:actEdit');
+    renderer.unmount();
+  });
+
+  it('未声明弹窗的行动点仍直调，不弹面板层弹窗', async () => {
+    const { renderer, adapters, click } = setup({ panel: DIALOG_PANEL });
+    await renderer.settle();
+    click(elementButton('btnAdd'));
+    await renderer.settle();
+    expect(adapters[0]?.calls).toContain('invoke:actAdd');
+    expect(collectNodes(renderer.tree(), dialogNode)).toHaveLength(0);
+    renderer.unmount();
+  });
+});
+
+describe('撤收后的存活守卫', () => {
+  it('行动点未决时撤收，resolve 后不再写 store', async () => {
+    const { renderer, store, adapters, click } = setup();
+    await renderer.settle();
+    let release: (() => void) | undefined;
+    const adapter = adapters[0];
+    if (adapter !== undefined) {
+      adapter.invoke = () =>
+        new Promise((resolve) => {
+          release = () => { resolve({ actionId: 'actAdd', ok: true, message: '操作成功' }); };
+        });
+    }
+    click(elementButton('btnAdd'));
+    const version = store.version();
+    renderer.unmount();
+    release?.();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(store.version()).toBe(version);
+    expect(store.message()).toBeUndefined();
+    expect(store.busy()).toBe(true);
+  });
+
+  it('行动点未决时撤收，reject 后不再写错误态', async () => {
+    const { renderer, store, adapters, click } = setup();
+    await renderer.settle();
+    let reject: ((error: Error) => void) | undefined;
+    const adapter = adapters[0];
+    if (adapter !== undefined) {
+      adapter.invoke = () =>
+        new Promise((_resolve, fail) => {
+          reject = fail;
+        });
+    }
+    click(elementButton('btnAdd'));
+    const version = store.version();
+    renderer.unmount();
+    reject?.(new Error('权限不足'));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(store.version()).toBe(version);
+    expect(store.error()).toBeUndefined();
   });
 });

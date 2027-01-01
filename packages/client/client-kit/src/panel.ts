@@ -1,11 +1,17 @@
 import { createPanelPage } from './panel-page.js';
 import { bindHashRoute } from './routing.js';
 import { createPanelStore } from './store.js';
-import type { ClientContextLike, PanelDeps, PanelSpec } from './types.js';
+import type { ClientElementContribution } from '@ontology-harness/contracts';
+import type { ClientContextLike, InjectHandle, PanelDeps, PanelSpec } from './types.js';
+
+function bindingOf(element: ClientElementContribution): string {
+  return element.dataBinding ?? element.id;
+}
 
 /**
  * 贡献规格自检：把「每个行动点必须可从工具栏按钮、弹窗提交或表格行操作触达」
  * 这条既有界面契约前移到装载期，避免真机装载后才发现接线缺口。
+ * 同时校验「每个必填入参都有真实输入路径」，防止发布/导入类行动点在浏览器里点不出结果。
  */
 export function validatePanelSpec(spec: PanelSpec): void {
   const fail = (message: string): never => {
@@ -22,6 +28,9 @@ export function validatePanelSpec(spec: PanelSpec): void {
   }
   for (const leaf of spec.menu.children ?? []) {
     if (!screenIds.has(leaf.screenRef)) fail(`菜单 ${leaf.menuId} 指向不存在的屏幕 ${leaf.screenRef}`);
+  }
+  for (const declared of spec.actionDialogs ?? []) {
+    if (!screenIds.has(declared.screenId)) fail(`面板层弹窗 ${declared.actionId} 指向不存在的屏幕 ${declared.screenId}`);
   }
   for (const screen of spec.screens) {
     const adapter = spec.adapters.find((item) => item.screenId === screen.screenId);
@@ -50,6 +59,60 @@ export function validatePanelSpec(spec: PanelSpec): void {
       if (grid.addRowActionId !== undefined && adapter?.addRow === undefined) fail(`表格 ${grid.elementId} 声明增加行但适配器未提供 addRow`);
       if (grid.deleteRowLabel !== undefined && adapter?.deleteRow === undefined) fail(`表格 ${grid.elementId} 声明删除行但适配器未提供 deleteRow`);
     }
+
+    const panelDialogs = (spec.actionDialogs ?? []).filter((item) => item.screenId === screen.screenId);
+    for (const declared of panelDialogs) {
+      if (!screen.actions.some((action) => action.actionId === declared.actionId)) {
+        fail(`面板层弹窗指向屏幕 ${screen.screenId} 不存在的行动点 ${declared.actionId}`);
+      }
+      if (declared.fields.length === 0) fail(`面板层弹窗 ${declared.actionId} 未声明任何输入项`);
+      const requirements = spec.actionInputs(screen.screenId, declared.actionId);
+      for (const field of declared.fields) {
+        if (field.binding === '') fail(`面板层弹窗 ${declared.actionId} 存在空 binding 的输入项`);
+        if (field.required && !requirements.some((item) => item.binding === field.binding)) {
+          fail(`面板层弹窗 ${declared.actionId} 的必填项 ${field.binding} 未在必填入参映射中声明`);
+        }
+      }
+    }
+
+    // 输入路径三来源：本屏可写元素、本屏规格弹窗元素、面板层参数弹窗字段。
+    const inputBindings = new Set(
+      screen.elements
+        .filter((element) => element.type !== 'BUTTON' && element.type !== 'GRID' && element.io !== 'O')
+        .map(bindingOf),
+    );
+    const dialogBindings = new Set<string>();
+    for (const dialog of screen.dialogs) {
+      for (const elementId of dialog.elementIds) {
+        const element = screen.elements.find((item) => item.id === elementId);
+        if (element !== undefined) dialogBindings.add(bindingOf(element));
+      }
+    }
+    const panelBindings = new Set(panelDialogs.flatMap((item) => item.fields.map((field) => field.binding)));
+    const uploadBindings = new Set(
+      panelDialogs.flatMap((item) => item.fields.filter((field) => field.kind === 'upload').map((field) => field.binding)),
+    );
+    for (const action of screen.actions) {
+      for (const requirement of spec.actionInputs(screen.screenId, action.actionId)) {
+        const where = `行动点 ${action.actionId} 的必填入参 ${requirement.binding}`;
+        if (requirement.kind === 'field') {
+          if (!inputBindings.has(requirement.binding) && !dialogBindings.has(requirement.binding) && !panelBindings.has(requirement.binding)) {
+            fail(`${where} 没有任何输入控件`);
+          }
+        } else if (requirement.kind === 'upload') {
+          if (!uploadBindings.has(requirement.binding) && !inputBindings.has(requirement.binding)) {
+            fail(`${where} 没有上传控件或可写输入元素`);
+          }
+        } else if (requirement.kind === 'selection') {
+          if (screen.grids.length === 0 && !inputBindings.has(requirement.binding)) {
+            fail(`${where} 没有可选行表格或可写输入元素`);
+          }
+        } else {
+          if (!(spec.contextKeys ?? []).includes(requirement.binding)) fail(`${where} 未在 contextKeys 白名单中声明`);
+          if (adapter?.activate === undefined) fail(`${where} 依赖跨屏上下文但适配器未提供 activate`);
+        }
+      }
+    }
   }
 }
 
@@ -76,8 +139,9 @@ function registerPanelUi(ctx: ClientContextLike, spec: PanelSpec, deps: PanelDep
             spec.icon,
           ),
         );
-        yield bindHashRoute(ctx, spec, (screenId) => {
+        yield bindHashRoute(ctx, spec, (screenId, context) => {
           store.select(screenId);
+          store.setContext(context);
         }, deps.hashHost);
       }),
     `${spec.panelId}: panel`,
@@ -96,16 +160,18 @@ export async function mountPanel(
 ): Promise<() => Promise<void>> {
   validatePanelSpec(spec);
   const unmountRemote = await ctx.remote.$mount(deps.contribution);
-  const ui = ctx.inject(
-    ['remote', 'slots', 'locale', 'layout', 'remoteAccess', `remote:${spec.namespace}`],
-    (inner) => {
-      registerPanelUi(inner, spec, deps);
-    },
-  );
+  let ui: InjectHandle | undefined;
   try {
+    // inject 同步抛错时 Remote 已挂载，必须与异步拒绝走同一条回收路径
+    ui = ctx.inject(
+      ['remote', 'slots', 'locale', 'layout', 'remoteAccess', `remote:${spec.namespace}`],
+      (inner) => {
+        registerPanelUi(inner, spec, deps);
+      },
+    );
     await ui;
   } catch (error) {
-    await ui.dispose();
+    if (ui !== undefined) await ui.dispose();
     await unmountRemote();
     throw error;
   }

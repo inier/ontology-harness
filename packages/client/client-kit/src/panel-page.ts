@@ -1,12 +1,25 @@
 import { renderScreen, type RenderHandlers, type Translate } from './screen-renderer.js';
 import { panelStatus, type PanelStore } from './store.js';
-import { writePanelHash } from './routing.js';
-import type { ClientContextLike, PanelDeps, PanelSpec, ScreenAdapter, VNode } from './types.js';
+import { serializePanelContext, writePanelHash } from './routing.js';
+import type {
+  ClientContextLike,
+  PanelActionDialog,
+  PanelDeps,
+  PanelSpec,
+  ScreenAdapter,
+  VNode,
+} from './types.js';
 
 export interface PanelPageInput extends PanelDeps {
   readonly panel: PanelSpec;
   readonly ctx: ClientContextLike;
   readonly store: PanelStore;
+}
+
+/** 面板层弹窗的本地态：只收集入参，不写控制器 */
+interface OpenActionDialog {
+  readonly dialog: PanelActionDialog;
+  readonly values: Readonly<Record<string, string>>;
 }
 
 export function errorMessage(error: unknown): string {
@@ -26,42 +39,54 @@ export function createPanelPage(input: PanelPageInput): () => VNode {
   return function PanelPage(): VNode {
     react.useSyncExternalStore(store.subscribe, store.version, store.version);
     const [popupElementId, setPopupElementId] = react.useState<string | undefined>(undefined);
+    const [actionDialog, setActionDialog] = react.useState<OpenActionDialog | undefined>(undefined);
+    // 撤收后在途行动点不得再写 store：与取数 effect 的 alive 守卫同口径
+    const [liveness] = react.useState(() => ({ alive: true }));
     const screenId = store.current();
     const adapter = adapters.get(screenId);
     const spec = panel.screens.find((item) => item.screenId === screenId);
+    const context = store.context();
+    const contextKey = serializePanelContext(context);
+
+    react.useEffect(() => () => {
+      liveness.alive = false;
+    }, []);
 
     react.useEffect(() => {
       if (adapter === undefined) return;
       let alive = true;
       store.beginLoad();
-      adapter.refresh().then(
-        () => {
-          if (alive) store.endLoad();
-        },
-        (error: unknown) => {
-          if (alive) store.fail(errorMessage(error));
-        },
-      );
+      Promise.resolve(adapter.activate?.(context))
+        .then(() => adapter.refresh())
+        .then(
+          () => {
+            if (alive) store.endLoad();
+          },
+          (error: unknown) => {
+            if (alive) store.fail(errorMessage(error));
+          },
+        );
       return () => {
         alive = false;
       };
-    }, [screenId]);
+    }, [screenId, contextKey]);
 
     const run = (work: () => Promise<void>): void => {
       store.beginLoad();
       work().then(
         () => {
-          store.endLoad();
+          if (liveness.alive) store.endLoad();
         },
         (error: unknown) => {
-          store.fail(errorMessage(error));
+          if (liveness.alive) store.fail(errorMessage(error));
         },
       );
     };
 
     const selectScreen = (next: string): void => {
+      setActionDialog(undefined);
       store.select(next);
-      writePanelHash(panel.hashPrefix, next, hashHost);
+      writePanelHash(panel.hashPrefix, next, hashHost, store.context());
     };
 
     const leaves = panel.menu.children ?? [];
@@ -87,9 +112,16 @@ export function createPanelPage(input: PanelPageInput): () => VNode {
     const message = store.message();
     const handlers: RenderHandlers = {
       invoke(actionId) {
+        const declared = panel.actionDialogs?.find(
+          (item) => item.screenId === screenId && item.actionId === actionId,
+        );
+        if (declared !== undefined) {
+          setActionDialog({ dialog: declared, values: {} });
+          return;
+        }
         run(async () => {
           const result = await adapter.invoke(actionId);
-          store.notify(result.message, result.ok);
+          if (liveness.alive) store.notify(result.message, result.ok);
         });
       },
       invokeLocal(elementId) {
@@ -106,6 +138,8 @@ export function createPanelPage(input: PanelPageInput): () => VNode {
       },
       select(key) {
         adapter.select(key);
+        const contributed = panel.contextOf?.(screenId, adapter.view());
+        if (contributed !== undefined) store.setContext(contributed);
         store.bump();
       },
       setField(field, value) {
@@ -131,6 +165,26 @@ export function createPanelPage(input: PanelPageInput): () => VNode {
       closeDialog() {
         adapter.closeDialog();
         store.bump();
+      },
+      setActionDialogValue(binding, value) {
+        setActionDialog((prev) =>
+          prev === undefined ? prev : { dialog: prev.dialog, values: { ...prev.values, [binding]: value } },
+        );
+      },
+      submitActionDialog() {
+        const open = actionDialog;
+        if (open === undefined) return;
+        setActionDialog(undefined);
+        run(async () => {
+          const result = await adapter.invoke(open.dialog.actionId, open.values);
+          if (liveness.alive) store.notify(result.message, result.ok);
+        });
+      },
+      closeActionDialog() {
+        setActionDialog(undefined);
+      },
+      uploadFailed(message) {
+        if (liveness.alive) store.fail(message);
       },
       refresh() {
         run(async () => {
@@ -164,6 +218,7 @@ export function createPanelPage(input: PanelPageInput): () => VNode {
         ...(error === undefined ? {} : { error }),
         ...(message === undefined ? {} : { message, messageOk: store.messageOk() }),
         ...(popupElementId === undefined ? {} : { popupElementId }),
+        ...(actionDialog === undefined ? {} : { actionDialog }),
         t,
       }),
     );

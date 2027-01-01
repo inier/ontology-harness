@@ -1,25 +1,60 @@
-import type { ClientContextLike, EffectCleanup, PanelSpec } from './types.js';
+import type { ClientContextLike, EffectCleanup, PanelContext, PanelSpec } from './types.js';
 
 /**
  * 插件自有 hash 深链约定。官方 DSH 0.4.0-rc.2 无 UI URL 路由（面板选择是纯内存态），
  * 壳层也不写 location/history，故此前缀由本插件独占，不与平台争用。
+ * 形如 `#<prefix>/<screenId>?<key>=<value>`，query 只接受 contextKeys 白名单键。
  */
 export interface HashMatch {
   readonly matched: boolean;
   readonly screenId: string | undefined;
+  readonly context: PanelContext;
 }
 
-export function parsePanelHash(hash: string, hashPrefix: string): HashMatch {
-  const path = hash.startsWith('#') ? hash.slice(1) : hash;
-  if (path === hashPrefix) return { matched: true, screenId: undefined };
-  if (!path.startsWith(`${hashPrefix}/`)) return { matched: false, screenId: undefined };
-  const rest = path.slice(hashPrefix.length + 1);
-  const screenId = rest.split('/')[0];
-  return { matched: true, screenId: screenId === '' ? undefined : screenId };
+/** 上下文稳定序列化：同时用作 hash query、store 变更判定与取数 effect 的依赖键。 */
+export function serializePanelContext(context: PanelContext): string {
+  return Object.keys(context)
+    .sort()
+    .filter((key) => context[key] !== '')
+    .map((key) => `${encodeURIComponent(key)}=${encodeURIComponent(context[key] ?? '')}`)
+    .join('&');
 }
 
-export function formatPanelHash(hashPrefix: string, screenId: string): string {
-  return `#${hashPrefix}/${screenId}`;
+function contextOfQuery(query: string, contextKeys: readonly string[]): PanelContext {
+  if (query === '' || contextKeys.length === 0) return {};
+  const params = new URLSearchParams(query);
+  const context: Record<string, string> = {};
+  for (const key of contextKeys) {
+    const value = params.get(key);
+    if (value !== null && value !== '') context[key] = value;
+  }
+  return context;
+}
+
+export function parsePanelHash(
+  hash: string,
+  hashPrefix: string,
+  contextKeys: readonly string[] = [],
+): HashMatch {
+  const raw = hash.startsWith('#') ? hash.slice(1) : hash;
+  const queryAt = raw.indexOf('?');
+  const path = queryAt < 0 ? raw : raw.slice(0, queryAt);
+  const query = queryAt < 0 ? '' : raw.slice(queryAt + 1);
+  if (path === hashPrefix) {
+    return { matched: true, screenId: undefined, context: contextOfQuery(query, contextKeys) };
+  }
+  if (!path.startsWith(`${hashPrefix}/`)) return { matched: false, screenId: undefined, context: {} };
+  const screenId = path.slice(hashPrefix.length + 1).split('/')[0];
+  return {
+    matched: true,
+    screenId: screenId === '' ? undefined : screenId,
+    context: contextOfQuery(query, contextKeys),
+  };
+}
+
+export function formatPanelHash(hashPrefix: string, screenId: string, context: PanelContext = {}): string {
+  const query = serializePanelContext(context);
+  return `#${hashPrefix}/${screenId}${query === '' ? '' : `?${query}`}`;
 }
 
 /** 可注入的浏览器宿主面，便于 Node 单测不依赖真实 window。 */
@@ -45,15 +80,15 @@ export function browserHashHost(): HashHost | undefined {
 export function bindHashRoute(
   ctx: ClientContextLike,
   spec: PanelSpec,
-  onRoute: (screenId: string | undefined) => void,
+  onRoute: (screenId: string | undefined, context: PanelContext) => void,
   host: HashHost | undefined = browserHashHost(),
 ): EffectCleanup {
   if (host === undefined) return () => {};
   const apply = (): void => {
-    const match = parsePanelHash(host.location.hash, spec.hashPrefix);
+    const match = parsePanelHash(host.location.hash, spec.hashPrefix, spec.contextKeys ?? []);
     if (!match.matched) return;
     ctx.layout.selectPanel(spec.panelId);
-    onRoute(match.screenId);
+    onRoute(match.screenId, match.context);
   };
   apply();
   if (typeof host.addEventListener !== 'function') return () => {};
@@ -67,9 +102,10 @@ export function writePanelHash(
   hashPrefix: string,
   screenId: string,
   host: HashHost | undefined = browserHashHost(),
+  context: PanelContext = {},
 ): void {
   if (host === undefined) return;
-  const next = formatPanelHash(hashPrefix, screenId);
+  const next = formatPanelHash(hashPrefix, screenId, context);
   if (host.location.hash === next) return;
   host.history.replaceState(null, '', next);
 }

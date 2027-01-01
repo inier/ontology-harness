@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { optionsOf, panelDictionaries, renderScreen, type RenderHandlers, type RenderInput } from '../src/index.js';
+import {
+  optionsOf,
+  panelDictionaries,
+  renderScreen,
+  type PanelActionDialog,
+  type RenderHandlers,
+  type RenderInput,
+} from '../src/index.js';
 import { collectNodes, fakeComponentKit, nodeText, recordingCreateElement } from '../src/testing.js';
 import { LIST_SCREEN, MASTER_SCREEN, QUERY_SCREEN, createFakeAdapter, createFixturePanel } from './fixture.js';
 
@@ -17,6 +24,10 @@ function handlers(): RenderHandlers & { calls: string[] } {
     addRow: () => { calls.push('addRow'); },
     deleteRow: (rowIndex) => { calls.push(`deleteRow:${rowIndex}`); },
     closeDialog: () => { calls.push('closeDialog'); },
+    setActionDialogValue: (binding, value) => { calls.push(`setActionDialogValue:${binding}=${value}`); },
+    submitActionDialog: () => { calls.push('submitActionDialog'); },
+    closeActionDialog: () => { calls.push('closeActionDialog'); },
+    uploadFailed: (message) => { calls.push(`uploadFailed:${message}`); },
     refresh: () => { calls.push('refresh'); },
     setPage: (page, pageSize) => { calls.push(`setPage:${page},${pageSize}`); },
     openPopup: (elementId) => { calls.push(`openPopup:${elementId}`); },
@@ -292,5 +303,96 @@ describe('规格驱动渲染器', () => {
     const spec = { ...QUERY_SCREEN, grids: [] };
     const tree = renderScreen(input({ spec, view: createFakeAdapter(QUERY_SCREEN.screenId).view() }));
     expect(collectNodes(tree, (node) => node.type === 'table')).toHaveLength(0);
+  });
+});
+
+const ACTION_DIALOG: PanelActionDialog = {
+  screenId: LIST_SCREEN.screenId,
+  actionId: 'actSave',
+  title: '发布本体模型',
+  fields: [
+    { binding: 'releaseVersionNo', label: '发布版本号', kind: 'text', required: true, sourceRef: 'FUNC-03' },
+    { binding: 'releaseNote', label: '发布说明', kind: 'textarea', required: false, sourceRef: 'FUNC-03' },
+    { binding: 'yamlText', label: '本体定义 YAML', kind: 'upload', required: true, accept: '.yaml,.yml', sourceRef: 'FUNC-05' },
+  ],
+  submitLabel: '确认发布',
+  cancelLabel: '取消',
+};
+
+describe('空态语义与未选定上下文引导态', () => {
+  it('有 guidance 时状态仍是 empty，但带引导标记与原文', () => {
+    const adapter = createFakeAdapter(MASTER_SCREEN.screenId);
+    adapter.guidance = { code: 'model-required', message: '请先选择要维护的本体模型' };
+    const tree = renderScreen(input({ spec: MASTER_SCREEN, view: adapter.view(), status: 'empty' }));
+    const banner = collectNodes(tree, (node) => node.props['data-status'] === 'empty')[0];
+    expect(banner?.props['data-guidance']).toBe('model-required');
+    expect(banner?.props['role']).toBe('status');
+    expect(nodeText(banner)).toContain('请先选择要维护的本体模型');
+    expect(nodeText(banner)).toContain('请先在上一屏选中一行');
+    expect(nodeText(banner)).not.toContain('暂无数据');
+  });
+
+  it('已取数但零行时是纯空态，不带引导标记', () => {
+    const tree = renderScreen(input({ spec: MASTER_SCREEN, view: createFakeAdapter(MASTER_SCREEN.screenId).view(), status: 'empty' }));
+    const banner = collectNodes(tree, (node) => node.props['data-status'] === 'empty')[0];
+    expect(banner?.props['data-guidance']).toBeUndefined();
+    expect(nodeText(banner)).toContain('暂无数据');
+  });
+
+  it('加载态与错误态不受 guidance 影响', () => {
+    const adapter = createFakeAdapter(MASTER_SCREEN.screenId);
+    adapter.guidance = { code: 'model-required', message: '请先选择要维护的本体模型' };
+    const loading = renderScreen(input({ spec: MASTER_SCREEN, view: adapter.view(), status: 'loading' }));
+    expect(collectNodes(loading, (node) => node.props['data-guidance'] !== undefined)).toHaveLength(0);
+    const failed = renderScreen(input({ spec: MASTER_SCREEN, view: adapter.view(), status: 'error', error: '网关不可用' }));
+    expect(collectNodes(failed, (node) => node.props['data-guidance'] !== undefined)).toHaveLength(0);
+    expect(collectNodes(failed, (node) => node.type === 'FailureNotice')[0]?.props['message']).toBe('网关不可用');
+  });
+});
+
+describe('面板层参数弹窗渲染', () => {
+  it('与规格弹窗区分标记，三类控件各按强制映射渲染', () => {
+    const tree = renderScreen(input({ actionDialog: { dialog: ACTION_DIALOG, values: { releaseVersionNo: 'v1.0.0' } } }));
+    const modal = collectNodes(tree, (node) => node.props['data-action-dialog-for'] === 'actSave')[0];
+    expect(modal?.type).toBe('Modal');
+    expect(modal?.props['data-panel-layer']).toBe('true');
+    expect(modal?.props['data-source-ref']).toBe('FUNC-03,FUNC-05');
+    expect(modal?.props['data-dialog-id']).toBeUndefined();
+    const version = collectNodes(tree, (node) => node.props['id'] === 'actSave-releaseVersionNo')[0];
+    expect(version?.type).toBe('Input');
+    expect(version?.props['value']).toBe('v1.0.0');
+    expect(version?.props['required']).toBe(true);
+    expect(version?.props['aria-required']).toBe(true);
+    const note = collectNodes(tree, (node) => node.props['id'] === 'actSave-releaseNote')[0];
+    expect(note?.type).toBe('textarea');
+    expect(note?.props['required']).toBeUndefined();
+    const upload = collectNodes(tree, (node) => node.props['data-upload-for'] === 'actSave:yamlText')[0];
+    expect(upload?.type).toBe('input');
+    expect(upload?.props['accept']).toBe('.yaml,.yml');
+    expect(collectNodes(tree, (node) => node.props['data-source-ref'] === 'FUNC-03').length).toBeGreaterThan(0);
+  });
+
+  it('输入、提交、取消与上传失败都经 handlers 透传', () => {
+    const trace = handlers();
+    const tree = renderScreen(input({ handlers: trace, actionDialog: { dialog: ACTION_DIALOG, values: {} } }));
+    const change = (id: string, value: string): void => {
+      const node = collectNodes(tree, (node) => node.props['id'] === id)[0];
+      (node?.props['onChange'] as (event: { target: { value: string } }) => void)({ target: { value } });
+    };
+    change('actSave-releaseVersionNo', 'v2.0.0');
+    change('actSave-releaseNote', '第二次发布');
+    expect(trace.calls).toContain('setActionDialogValue:releaseVersionNo=v2.0.0');
+    expect(trace.calls).toContain('setActionDialogValue:releaseNote=第二次发布');
+    (collectNodes(tree, (node) => node.props['data-action-dialog-submit'] === 'true')[0]?.props['onClick'] as () => void)();
+    (collectNodes(tree, (node) => node.props['data-action-dialog-cancel'] === 'true')[0]?.props['onClick'] as () => void)();
+    (collectNodes(tree, (node) => node.props['data-action-dialog-for'] === 'actSave')[0]?.props['onClose'] as () => void)();
+    expect(trace.calls).toContain('submitActionDialog');
+    expect(trace.calls.filter((call) => call === 'closeActionDialog')).toHaveLength(2);
+    expect(trace.calls).not.toContain('invoke:actSave');
+  });
+
+  it('未打开弹窗时不渲染任何面板层覆盖层', () => {
+    const tree = renderScreen(input());
+    expect(collectNodes(tree, (node) => node.props['data-panel-layer'] !== undefined)).toHaveLength(0);
   });
 });
