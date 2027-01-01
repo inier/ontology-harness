@@ -12,7 +12,8 @@
   profile 侧由 `dsh.profile.bundles` 登记组合包名。
 - `cordis.patch.yml`：语法对齐 `dsh-harness/packages/bundle/*/cordis.patch.yml` —— 顶层是操作数组，
   一次 `- insert:` 新增两行，行形如 `{id, name, config?}`，`name` 为被挂载包名；
-  Host 行 `config.dataFile` 缺省 `data/ontology-harness.json`。
+  Host 行 `config.dataFile` 缺省 `data/ontology-harness.json`；D1-E 另置 `config.evolutionTools: true`
+  显式开启 5 个增补 `ontology_*` 工具（缺省不注册，既有 7 个工具面不变）。补丁仍只有 1 个 insert 操作、2 行。
   行内不写 `runtime/entry`：Host/Client 半区由被挂载包自身的 `dsh.plugin` / `dsh.client` 声明。
 - `exports["./cordis.patch.yml"]` 与 `files` 均包含补丁文件，保证随包发布后可被 plugin-manager 解析。
 - `src/bundle.ts` 导出 `ontologyHarnessBundle`（含 `patch`），与上述声明保持一致；
@@ -41,6 +42,12 @@
   以及 OPEN-01~04 经界面可用与渲染产物取自真实 Host 状态。
 - `src/ui-demo.ts` + `scripts/ui-demo.mjs`：可运行的 UI 端到端演示，逐个执行 **21 个行动点**并覆盖关键异常与边界，
   产出离线 HTML、逐步日志、JSON 报告与 CSV/XLSX 导出文件；任一步失败返回非零退出码。
+  D1-E 追加 SUPP-D1-EVO 链路（演化标记 → 发布 → 运行时制品 → 版本差异 → 影响分析），
+  **5 个增补行动点单独计数**（`supplementCoveredActionIds`），`coveredActionIds` 仍为 21；
+  运行时制品 JSON 另落盘为 `artifactExportPath`，**不计入既有 `exportPaths`（CSV/XLSX 两项）**。
+- `tests/evolution-integration.test.ts`：按补丁 `config` 真实装载 Host 插件断言 12 个工具（缺省仍 7 个）、
+  增补行动点全覆盖、EVO-01/02/03 与制品版本守卫异常路径、导出制品文件与摘要自洽、
+  离线 HTML 含全部增补区/元素/行动点，且既有 21 行动点与 CSV/XLSX 清单口径不变。
 
 ```bash
 pnpm --filter @ontology-harness/ontology-harness-bundle test
