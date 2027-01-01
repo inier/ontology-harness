@@ -1,70 +1,49 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  DomainError,
   ERROR_CODES,
   isDomainError,
   permissionsOfRoles,
   type CordisContextLike,
 } from '@ontology-harness/contracts';
-import { OntologyRemoteController } from '../src/api/remote.js';
+import { RemoteError } from '@deepseek-ai/dsh-typert-protocol';
+import { Context } from '@deepseek-ai/cordis';
+import {
+  OntologyRemoteController,
+  type OntologyRemoteControllerOptions,
+} from '../src/api/remote.js';
 import { OntologyApi } from '../src/api/ontology-api.js';
-import { DEFAULT_PLUGIN_ACTOR } from '../src/plugin.js';
+import { DEFAULT_PLUGIN_ACTOR, ONTOLOGY_SERVICE_KEY } from '../src/plugin.js';
 import { createMemoryStore } from '../src/repository/repository.js';
 import { ACTOR, VALID_ELEMENTS, createDraft, createValidated } from './helpers.js';
 
 /**
- * 官方 typert-protocol 以 vi.mock 替身驱动：记录 @Remote 注册名、
- * 保存 super(ctx,key,options) 绑定、提供与上游同构的 RemoteError。
- * 真实依赖可解析性与生成物由自测步核验（本步不安装、不生成）。
+ * Host Remote 门面单测：每个 @Remote 方法委托既有服务且入参透传；
+ * DomainError 在边界转 RemoteError，保留 code 与中文原文，cause 挂原异常。
+ *
+ * 用真实 @deepseek-ai/dsh-typert-protocol 与真实 cordis Context 驱动：
+ * TypertRemoteService 继承 cordis Service，构造即 ctx.reflect.provide，替身 ctx 无法满足。
  */
-vi.mock('@deepseek-ai/dsh-typert-protocol', () => {
-  const remoteMethods: { name: string; method: string }[] = [];
-  class TypertRemoteService {
-    readonly ctx: unknown;
-    readonly key: string;
-    readonly options: { namespace?: string };
-    constructor(ctx: unknown, key: string, options: { namespace?: string } = {}) {
-      this.ctx = ctx;
-      this.key = key;
-      this.options = options;
-    }
-  }
-  class RemoteError extends Error {
-    readonly code: string;
-    readonly details: Readonly<Record<string, unknown>>;
-    constructor(
-      code: string,
-      message: string,
-      details: Readonly<Record<string, unknown>> = {},
-      options: { cause?: unknown } = {},
-    ) {
-      super(message, options);
-      this.name = 'RemoteError';
-      this.code = code;
-      this.details = details;
-    }
-  }
-  function Remote(name: string) {
-    // 上游是标准（TC39）方法装饰器：入参为 (方法本体, ClassMethodDecoratorContext)，
-    // 方法名取 context.name，不是 legacy 的 propertyKey 字符串。
-    return (_method: unknown, context: { name: string | symbol }): void => {
-      remoteMethods.push({ name, method: String(context.name) });
-    };
-  }
-  // 与上游 principal.ts 同语义：owner 与进程内调用返回 undefined，其余返回该 principal
-  function principalOf(invocation: { peer?: { principal?: { kind: string } } } | undefined) {
-    const principal = invocation?.peer?.principal;
-    return principal?.kind === 'owner' ? undefined : principal;
-  }
-  return { TypertRemoteService, RemoteError, Remote, remoteMethods, principalOf };
-});
 
-interface ProtocolMock {
-  remoteMethods: { name: string; method: string }[];
-  RemoteError: new (code: string, message: string, details?: Readonly<Record<string, unknown>>, options?: { cause?: unknown }) => Error & { code: string; details: Readonly<Record<string, unknown>> };
+/** 真实 cordis Context；api 缺席时不 provide，门面按前置条件分支失败。 */
+function hostContext(api?: OntologyApi): Context {
+  const ctx = new Context();
+  if (api !== undefined) ctx.provide(ONTOLOGY_SERVICE_KEY, api);
+  return ctx;
 }
 
-async function protocol(): Promise<ProtocolMock> {
-  return (await import('@deepseek-ai/dsh-typert-protocol')) as unknown as ProtocolMock;
+function remoteOf(ctx: Context, options?: OntologyRemoteControllerOptions): OntologyRemoteController {
+  return new OntologyRemoteController(ctx as unknown as CordisContextLike, options);
+}
+
+function remoteFailureOf(action: () => unknown): RemoteError {
+  try {
+    action();
+  } catch (error) {
+    if (error instanceof RemoteError) return error;
+    throw error;
+  }
+  throw new Error('预期抛出 RemoteError，但调用成功');
 }
 
 const GATEWAY_METHODS = [
@@ -97,30 +76,28 @@ const MINIMAL_YAML = [
 ].join('\n');
 
 let api: OntologyApi;
+let ctx: Context;
 let controller: OntologyRemoteController;
-let ctx: CordisContextLike;
 
 beforeEach(() => {
   api = new OntologyApi(createMemoryStore());
-  ctx = { provide: () => {} };
-  controller = new OntologyRemoteController(ctx, { api, actor: ACTOR });
+  // 每个用例独立 Context：真实 Service 构造即注册服务键，共用 Context 会重复注册。
+  ctx = hostContext();
+  controller = remoteOf(ctx, { api, actor: ACTOR });
 });
 
 describe('@Remote 注册面（方法名与网关端口逐字一致）', () => {
-  it('actor + 15 个网关方法全部以端口名注册，且类方法同名存在', async () => {
-    const { remoteMethods } = await protocol();
-    const names = remoteMethods.map((entry) => entry.name);
-    expect(new Set(names)).toEqual(new Set(['actor', ...GATEWAY_METHODS]));
-    for (const entry of remoteMethods) {
-      expect(entry.method, entry.name).toBe(entry.name);
-      expect(typeof (controller as unknown as Record<string, unknown>)[entry.method]).toBe('function');
+  it('actor + 15 个网关方法全部与端口逐字同名存在', () => {
+    // 未验证：@Remote 装饰器注册名需 Typert 生成物才可观测，此处以类方法名与端口逐字对位。
+    const names = ['actor', ...GATEWAY_METHODS] as const;
+    for (const name of names) {
+      expect(typeof controller[name], name).toBe('function');
     }
   });
 
-  it('super 绑定服务键 ontologyRemote 与 wire 命名空间 ontology', () => {
-    const bound = controller as unknown as { key: string; options: { namespace?: string } };
-    expect(bound.key).toBe('ontologyRemote');
-    expect(bound.options.namespace).toBe('ontology');
+  it('构造即以 ontologyRemote 服务键注册到宿主 Context', () => {
+    // 未验证：wire namespace（ontology）绑定需 Typert 生成物/运行时才可观测。
+    expect((ctx as unknown as Record<string, unknown>)['ontologyRemote']).toBe(controller);
   });
 });
 
@@ -134,7 +111,7 @@ describe('actor 口径', () => {
   });
 
   it('缺省沿用 Host 插件既有口径 DEFAULT_PLUGIN_ACTOR（ROLE-01）', () => {
-    const fallback = new OntologyRemoteController(ctx, { api });
+    const fallback = remoteOf(hostContext(api));
     expect(fallback.actor().actorId).toBe(DEFAULT_PLUGIN_ACTOR.actorId);
     expect(fallback.actor().roles).toEqual(['ROLE-01']);
   });
@@ -196,38 +173,25 @@ describe('委托既有服务且入参透传（写路径）', () => {
 });
 
 describe('DomainError → RemoteError 边界（唯一 catch）', () => {
-  it('code/中文原文/details 原样保留，cause 挂原 DomainError', async () => {
-    const { RemoteError } = await protocol();
-    try {
-      controller.getModelDetail({ modelCode: 'MDL-404' });
-      expect.unreachable('应当抛出 RemoteError');
-    } catch (error) {
-      expect(error).toBeInstanceOf(RemoteError);
-      const remoteError = error as InstanceType<typeof RemoteError>;
-      expect(remoteError.code).toBe(ERROR_CODES.NOT_FOUND);
-      expect(remoteError.message).toBe('本体模型不存在或已删除');
-      expect(remoteError.details).toEqual({ modelCode: 'MDL-404' });
-      expect(isDomainError(remoteError.cause)).toBe(true);
-    }
+  it('code/中文原文/details 原样保留，cause 挂原 DomainError', () => {
+    const error = remoteFailureOf(() => controller.getModelDetail({ modelCode: 'MDL-404' }));
+    expect(error.code).toBe(ERROR_CODES.NOT_FOUND);
+    expect(error.message).toBe('本体模型不存在或已删除');
+    expect(error.details).toMatchObject({ modelCode: 'MDL-404' });
+    expect(isDomainError(error.cause)).toBe(true);
+    expect((error.cause as DomainError).code).toBe(ERROR_CODES.NOT_FOUND);
   });
 
-  it('权限拒绝保留行为名中文文案与 missingPermissions', async () => {
-    const { RemoteError } = await protocol();
-    const denied = new OntologyRemoteController(ctx, { api, actor: { actorId: 'guest', roles: [] } });
-    try {
-      denied.createModel({ modelName: '客户本体', businessDomain: '销售域' });
-      expect.unreachable('应当抛出 RemoteError');
-    } catch (error) {
-      expect(error).toBeInstanceOf(RemoteError);
-      const remoteError = error as InstanceType<typeof RemoteError>;
-      expect(remoteError.code).toBe(ERROR_CODES.PERMISSION_DENIED);
-      expect(remoteError.message).toBe('缺少执行「新建/维护本体模型」所需的权限');
-      expect(remoteError.details['missingPermissions']).toContain('PERM-FUNC-01');
-    }
+  it('权限拒绝保留行为名中文文案与 missingPermissions', () => {
+    const denied = remoteOf(hostContext(), { api, actor: { actorId: 'guest', roles: [] } });
+    const error = remoteFailureOf(() => denied.createModel({ modelName: '客户本体', businessDomain: '销售域' }));
+    expect(error.code).toBe(ERROR_CODES.PERMISSION_DENIED);
+    expect(error.message).toBe('缺少执行「新建/维护本体模型」所需的权限');
+    expect(error.details).toMatchObject({ missingPermissions: expect.arrayContaining(['PERM-FUNC-01']) });
   });
 
   it('非 DomainError 异常原样抛出，不预分类', () => {
-    const broken = new OntologyRemoteController(ctx, {
+    const broken = remoteOf(hostContext(), {
       api: { listModels: () => { throw new Error('仓储不可用'); } } as unknown as OntologyApi,
       actor: ACTOR,
     });
@@ -237,48 +201,49 @@ describe('DomainError → RemoteError 边界（唯一 catch）', () => {
 
 describe('服务与主体来源', () => {
   it('缺省从 ctx 上的 ontology 服务取 OntologyApi', () => {
-    const hostCtx = { provide: () => {}, ontology: api } as unknown as CordisContextLike;
-    const fromCtx = new OntologyRemoteController(hostCtx, { actor: ACTOR });
+    const fromCtx = remoteOf(hostContext(api), { actor: ACTOR });
     createDraft(api);
     expect(fromCtx.listModels({}).total).toBe(1);
   });
 
-  it('宿主未提供 ontology 服务时显式报错，不静默降级', () => {
-    expect(() => new OntologyRemoteController(ctx)).toThrowError(
-      'ontologyRemote: 宿主未提供 ontology 服务，请先装载 ontology-modeling Host 插件',
-    );
+  it('先构造门面后装载服务仍可用（装载顺序不敏感，构造期不解析不抛错）', () => {
+    const lateCtx = new Context();
+    const late = remoteOf(lateCtx, { actor: ACTOR });
+    lateCtx.provide(ONTOLOGY_SERVICE_KEY, api);
+    createDraft(api);
+    expect(late.listModels({}).total).toBe(1);
   });
 
-  it('非 owner 远端主体拒绝执行，不沿用 ROLE-01 配置主体提权', async () => {
-    const { RemoteError } = await protocol();
-    const hostCtx = {
-      provide: () => {},
-      ontology: api,
-      invocation: { peer: { principal: { kind: 'agent' } } },
-    } as unknown as CordisContextLike;
-    const remote = new OntologyRemoteController(hostCtx, { actor: ACTOR });
+  it('宿主未提供 ontology 服务时按前置条件失败（RemoteError），不静默降级、不抛裸 Error', () => {
+    const absent = remoteOf(hostContext());
+    for (const call of [() => absent.actor(), () => absent.listModels({})]) {
+      const error = remoteFailureOf(call);
+      expect(error.code).toBe(ERROR_CODES.PRECONDITION_FAILED);
+      expect(error.message).toBe('本体建模服务尚未装载，无法执行远端调用');
+      expect(isDomainError(error.cause)).toBe(true);
+    }
+  });
+
+  // 未验证：principalOf 对 owner/进程内返回 undefined、对非 owner 返回 principal 的语义
+  // 取自上游 principal.ts 的既有记载；本工作区 node_modules 未安装，编码步未执行，自测步须实跑确认。
+  it('非 owner 远端主体拒绝执行，不沿用 ROLE-01 配置主体提权', () => {
+    const hostCtx = hostContext(api);
+    // 真实 principalOf 判定，不 mock：invocation 经真实 Context 的 provide 挂载（上游 principal.ts 形状）。
+    hostCtx.provide('invocation', { peer: { principal: { kind: 'agent' } } });
+    const remote = remoteOf(hostCtx, { actor: ACTOR });
     for (const call of [() => remote.actor(), () => remote.listModels({})]) {
-      try {
-        call();
-        expect.unreachable('应当抛出 RemoteError');
-      } catch (error) {
-        expect(error).toBeInstanceOf(RemoteError);
-        const remoteError = error as InstanceType<typeof RemoteError>;
-        expect(remoteError.code).toBe(ERROR_CODES.PERMISSION_DENIED);
-        expect(remoteError.message).toBe('当前调用主体未映射到本体建模角色，拒绝执行本体建模操作');
-        expect(remoteError.details).toEqual({ principalKind: 'agent' });
-        expect(isDomainError(remoteError.cause)).toBe(true);
-      }
+      const error = remoteFailureOf(call);
+      expect(error.code).toBe(ERROR_CODES.PERMISSION_DENIED);
+      expect(error.message).toBe('当前调用主体未映射到本体建模角色，拒绝执行本体建模操作');
+      expect(error.details).toMatchObject({ principalKind: 'agent' });
+      expect(isDomainError(error.cause)).toBe(true);
     }
   });
 
   it('owner 主体与进程内调用（无 invocation）沿用配置主体', () => {
-    const ownerCtx = {
-      provide: () => {},
-      ontology: api,
-      invocation: { peer: { principal: { kind: 'owner' } } },
-    } as unknown as CordisContextLike;
-    expect(new OntologyRemoteController(ownerCtx, { actor: ACTOR }).actor().actorId).toBe(ACTOR.actorId);
-    expect(new OntologyRemoteController(ctx, { api, actor: ACTOR }).actor().actorId).toBe(ACTOR.actorId);
+    const ownerCtx = hostContext(api);
+    ownerCtx.provide('invocation', { peer: { principal: { kind: 'owner' } } });
+    expect(remoteOf(ownerCtx, { actor: ACTOR }).actor().actorId).toBe(ACTOR.actorId);
+    expect(remoteOf(hostContext(), { api, actor: ACTOR }).actor().actorId).toBe(ACTOR.actorId);
   });
 });

@@ -62,8 +62,9 @@ export interface OntologyRemoteControllerOptions {
 }
 
 export class OntologyRemoteController extends TypertRemoteService {
-  private readonly gateway: OntologyClientGateway;
   private readonly hostCtx: CordisContextLike;
+  private readonly configuredActor: ActorContext | undefined;
+  private readonly injectedApi: OntologyApi | undefined;
 
   constructor(ctx: CordisContextLike, options: OntologyRemoteControllerOptions = {}) {
     // TypertRemoteService 的构造函数是 protected，ConstructorParameters 取不到首参类型；
@@ -71,15 +72,29 @@ export class OntologyRemoteController extends TypertRemoteService {
     super(ctx as unknown as Context, 'ontologyRemote', {
       namespace: ONTOLOGY_REMOTE_NAMESPACE,
     });
+    // 构造期不解析服务：门面可能先于 ontology Host 插件装载，服务解析推迟到逐调用。
+    this.hostCtx = ctx;
+    this.configuredActor = options.actor;
+    this.injectedApi = options.api;
+  }
+
+  /** 当前操作主体：沿用 Host 插件既有口径，缺省 DEFAULT_PLUGIN_ACTOR（ROLE-01）。 */
+  private actorOf(): ActorContext {
+    return this.configuredActor ?? DEFAULT_PLUGIN_ACTOR;
+  }
+
+  /** 每次调用解析服务并装配既有网关：装载顺序不敏感；缺席按前置条件失败而非裸 Error。 */
+  private gatewayOf(): OntologyClientGateway {
     const api =
-      options.api ?? (ctx as unknown as Record<string, unknown>)[ONTOLOGY_SERVICE_KEY];
+      this.injectedApi ?? (this.hostCtx as unknown as Record<string, unknown>)[ONTOLOGY_SERVICE_KEY];
     if (!(api instanceof Object) || typeof (api as OntologyApi).listModels !== 'function') {
-      throw new Error(
-        `ontologyRemote: 宿主未提供 ${ONTOLOGY_SERVICE_KEY} 服务，请先装载 ontology-modeling Host 插件`,
+      throw new DomainError(
+        ERROR_CODES.PRECONDITION_FAILED,
+        '本体建模服务尚未装载，无法执行远端调用',
+        {},
       );
     }
-    this.gateway = createOntologyClientGateway(api as OntologyApi, options.actor ?? DEFAULT_PLUGIN_ACTOR);
-    this.hostCtx = ctx;
+    return createOntologyClientGateway(api as OntologyApi, this.actorOf());
   }
 
   /**
@@ -120,81 +135,81 @@ export class OntologyRemoteController extends TypertRemoteService {
 
   @Remote('actor')
   actor(): ClientActorView {
-    return this.guard(() => this.gateway.actor);
+    return this.guard(() => this.gatewayOf().actor);
   }
 
   @Remote('listModels')
   listModels(input: PageCommand): PagedView<OntologyModelView> {
-    return this.guard(() => this.gateway.listModels(input));
+    return this.guard(() => this.gatewayOf().listModels(input));
   }
 
   @Remote('getModelDetail')
   getModelDetail(input: ModelRefCommand): OntologyModelView {
-    return this.guard(() => this.gateway.getModelDetail(input));
+    return this.guard(() => this.gatewayOf().getModelDetail(input));
   }
 
   @Remote('listReleases')
   listReleases(input: ReleaseQueryCommand): PagedView<OntologyReleaseView> {
-    return this.guard(() => this.gateway.listReleases(input));
+    return this.guard(() => this.gatewayOf().listReleases(input));
   }
 
   @Remote('createModel')
   createModel(input: CreateModelCommand): OntologyModelView {
-    return this.guard(() => this.gateway.createModel(input));
+    return this.guard(() => this.gatewayOf().createModel(input));
   }
 
   @Remote('updateModel')
   updateModel(input: UpdateModelCommand): OntologyModelView {
-    return this.guard(() => this.gateway.updateModel(input));
+    return this.guard(() => this.gatewayOf().updateModel(input));
   }
 
   @Remote('saveElements')
   saveElements(input: SaveElementsCommand): OntologyModelView {
-    return this.guard(() => this.gateway.saveElements(input));
+    return this.guard(() => this.gatewayOf().saveElements(input));
   }
 
   @Remote('validateModel')
   validateModel(input: ModelRefCommand): OntologyValidationView {
-    return this.guard(() => this.gateway.validateModel(input));
+    return this.guard(() => this.gatewayOf().validateModel(input));
   }
 
   @Remote('publishModel')
   publishModel(input: PublishModelCommand): PublishModelView {
-    return this.guard(() => this.gateway.publishModel(input));
+    return this.guard(() => this.gatewayOf().publishModel(input));
   }
 
   @Remote('archiveModel')
   archiveModel(input: ModelRefCommand): ArchiveModelView {
-    return this.guard(() => this.gateway.archiveModel(input));
+    return this.guard(() => this.gatewayOf().archiveModel(input));
   }
 
   @Remote('transitionRelease')
   transitionRelease(input: ReleaseTransitionCommand): ReleaseTransitionView {
-    return this.guard(() => this.gateway.transitionRelease(input));
+    return this.guard(() => this.gatewayOf().transitionRelease(input));
   }
 
   @Remote('deleteDraft')
   deleteDraft(input: ModelRefCommand): DeleteDraftView {
-    return this.guard(() => this.gateway.deleteDraft(input));
+    return this.guard(() => this.gatewayOf().deleteDraft(input));
   }
 
   @Remote('importYaml')
   importYaml(input: ImportYamlCommand): ImportYamlView {
-    return this.guard(() => this.gateway.importYaml(input));
+    return this.guard(() => this.gatewayOf().importYaml(input));
   }
 
   @Remote('exportYaml')
   exportYaml(input: ExportYamlCommand): ExportYamlView {
-    return this.guard(() => this.gateway.exportYaml(input));
+    return this.guard(() => this.gatewayOf().exportYaml(input));
   }
 
   @Remote('queryAssetList')
   queryAssetList(input: AssetQueryCommand): AssetQueryView {
-    return this.guard(() => this.gateway.queryAssetList(input));
+    return this.guard(() => this.gatewayOf().queryAssetList(input));
   }
 
   @Remote('exportAssetList')
   exportAssetList(input: AssetExportCommand): AssetExportView {
-    return this.guard(() => this.gateway.exportAssetList(input));
+    return this.guard(() => this.gatewayOf().exportAssetList(input));
   }
 }
