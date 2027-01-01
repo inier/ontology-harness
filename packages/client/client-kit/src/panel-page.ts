@@ -21,6 +21,8 @@ interface OpenActionDialog {
   readonly dialog: PanelActionDialog;
   readonly values: Readonly<Record<string, string>>;
   readonly error?: string;
+  /** 打开序号：改值时透传，用于识别陈旧收敛，避免关掉期间另开的弹窗 */
+  readonly token: number;
 }
 
 export function errorMessage(error: unknown): string {
@@ -44,8 +46,11 @@ export function createPanelPage(input: PanelPageInput): () => VNode {
     // 取消/切屏后迟到的提交点击不得再按旧渲染的弹窗快照提交，故提交读最新本地态
     const [dialogRef] = react.useState<{ current: OpenActionDialog | undefined }>(() => ({ current: undefined }));
     dialogRef.current = actionDialog;
-    // 在途守卫必须是可变引用：状态更新异步，同一 tick 连点两次都会读到旧快照，只有同步置位才拦得住
-    const [dialogSubmitting] = react.useState(() => ({ current: false }));
+    // 在途守卫必须是可变引用：状态更新异步，同一 tick 连点两次都会读到旧快照，只有同步置位才拦得住。
+    // 按 actionId 分键而非整页单标记：某个 invoke 永不收敛时只锁住该行动点，不波及切屏后的其它行动点。
+    // 键取行动点而非弹窗实例，故「在途取消→重开同一行动点→再提交」仍被拒，幂等不被绕过。
+    const [submittingActions] = react.useState(() => new Set<string>());
+    const [dialogSeq] = react.useState(() => ({ current: 0 }));
     // 撤收后在途行动点不得再写 store：与取数 effect 的 alive 守卫同口径
     const [liveness] = react.useState(() => ({ alive: true }));
     const screenId = store.current();
@@ -122,7 +127,7 @@ export function createPanelPage(input: PanelPageInput): () => VNode {
           (item) => item.screenId === screenId && item.actionId === actionId,
         );
         if (declared !== undefined) {
-          setActionDialog({ dialog: declared, values: {} });
+          setActionDialog({ dialog: declared, values: {}, token: (dialogSeq.current += 1) });
           return;
         }
         run(async () => {
@@ -174,7 +179,9 @@ export function createPanelPage(input: PanelPageInput): () => VNode {
       },
       setActionDialogValue(binding, value) {
         setActionDialog((prev) =>
-          prev === undefined ? prev : { dialog: prev.dialog, values: { ...prev.values, [binding]: value } },
+          prev === undefined
+            ? prev
+            : { dialog: prev.dialog, token: prev.token, values: { ...prev.values, [binding]: value } },
         );
       },
       submitActionDialog() {
@@ -192,19 +199,20 @@ export function createPanelPage(input: PanelPageInput): () => VNode {
           setActionDialog({ ...open, error: requirement?.message ?? missing.label });
           return;
         }
-        if (dialogSubmitting.current) return;
-        dialogSubmitting.current = true;
+        if (submittingActions.has(open.dialog.actionId)) return;
+        submittingActions.add(open.dialog.actionId);
         run(async () => {
           try {
             const result = await adapter.invoke(open.dialog.actionId, open.values);
             if (!liveness.alive) return;
             store.notify(result.message, result.ok);
-            // 成功才关闭；失败保留弹窗与已填值，错误经既有 notify/fail 通道呈现
-            if (result.ok) setActionDialog(undefined);
+            // 成功才关闭；失败保留弹窗与已填值，错误经既有 notify/fail 通道呈现。
+            // 只关掉本次提交的那一个弹窗：期间取消后另开的弹窗不受陈旧收敛波及。
+            if (result.ok && dialogRef.current?.token === open.token) setActionDialog(undefined);
           } finally {
             // 成功/失败/抛异常三条收敛路径都放行下一次提交；守卫是本地引用，撤收后复位无副作用。
             // 取消与切屏不复位，故「取消→重开→再提交」绕不过在上一次 invoke 收敛前的幂等。
-            dialogSubmitting.current = false;
+            submittingActions.delete(open.dialog.actionId);
           }
         });
       },
@@ -247,7 +255,7 @@ export function createPanelPage(input: PanelPageInput): () => VNode {
         ...(message === undefined ? {} : { message, messageOk: store.messageOk() }),
         ...(popupElementId === undefined ? {} : { popupElementId }),
         ...(actionDialog === undefined ? {} : { actionDialog }),
-        actionDialogSubmitting: dialogSubmitting.current,
+        actionDialogSubmitting: actionDialog !== undefined && submittingActions.has(actionDialog.dialog.actionId),
         t,
       }),
     );

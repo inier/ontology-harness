@@ -813,3 +813,184 @@ describe('最小 hook 运行时的收敛诊断（CR 非阻塞⑦）', () => {
     renderer.unmount();
   });
 });
+/** 第二个面板层弹窗夹具：挂在主从屏既有行动点 actSave 上，用于验证守卫按行动点分键。
+ *  仍不进 ClientScreenSpec.dialogs（MASTER_DETAIL_FORM 的 dialogs 保持 []），故不触碰规格弹窗约束。 */
+const MASTER_DIALOG: PanelActionDialog = {
+  screenId: 'frmFixtureMaster',
+  actionId: 'actSave',
+  title: '保存主档',
+  fields: [
+    { binding: 'masterName', label: '主档名称', kind: 'text', required: true, sourceRef: 'FUNC-03' },
+  ],
+  submitLabel: '确认保存',
+  cancelLabel: '取消',
+};
+
+const TWO_ACTION_PANEL: Partial<PanelSpec> = {
+  actionDialogs: [ACTION_DIALOG, MASTER_DIALOG],
+  actionInputs: (screenId, actionId) => {
+    if (screenId === 'frmFixtureMaster' && actionId === 'actSave') {
+      return [{ binding: 'masterName', kind: 'field', message: '主档名称不能为空' }];
+    }
+    return DIALOG_PANEL.actionInputs?.(screenId, actionId) ?? [];
+  },
+};
+
+describe('弹窗陈旧收敛与跨行动点在途隔离（CR-N8 / CR-N9）', () => {
+  type Harness = ReturnType<typeof setup>;
+  const submitButton = (node: RecordedNode) => node.props['data-action-dialog-submit'] === 'true';
+  const cancelButton = (node: RecordedNode) => node.props['data-action-dialog-cancel'] === 'true';
+  const rowAction = (node: RecordedNode) => node.props['data-action-id'] === 'actEdit' && node.props['data-row-index'] === 0;
+  const masterDialog = (node: RecordedNode) => node.props['data-action-dialog-for'] === 'actSave';
+  const masterField = (node: RecordedNode) => node.props['id'] === 'actSave-masterName';
+  const submitNode = (h: Harness): RecordedNode | undefined => collectNodes(h.renderer.tree(), submitButton)[0];
+  const invokeCount = (h: Harness, index: number, actionId: string): number =>
+    h.adapters[index]?.calls.filter((call) => call === `invoke:${actionId}`).length ?? 0;
+
+  const setValue = (h: Harness, predicate: (node: RecordedNode) => boolean, next: string): void => {
+    const node = collectNodes(h.renderer.tree(), predicate)[0];
+    (node?.props['onChange'] as (event: { target: { value: string } }) => void)({ target: { value: next } });
+  };
+  const fillList = (h: Harness): void => {
+    setValue(h, dialogField('releaseVersionNo'), 'v1.0.0');
+    const upload = collectNodes(h.renderer.tree(), (node) => node.props['data-upload-for'] === 'actEdit:yamlText')[0];
+    (upload?.props['onChange'] as (event: { target: { files: { text(): Promise<string> }[] } }) => void)({
+      target: { files: [{ text: async () => 'elements: []' }] },
+    });
+  };
+  const openList = async (h: Harness): Promise<void> => {
+    await h.renderer.settle();
+    h.click(rowAction);
+    await h.renderer.settle();
+    fillList(h);
+    await h.renderer.settle();
+  };
+  const openMaster = async (h: Harness): Promise<void> => {
+    h.click(menuButton('frmFixtureMaster'));
+    await h.renderer.settle();
+    h.click(elementButton('btnSave'));
+    await h.renderer.settle();
+    setValue(h, masterField, '主档甲');
+    await h.renderer.settle();
+  };
+
+  /** 把指定适配器的 invoke 挂成未决成功 Promise：release() 收敛最近一次调用 */
+  const deferOk = (h: Harness, index: number): (() => void) => {
+    const adapter = h.adapters[index];
+    if (adapter === undefined) throw new Error('夹具缺少适配器');
+    let release: (() => void) | undefined;
+    adapter.invoke = (actionId, form) => {
+      adapter.calls.push(`invoke:${actionId}`);
+      adapter.lastInvokeForm = form;
+      return new Promise<PanelActionResult>((resolve) => {
+        release = () => { resolve({ actionId, ok: true, message: '操作成功' }); };
+      });
+    };
+    return () => {
+      if (release === undefined) throw new Error('invoke 尚未发起，无可收敛的在途调用');
+      release();
+    };
+  };
+
+  it('在途取消后重开同一行动点：旧 invoke 成功收敛不关掉新弹窗，新填值保留', async () => {
+    const h = setup({ panel: DIALOG_PANEL });
+    await openList(h);
+    const release = deferOk(h, 0);
+    h.click(submitButton);
+    await h.renderer.settle();
+    h.click(cancelButton);
+    await h.renderer.settle();
+    h.click(rowAction);
+    await h.renderer.settle();
+    setValue(h, dialogField('releaseVersionNo'), 'v2.0.0');
+    await h.renderer.settle();
+
+    release();
+    await h.renderer.settle();
+    expect(collectNodes(h.renderer.tree(), dialogNode)).toHaveLength(1);
+    expect(collectNodes(h.renderer.tree(), dialogField('releaseVersionNo'))[0]?.props['value']).toBe('v2.0.0');
+    // 新弹窗虽保住，但同一行动点仍在途，提交继续被拒（与 CR-11 幂等口径一致）
+    expect(submitNode(h)?.props['disabled']).toBe(true);
+    expect(invokeCount(h, 0, 'actEdit')).toBe(1);
+    h.renderer.unmount();
+  });
+
+  it('同一弹窗在途改值不算另开：成功收敛仍关窗，提交用的是点击时的入参快照', async () => {
+    const h = setup({ panel: DIALOG_PANEL });
+    await openList(h);
+    const release = deferOk(h, 0);
+    h.click(submitButton);
+    await h.renderer.settle();
+    setValue(h, dialogField('releaseNote'), '在途补充说明');
+    await h.renderer.settle();
+    expect(collectNodes(h.renderer.tree(), dialogField('releaseNote'))[0]?.props['value']).toBe('在途补充说明');
+
+    release();
+    await h.renderer.settle();
+    expect(collectNodes(h.renderer.tree(), dialogNode)).toHaveLength(0);
+    expect(h.adapters[0]?.lastInvokeForm).toEqual({ releaseVersionNo: 'v1.0.0', yamlText: 'elements: []' });
+    h.renderer.unmount();
+  });
+
+  it('A 行动点在途时切屏提交 B 行动点照常放行，B 成功只关掉 B 的弹窗', async () => {
+    const h = setup({ panel: TWO_ACTION_PANEL });
+    await openList(h);
+    const releaseList = deferOk(h, 0);
+    h.click(submitButton);
+    await h.renderer.settle();
+    expect(invokeCount(h, 0, 'actEdit')).toBe(1);
+
+    await openMaster(h);
+    // 切屏清掉底屏弹窗，但 actEdit 的在途守卫不复位
+    expect(collectNodes(h.renderer.tree(), dialogNode)).toHaveLength(0);
+    expect(collectNodes(h.renderer.tree(), masterDialog)).toHaveLength(1);
+    const releaseMaster = deferOk(h, 1);
+    h.click(submitButton);
+    await h.renderer.settle();
+    expect(invokeCount(h, 1, 'actSave')).toBe(1);
+    expect(submitNode(h)?.props['disabled']).toBe(true);
+
+    releaseMaster();
+    await h.renderer.settle();
+    expect(collectNodes(h.renderer.tree(), masterDialog)).toHaveLength(0);
+    expect(h.adapters[1]?.lastInvokeForm).toEqual({ masterName: '主档甲' });
+    releaseList();
+    await h.renderer.settle();
+    h.renderer.unmount();
+  });
+
+  it('B 放行不是全局复位：切回原屏重开 A 仍被拒，直到 A 自己收敛才恢复', async () => {
+    const h = setup({ panel: TWO_ACTION_PANEL });
+    await openList(h);
+    const releaseList = deferOk(h, 0);
+    h.click(submitButton);
+    await h.renderer.settle();
+
+    await openMaster(h);
+    const releaseMaster = deferOk(h, 1);
+    h.click(submitButton);
+    await h.renderer.settle();
+    releaseMaster();
+    await h.renderer.settle();
+    expect(invokeCount(h, 1, 'actSave')).toBe(1);
+
+    h.click(menuButton('frmFixtureList'));
+    await h.renderer.settle();
+    h.click(rowAction);
+    await h.renderer.settle();
+    fillList(h);
+    await h.renderer.settle();
+    h.click(submitButton);
+    await h.renderer.settle();
+    expect(invokeCount(h, 0, 'actEdit')).toBe(1);
+
+    releaseList();
+    await h.renderer.settle();
+    h.click(submitButton);
+    await h.renderer.settle();
+    expect(invokeCount(h, 0, 'actEdit')).toBe(2);
+    releaseList();
+    await h.renderer.settle();
+    h.renderer.unmount();
+  });
+});
