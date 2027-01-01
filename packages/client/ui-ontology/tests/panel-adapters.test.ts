@@ -333,16 +333,21 @@ describe('面板规格自检（validatePanelSpec）', () => {
   });
 });
 describe('S02 跨屏上下文装载（CR-01）', () => {
-  it('activate 按上下文装载模型，重复同一模型不再取数', async () => {
+  it('activate 只登记上下文不取数，refresh 统一取数且一次进入只取一次', async () => {
     const { fake, of } = await setup();
     const model = seedDraft(fake);
     const adapter = of('frmOntologyElementEdit');
+    const detailCalls = (): number => fake.calls.filter((call) => call === 'getModelDetail').length;
     await adapter.activate?.({ modelCode: model.modelCode });
+    expect(detailCalls()).toBe(0);
+    await adapter.refresh();
+    expect(detailCalls()).toBe(1);
     expect(adapter.view().rows).toHaveLength(1);
     expect(adapter.view().form['modelName']).toBe('供应商本体');
-    const afterFirst = fake.calls.filter((call) => call === 'getModelDetail').length;
+    // 同一模型再次进入仍是 activate + refresh 两跳，但只取数一次（CR 非阻塞④）
     await adapter.activate?.({ modelCode: model.modelCode });
-    expect(fake.calls.filter((call) => call === 'getModelDetail')).toHaveLength(afterFirst);
+    await adapter.refresh();
+    expect(detailCalls()).toBe(2);
   });
 
   it('上下文缺模型编码或为空串时不取数，保持引导态', async () => {
@@ -350,7 +355,9 @@ describe('S02 跨屏上下文装载（CR-01）', () => {
     seedDraft(fake);
     const adapter = of('frmOntologyElementEdit');
     await adapter.activate?.({});
+    await adapter.refresh();
     await adapter.activate?.({ modelCode: '' });
+    await adapter.refresh();
     expect(fake.calls.filter((call) => call === 'getModelDetail')).toHaveLength(0);
     expect(adapter.view().rows).toHaveLength(0);
     expect(adapter.view().guidance).toEqual({ code: 'model-required', message: ELEMENT_EDIT_MODEL_REQUIRED });
@@ -362,8 +369,10 @@ describe('S02 跨屏上下文装载（CR-01）', () => {
     const second = fake.gateway.createModel({ modelName: '物料本体', businessDomain: '供应链' });
     const adapter = of('frmOntologyElementEdit');
     await adapter.activate?.({ modelCode: first.modelCode });
+    await adapter.refresh();
     expect(adapter.view().rows).toHaveLength(1);
     await adapter.activate?.({ modelCode: second.modelCode });
+    await adapter.refresh();
     expect(adapter.view().rows).toHaveLength(0);
     expect(adapter.view().form['modelName']).toBe('物料本体');
     expect(adapter.view().guidance).toBeUndefined();
@@ -384,6 +393,7 @@ describe('S02 跨屏上下文装载（CR-01）', () => {
     const model = seedDraft(fake);
     const adapter = of('frmOntologyElementEdit');
     await adapter.activate?.({ modelCode: model.modelCode });
+    await adapter.refresh();
     await adapter.invoke('actElementValidate');
     const published = await adapter.invoke('actElementPublish', { releaseVersionNo: 'V2.0.0', releaseNote: '面板层弹窗' });
     expect(published.ok).toBe(true);

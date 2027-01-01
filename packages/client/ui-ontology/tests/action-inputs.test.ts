@@ -144,6 +144,7 @@ describe('必填入参映射：message 逐字等于控制器原文', () => {
           adapter.select(item.screenId === 'frmOntologyReleaseList' ? releaseCode : modelCode);
         } else if (satisfied.kind === 'context') {
           await adapter.activate?.({ modelCode });
+          await adapter.refresh();
         } else {
           const value = satisfied.binding === 'modelCode' ? modelCode : satisfied.binding === 'modelName' ? '供应商本体' : '供应链';
           form[satisfied.binding] = value;

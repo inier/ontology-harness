@@ -136,7 +136,8 @@ export const ELEMENT_EDIT_MODEL_REQUIRED = '请先选择要维护的本体模型
  * S02 frmOntologyElementEdit：主从表无分页无对话框；
  * 主表 io:'O' 字段由 state.master 提供，从表七列全部表格内编辑（本地待保存草稿）。
  * 行选中仅界面高亮（控制器无行选中语义），refresh 从 Host 重取当前模型（与校验后 reload 同口径）。
- * 模型上下文由面板层携带（S01 选中行 / hash query），activate 负责按上下文装载。
+ * 模型上下文由面板层携带（S01 选中行 / hash query）：activate 只登记上下文，取数统一由 refresh 发起，
+ * 故一次进入只取数一次（控制器 load() 是 state.modelCode 的唯一写入点，无「只设上下文」入口）。
  */
 export function createElementEditAdapter(
   gateway: OntologyClientGatewayPort,
@@ -144,6 +145,7 @@ export function createElementEditAdapter(
 ): ScreenAdapter {
   const screen = ONTOLOGY_ELEMENT_EDIT_SCREEN;
   let selectedKey: string | undefined;
+  let contextModelCode: string | undefined;
   const view = (): ScreenView => {
     const state = controller.state();
     return {
@@ -168,13 +170,14 @@ export function createElementEditAdapter(
   return {
     screenId: screen.screenId,
     view,
-    async activate(context: PanelContext): Promise<void> {
+    activate(context: PanelContext): void {
+      // 空值不覆盖已登记的上下文；本方法不取数，避免与随后的 refresh 双取数
       const modelCode = context['modelCode'];
       if (modelCode === undefined || modelCode === '') return;
-      if (controller.state().modelCode !== modelCode) await controller.load(modelCode);
+      contextModelCode = modelCode;
     },
     async refresh(): Promise<void> {
-      const { modelCode } = controller.state();
+      const modelCode = contextModelCode ?? controller.state().modelCode;
       // 未选定模型时不取数也不报错：由 view().guidance 呈现引导态，而非假空态
       if (modelCode !== undefined) await controller.load(modelCode);
     },

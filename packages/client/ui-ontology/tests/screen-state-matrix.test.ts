@@ -80,14 +80,16 @@ interface ScreenCase {
   readonly prepareEmpty?: (fake: FakeGateway, of: AdapterOf) => Promise<void>;
 }
 
-/** S02 的模型上下文只能走真实界面路径：S01 取数 → 选中行 → contextOf → S02 activate */
+/** S02 的模型上下文只能走真实界面路径：S01 取数 → 选中行 → contextOf → S02 activate 登记 → refresh 取数 */
 async function selectModelThroughUi(of: AdapterOf, modelCode: string): Promise<void> {
   const list = of('frmOntologyModelList');
   await list.refresh();
   list.select(modelCode);
   const context = ontologyContextOf('frmOntologyModelList', list.view());
   expect(context).toEqual({ modelCode });
-  await of('frmOntologyElementEdit').activate?.(context ?? {});
+  const edit = of('frmOntologyElementEdit');
+  await edit.activate?.(context ?? {});
+  await edit.refresh();
 }
 
 const CASES: readonly ScreenCase[] = [
