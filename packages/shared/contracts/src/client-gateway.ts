@@ -12,6 +12,7 @@ import type {
   Rep01Row,
   Rep01Summary,
 } from './report-rep01.js';
+import type { OntologyEvolutionInput, OntologyEvolutionMetadata } from './ontology-evolution.js';
 
 /**
  * Client → Host 网关契约与中立视图 DTO。
@@ -39,6 +40,8 @@ export interface OntologyElementView {
   readonly definitionContent: string;
   readonly enabledStatus: EnabledStatus;
   readonly sortOrder?: number;
+  /** SUPP-D1-EVO-02 演化标记；未标记时缺省，既有视图字段与顺序不变 */
+  readonly evolution?: OntologyEvolutionMetadata;
 }
 
 export interface OntologyModelView {
@@ -155,6 +158,8 @@ export interface OntologyElementCommand {
   readonly definitionContent: string;
   readonly enabledStatus?: EnabledStatus;
   readonly sortOrder?: number;
+  /** SUPP-D1-EVO-02 演化标记，随元素定义一并保存并冻结进发布快照 */
+  readonly evolution?: OntologyEvolutionInput;
 }
 
 export interface CreateModelCommand {
