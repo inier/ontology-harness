@@ -45,7 +45,11 @@ export default defineConfig({
       reportsDirectory: 'coverage',
       include: [
         'packages/*/*/src/**/*.ts',
+        // 两域同构的 Client 打包脚本与两个组合包的可运行入口都纳入取数，避免只测一侧造成口径不对称
         'packages/client/ui-ontology/scripts/build-client.mjs',
+        'packages/client/ui-knowledge/scripts/build-client.mjs',
+        'packages/bundle/knowledge-base/scripts/e2e.mjs',
+        'packages/bundle/ontology-harness/scripts/ui-demo.mjs',
         'platform/lib/**/*.mjs',
         'platform/*.mjs',
       ],
