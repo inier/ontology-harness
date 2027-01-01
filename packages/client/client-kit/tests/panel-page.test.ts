@@ -905,12 +905,18 @@ describe('弹窗陈旧收敛与跨行动点在途隔离（CR-N8 / CR-N9）', () 
     setValue(h, dialogField('releaseVersionNo'), 'v2.0.0');
     await h.renderer.settle();
 
+    // 旧 invoke 未收敛前，重开的同一行动点仍被拒（与 CR-11 幂等口径一致）
+    expect(submitNode(h)?.props['disabled']).toBe(true);
+    h.click(submitButton);
+    await h.renderer.settle();
+    expect(invokeCount(h, 0, 'actEdit')).toBe(1);
+
     release();
     await h.renderer.settle();
     expect(collectNodes(h.renderer.tree(), dialogNode)).toHaveLength(1);
     expect(collectNodes(h.renderer.tree(), dialogField('releaseVersionNo'))[0]?.props['value']).toBe('v2.0.0');
-    // 新弹窗虽保住，但同一行动点仍在途，提交继续被拒（与 CR-11 幂等口径一致）
-    expect(submitNode(h)?.props['disabled']).toBe(true);
+    // 收敛后守卫按行动点复位：令牌只拦「关掉别人的弹窗」，不把已收敛的行动点继续锁死
+    expect(submitNode(h)?.props['disabled']).toBe(false);
     expect(invokeCount(h, 0, 'actEdit')).toBe(1);
     h.renderer.unmount();
   });
