@@ -76,10 +76,15 @@ describe('verifyNavPresent', () => {
   });
 
   it('order 非升序时判失败', () => {
-    const scrambled = [row('schedules', 10, '自动化任务'), row('plugins', 0, '插件'), ...ownRows];
+    const scrambled = [...builtinRows, row('ontology', 5, '本体建模'), row('knowledge', 40, '知识库')];
     const result = verifyNavPresent(snapshot(scrambled));
     expect(result.ok).toBe(false);
     expect(result.detail).toContain('非升序');
+  });
+
+  it('行的数组顺序不影响判定，按台账 id 取 order', () => {
+    const reordered = [row('knowledge', 40, '知识库'), row('ontology', 30, '本体建模'), ...builtinRows];
+    expect(verifyNavPresent(snapshot(reordered)).ok).toBe(true);
   });
 
   it('order 与台账不符时判失败', () => {
