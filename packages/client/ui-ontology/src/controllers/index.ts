@@ -77,3 +77,4 @@ export * from './model-list.js';
 export * from './element-edit.js';
 export * from './release-list.js';
 export * from './query.js';
+export * from './evolution.js';

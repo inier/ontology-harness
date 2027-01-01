@@ -60,7 +60,15 @@ export function assertActionPermission(
   gateway: OntologyClientGateway,
   action: ClientActionContribution,
 ): void {
-  const granted = new Set(gateway.actor.permissions);
+  assertActionPermissions(gateway.actor.permissions, action);
+}
+
+/** 同一权限门禁的权限集入口：增补控制器只依赖演化网关的 actor.permissions */
+export function assertActionPermissions(
+  permissions: readonly string[],
+  action: ClientActionContribution,
+): void {
+  const granted = new Set(permissions);
   const missing = action.permissionRef.filter((permission) => !granted.has(permission));
   if (missing.length === 0) return;
   const behavior = findBehavior(action.behaviorRef);
@@ -105,9 +113,19 @@ export function runAction(
   actionId: string,
   work: () => { message: string; data?: unknown },
 ): UiActionResult {
+  return runActionWithPermissions(gateway.actor.permissions, actions, actionId, work);
+}
+
+/** 权限集入口的统一执行器：既有四屏与增补区共用同一失败转结果口径 */
+export function runActionWithPermissions(
+  permissions: readonly string[],
+  actions: readonly ClientActionContribution[],
+  actionId: string,
+  work: () => { message: string; data?: unknown },
+): UiActionResult {
   try {
     const action = actionOf(actions, actionId);
-    assertActionPermission(gateway, action);
+    assertActionPermissions(permissions, action);
     const { message, data } = work();
     return { actionId, ok: true, message, data };
   } catch (error) {

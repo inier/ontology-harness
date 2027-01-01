@@ -30,6 +30,38 @@
         "frmOntologyElementEdit",
         "frmOntologyReleaseList",
         "frmOntologyQuery"
+      ],
+      "supplements": [
+        {
+          "supplementId": "supOntoImpact",
+          "hostScreenId": "frmOntologyModelList",
+          "supplementRef": "SUPP-D1-EVO-03",
+          "actionIds": ["actOntoImpactAnalyze"]
+        },
+        {
+          "supplementId": "supOntoEvolution",
+          "hostScreenId": "frmOntologyElementEdit",
+          "supplementRef": "SUPP-D1-EVO-02",
+          "actionIds": ["actOntoEvolutionSave"]
+        },
+        {
+          "supplementId": "supOntoArtifact",
+          "hostScreenId": "frmOntologyReleaseList",
+          "supplementRef": "SUPP-D1-EVO-01",
+          "actionIds": ["actOntoArtifactView"]
+        },
+        {
+          "supplementId": "supOntoArtifactExport",
+          "hostScreenId": "frmOntologyReleaseList",
+          "supplementRef": "SUPP-D1-EVO-04",
+          "actionIds": ["actOntoArtifactExport"]
+        },
+        {
+          "supplementId": "supOntoReleaseDiff",
+          "hostScreenId": "frmOntologyReleaseList",
+          "supplementRef": "SUPP-D1-EVO-03",
+          "actionIds": ["actOntoReleaseDiff"]
+        }
       ]
     }
   },
