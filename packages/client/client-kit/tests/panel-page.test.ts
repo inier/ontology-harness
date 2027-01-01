@@ -1000,3 +1000,158 @@ describe('弹窗陈旧收敛与跨行动点在途隔离（CR-N8 / CR-N9）', () 
     h.renderer.unmount();
   });
 });
+
+describe('弹窗收敛的结果通道归属（CR-N12）', () => {
+  type Harness = ReturnType<typeof setup>;
+  const submitButton = (node: RecordedNode) => node.props['data-action-dialog-submit'] === 'true';
+  const cancelButton = (node: RecordedNode) => node.props['data-action-dialog-cancel'] === 'true';
+  const rowAction = (node: RecordedNode) => node.props['data-action-id'] === 'actEdit' && node.props['data-row-index'] === 0;
+  const results = (h: Harness, kind: 'ok' | 'failed'): RecordedNode[] =>
+    collectNodes(h.renderer.tree(), (node) => node.props['data-result'] === kind);
+  const setValue = (h: Harness, binding: string, next: string): void => {
+    const node = collectNodes(h.renderer.tree(), dialogField(binding))[0];
+    (node?.props['onChange'] as (event: { target: { value: string } }) => void)({ target: { value: next } });
+  };
+  const uploadYaml = (h: Harness): void => {
+    const node = collectNodes(h.renderer.tree(), (item) => item.props['data-upload-for'] === 'actEdit:yamlText')[0];
+    (node?.props['onChange'] as (event: { target: { files: { text(): Promise<string> }[] } }) => void)({
+      target: { files: [{ text: async () => 'elements: []' }] },
+    });
+  };
+  const openFilled = async (h: Harness): Promise<void> => {
+    await h.renderer.settle();
+    h.click(rowAction);
+    await h.renderer.settle();
+    setValue(h, 'releaseVersionNo', 'v1.0.0');
+    uploadYaml(h);
+    await h.renderer.settle();
+  };
+  const reopen = async (h: Harness): Promise<void> => {
+    h.click(rowAction);
+    await h.renderer.settle();
+  };
+
+  /** 把 invoke 挂成未决 Promise：release() 以给定结果收敛最近一次调用 */
+  const deferResult = (h: Harness, ok: boolean, message: string): (() => void) => {
+    const adapter = h.adapters[0];
+    if (adapter === undefined) throw new Error('夹具缺少适配器');
+    let release: (() => void) | undefined;
+    adapter.invoke = (actionId, form) => {
+      adapter.calls.push(`invoke:${actionId}`);
+      adapter.lastInvokeForm = form;
+      return new Promise<PanelActionResult>((resolve) => {
+        release = () => { resolve({ actionId, ok, message }); };
+      });
+    };
+    return () => {
+      if (release === undefined) throw new Error('invoke 尚未发起，无可收敛的在途调用');
+      release();
+    };
+  };
+
+  it('取消→重开：旧 invoke 成功收敛不写结果通道，新弹窗自己提交后消息才出现', async () => {
+    const h = setup({ panel: DIALOG_PANEL });
+    await openFilled(h);
+    const release = deferResult(h, true, '已发布版本 v1.0.0');
+    h.click(submitButton);
+    await h.renderer.settle();
+    h.click(cancelButton);
+    await h.renderer.settle();
+    await reopen(h);
+    setValue(h, 'releaseVersionNo', 'v2.0.0');
+    await h.renderer.settle();
+    expect(results(h, 'ok')).toHaveLength(0);
+
+    release();
+    await h.renderer.settle();
+    // 陈旧成功既不关新弹窗，也不把消息并置到新弹窗上
+    expect(collectNodes(h.renderer.tree(), dialogNode)).toHaveLength(1);
+    expect(collectNodes(h.renderer.tree(), dialogField('releaseVersionNo'))[0]?.props['value']).toBe('v2.0.0');
+    expect(results(h, 'ok')).toHaveLength(0);
+    expect(results(h, 'failed')).toHaveLength(0);
+
+    // 新弹窗自己提交并收敛后，结果通道才出现这次提交的消息
+    uploadYaml(h);
+    await h.renderer.settle();
+    h.click(submitButton);
+    await h.renderer.settle();
+    release();
+    await h.renderer.settle();
+    expect(collectNodes(h.renderer.tree(), dialogNode)).toHaveLength(0);
+    expect(nodeText(results(h, 'ok')[0])).toBe('已发布版本 v1.0.0');
+    h.renderer.unmount();
+  });
+
+  it('取消→重开：旧 invoke 失败收敛同样不污染新弹窗的结果通道', async () => {
+    const h = setup({ panel: DIALOG_PANEL });
+    await openFilled(h);
+    const release = deferResult(h, false, '发布版本号已存在');
+    h.click(submitButton);
+    await h.renderer.settle();
+    h.click(cancelButton);
+    await h.renderer.settle();
+    await reopen(h);
+    setValue(h, 'releaseVersionNo', 'v2.0.0');
+    await h.renderer.settle();
+
+    release();
+    await h.renderer.settle();
+    expect(results(h, 'failed')).toHaveLength(0);
+    expect(results(h, 'ok')).toHaveLength(0);
+    expect(collectNodes(h.renderer.tree(), dialogNode)).toHaveLength(1);
+    expect(collectNodes(h.renderer.tree(), dialogField('releaseVersionNo'))[0]?.props['value']).toBe('v2.0.0');
+    h.renderer.unmount();
+  });
+
+  it('取消后未重开：迟到成功不再写结果通道（已放弃的交互没有归属上下文）', async () => {
+    const h = setup({ panel: DIALOG_PANEL });
+    await openFilled(h);
+    const release = deferResult(h, true, '已发布版本 v1.0.0');
+    h.click(submitButton);
+    await h.renderer.settle();
+    h.click(cancelButton);
+    await h.renderer.settle();
+    expect(collectNodes(h.renderer.tree(), dialogNode)).toHaveLength(0);
+
+    release();
+    await h.renderer.settle();
+    expect(results(h, 'ok')).toHaveLength(0);
+    expect(h.store.message()).toBeUndefined();
+    h.renderer.unmount();
+  });
+
+  it('切屏后迟到成功不写新屏的结果通道', async () => {
+    const h = setup({ panel: TWO_ACTION_PANEL });
+    await openFilled(h);
+    const release = deferResult(h, true, '已发布版本 v1.0.0');
+    h.click(submitButton);
+    await h.renderer.settle();
+    h.click(menuButton('frmFixtureMaster'));
+    await h.renderer.settle();
+    expect(collectNodes(h.renderer.tree(), dialogNode)).toHaveLength(0);
+    expect(collectNodes(h.renderer.tree(), elementButton('btnSave'))).toHaveLength(1);
+
+    release();
+    await h.renderer.settle();
+    expect(results(h, 'ok')).toHaveLength(0);
+    expect(h.store.message()).toBeUndefined();
+    expect(collectNodes(h.renderer.tree(), elementButton('btnSave'))).toHaveLength(1);
+    h.renderer.unmount();
+  });
+
+  it('同一弹窗在途改值后成功：结果通道仍写消息且关窗（不弱化既有呈现）', async () => {
+    const h = setup({ panel: DIALOG_PANEL });
+    await openFilled(h);
+    const release = deferResult(h, true, '已发布版本 v1.0.0');
+    h.click(submitButton);
+    await h.renderer.settle();
+    setValue(h, 'releaseNote', '在途补充说明');
+    await h.renderer.settle();
+
+    release();
+    await h.renderer.settle();
+    expect(collectNodes(h.renderer.tree(), dialogNode)).toHaveLength(0);
+    expect(nodeText(results(h, 'ok')[0])).toBe('已发布版本 v1.0.0');
+    h.renderer.unmount();
+  });
+});

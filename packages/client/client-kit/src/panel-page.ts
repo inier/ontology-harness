@@ -205,10 +205,12 @@ export function createPanelPage(input: PanelPageInput): () => VNode {
           try {
             const result = await adapter.invoke(open.dialog.actionId, open.values);
             if (!liveness.alive) return;
-            store.notify(result.message, result.ok);
+            // 结果通道与关窗同一身份口径：取消/切屏/重开后的陈旧收敛已无归属上下文，
+            // 既不关别人的弹窗，也不把消息并置到别人的弹窗或别的屏上。
+            const ownsDialog = dialogRef.current?.token === open.token;
+            if (ownsDialog) store.notify(result.message, result.ok);
             // 成功才关闭；失败保留弹窗与已填值，错误经既有 notify/fail 通道呈现。
-            // 只关掉本次提交的那一个弹窗：期间取消后另开的弹窗不受陈旧收敛波及。
-            if (result.ok && dialogRef.current?.token === open.token) setActionDialog(undefined);
+            if (result.ok && ownsDialog) setActionDialog(undefined);
           } finally {
             // 成功/失败/抛异常三条收敛路径都放行下一次提交；守卫是本地引用，撤收后复位无副作用。
             // 取消与切屏不复位，故「取消→重开→再提交」绕不过在上一次 invoke 收敛前的幂等。
