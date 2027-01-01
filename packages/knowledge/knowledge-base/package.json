@@ -20,13 +20,19 @@
       "default": "./lib/typert.remote-client.js"
     }
   },
-  "files": ["dist", "lib", "README.md"],
+  "files": [
+    "dist",
+    "lib",
+    "README.md"
+  ],
   "dsh": {
     "plugin": {
       "id": "knowledge-base",
       "runtime": "host",
       "entry": "./dist/plugin.js",
-      "provides": ["knowledgeBase"],
+      "provides": [
+        "knowledgeBase"
+      ],
       "tools": [
         "kb_save",
         "kb_toggle",
@@ -68,6 +74,8 @@
     "@ontology-harness/contracts": "workspace:*"
   },
   "devDependencies": {
+    "@deepseek-ai/cordis": "~4.3.0",
+    "@deepseek-ai/dsh-error": "0.4.0-rc.2",
     "@deepseek-ai/dsh-typert-protocol": "0.4.0-rc.2"
   }
 }

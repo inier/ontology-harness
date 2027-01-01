@@ -70,6 +70,7 @@ import {
   TypertRemoteService,
   principalOf,
 } from '@deepseek-ai/dsh-typert-protocol';
+import type { Context } from '@deepseek-ai/cordis';
 import type { ActorContext } from '../dtos/index.js';
 import { DEFAULT_KNOWLEDGE_PLUGIN_ACTOR } from '../plugin.js';
 import { createKnowledgeClientGateway } from './client-gateway.js';
@@ -99,8 +100,11 @@ export interface KnowledgeRemoteConfig {
   readonly actor?: ActorContext;
 }
 
-/** TypertRemoteService 构造首参的本地别名：避免直接依赖 @deepseek-ai/cordis 类型包。 */
-type TypertServiceContext = ConstructorParameters<typeof TypertRemoteService>[0];
+/**
+ * TypertRemoteService 构造首参的本地别名：上游首参是 cordis Context。
+ * 其构造函数为 protected，ConstructorParameters 取不到首参类型，故直接引上游类型。
+ */
+type TypertServiceContext = Context;
 
 /** principalOf 入参的本地别名：invocation 以 unknown 透传，形状由上游协议包定义。 */
 type TypertInvocation = Parameters<typeof principalOf>[0];

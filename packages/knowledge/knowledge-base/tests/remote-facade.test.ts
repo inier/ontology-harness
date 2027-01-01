@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { DomainError, ERROR_CODES } from '@ontology-harness/contracts';
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol';
+import { Context } from '@deepseek-ai/cordis';
 import { KnowledgeRemoteController, type KnowledgeRemoteContext } from '../src/api/remote.js';
+import type { KnowledgeApi } from '../src/api/knowledge-api.js';
 import { DEFAULT_KNOWLEDGE_PLUGIN_ACTOR } from '../src/plugin.js';
 import {
   ACTOR,
@@ -17,18 +19,19 @@ import {
  * Host Remote 门面单测：每个 @Remote 方法委托既有服务且入参透传；
  * DomainError 在边界转 RemoteError，保留 code 与中文原文，cause 挂原异常。
  *
- * 前置条件：@deepseek-ai/dsh-typert-protocol（0.4.0-rc.2）须先安装方可运行本文件；
- * TypertRemoteService 构造对 ctx 的最小要求以自测步真机核验为准。
+ * 用真实 @deepseek-ai/dsh-typert-protocol 与真实 cordis Context 驱动：
+ * TypertRemoteService 继承 cordis Service，构造即 ctx.reflect.provide，替身 ctx 无法满足。
  */
 
+/** 真实 cordis Context；api 缺席时不 provide，门面按前置条件分支失败。 */
+function hostContext(api?: KnowledgeApi): KnowledgeRemoteContext {
+  const ctx = new Context();
+  if (api !== undefined) ctx.provide('knowledgeBase', api);
+  return ctx as unknown as KnowledgeRemoteContext;
+}
+
 function controllerOf(harness: Harness, actor = ACTOR): KnowledgeRemoteController {
-  const ctx = {
-    knowledgeBase: harness.api,
-    provide: () => {},
-    effect: () => {},
-    logger: console,
-  };
-  return new KnowledgeRemoteController(ctx, { actor });
+  return new KnowledgeRemoteController(hostContext(harness.api), { actor });
 }
 
 function remoteFailureOf(action: () => unknown): RemoteError {
@@ -53,8 +56,7 @@ describe('KnowledgeRemoteController 委托与入参透传', () => {
 
   it('未配置主体时沿用 DEFAULT_KNOWLEDGE_PLUGIN_ACTOR（ROLE-02 + ROLE-AUTO-02）', () => {
     const harness = createHarness();
-    const ctx: KnowledgeRemoteContext = { knowledgeBase: harness.api };
-    const controller = new KnowledgeRemoteController(ctx);
+    const controller = new KnowledgeRemoteController(hostContext(harness.api));
     expect(controller.actor().actorId).toBe(DEFAULT_KNOWLEDGE_PLUGIN_ACTOR.actorId);
     expect(controller.actor().roles).toEqual(['ROLE-02', 'ROLE-AUTO-02']);
   });
@@ -191,8 +193,7 @@ describe('KnowledgeRemoteController 失败边界', () => {
   });
 
   it('knowledgeBase 服务缺席时按前置条件失败，中文提示明确', () => {
-    const ctx: KnowledgeRemoteContext = {};
-    const controller = new KnowledgeRemoteController(ctx);
+    const controller = new KnowledgeRemoteController(hostContext());
     const error = remoteFailureOf(() => controller.listKnowledgeBases({}));
     expect(error.code).toBe(ERROR_CODES.PRECONDITION_FAILED);
     expect(error.message).toBe('知识库服务尚未装载，无法执行远端调用');

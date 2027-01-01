@@ -1,4 +1,5 @@
 import { Remote, RemoteError, TypertRemoteService, principalOf } from '@deepseek-ai/dsh-typert-protocol';
+import type { Context } from '@deepseek-ai/cordis';
 import {
   DomainError,
   ERROR_CODES,
@@ -65,7 +66,9 @@ export class OntologyRemoteController extends TypertRemoteService {
   private readonly hostCtx: CordisContextLike;
 
   constructor(ctx: CordisContextLike, options: OntologyRemoteControllerOptions = {}) {
-    super(ctx as unknown as ConstructorParameters<typeof TypertRemoteService>[0], 'ontologyRemote', {
+    // TypertRemoteService 的构造函数是 protected，ConstructorParameters 取不到首参类型；
+    // 上游首参是 cordis Context，本仓按结构化 CordisContextLike 传参，只在此边界断言。
+    super(ctx as unknown as Context, 'ontologyRemote', {
       namespace: ONTOLOGY_REMOTE_NAMESPACE,
     });
     const api =
