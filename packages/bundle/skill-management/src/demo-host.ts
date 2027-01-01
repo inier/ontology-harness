@@ -305,11 +305,20 @@ export function mountSkillHost(options: SkillHostMountOptions = {}): MountedSkil
       events.push(payload as SkillDomainEvent);
     },
     effect(callback) {
-      const iterator = callback();
-      let next = iterator.next();
+      const body = callback();
+      if (body === undefined) return;
+      if (typeof body === 'function') {
+        disposers.push(body);
+        return;
+      }
+      let next = body.next();
       while (!next.done) {
-        disposers.push(next.value);
-        next = iterator.next();
+        const cleanup = next.value;
+        if (typeof cleanup !== 'function') {
+          throw new TypeError('demo-host 只回收同步 disposer：技能管理插件不产出异步清理');
+        }
+        disposers.push(cleanup);
+        next = body.next();
       }
     },
   };

@@ -314,7 +314,7 @@ function makeVoidAct(
   act: ReturnType<typeof makeAct>,
   local: LocalRecorder,
 ) {
-  return (
+  return async (
     name: string,
     screenId: string,
     actionId: string,
@@ -339,7 +339,7 @@ function makeVoidAct(
 
 /** 行动点执行器：Client 控制器出口即记录，成功/失败都进同一份步骤台账 */
 function makeAct(ui: KnowledgeUiController, record: StepRecorder) {
-  return (
+  return async (
     name: string,
     screenId: string,
     actionId: string,
