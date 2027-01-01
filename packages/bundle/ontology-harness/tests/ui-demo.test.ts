@@ -9,8 +9,8 @@ import { runUiDemo, type UiDemoReport } from '../src/index.js';
 const outDir = mkdtempSync(join(tmpdir(), 'ontology-harness-ui-demo-test-'));
 let report: UiDemoReport;
 
-beforeAll(() => {
-  report = runUiDemo(outDir);
+beforeAll(async () => {
+  report = await runUiDemo(outDir);
 });
 
 afterAll(() => {
