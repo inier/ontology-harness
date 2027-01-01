@@ -19,7 +19,7 @@ function argError(message: string, attribute: string): DomainError {
   return new DomainError(ERROR_CODES.REQUIRED_FIELD_MISSING, message, { attribute });
 }
 
-function requireString(input: Record<string, unknown>, key: string): string {
+export function requireString(input: Record<string, unknown>, key: string): string {
   const value = input[key];
   if (typeof value !== 'string' || value.trim().length === 0) {
     throw argError(`工具参数「${key}」必须是非空字符串`, key);
@@ -27,7 +27,7 @@ function requireString(input: Record<string, unknown>, key: string): string {
   return value;
 }
 
-function optionalString(input: Record<string, unknown>, key: string): string | undefined {
+export function optionalString(input: Record<string, unknown>, key: string): string | undefined {
   const value = input[key];
   if (value === undefined || value === null) return undefined;
   if (typeof value !== 'string') {

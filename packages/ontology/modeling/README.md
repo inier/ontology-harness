@@ -3,18 +3,20 @@
 本体建模域 **Host 服务插件包**（D1）。实现 Palantir Ontology 口径的本体建模、校验、发布、
 语义注册表登记、下线/归档、资产清单查询与导出，并向 DSH 宿主贡献应用服务与 `ontology_*` 工具；
 Slice 2 补齐 UI 支撑读接口、REP-01 需求增补口径、资产导出与 B-06 跨域端口，另提供进程内 Client 网关适配器。
+Slice D1-E 追加演化治理（标记维护 + EVO-01~03）、只从可用冻结快照编译的运行时制品与查询/导出、
+版本差异四类变更、跨域影响分析，以及 5 个缺省不注册的增补 `ontology_*` 工具与增补 Client 网关。
 
 ## 分层
 
 | 目录 | 职责 |
 | --- | --- |
 | `src/models/` | 四个聚合记录与子实体、状态机迁移表、端点/引用键解析 |
-| `src/rules/` | REF-01~03、INV-01~06/16/17、R-06 准入规则，返回 yaml 中文 `violationMessage` |
+| `src/rules/` | REF-01~03、INV-01~06/16/17、R-06 准入规则，返回 yaml 中文 `violationMessage`；D1-E 追加 EVO-01~03（增补口径） |
 | `src/repository/` | `Repository`/`OntologyStore` 接口、内存仓储、JSON 文件仓储（原子写）、快照式事务 |
 | `src/dtos/` | 应用服务入参/出参 DTO 与 `ActorContext` |
-| `src/services/` | 单聚合应用服务：模型、校验、发布、YAML 导入导出、查询、读接口、资产导出、Schema 编译、受限 YAML 编解码、B-09 抽取 Schema 端口适配器、Q-06 模型名称只读端口适配器 |
+| `src/services/` | 单聚合应用服务：模型、校验、发布、YAML 导入导出、查询、读接口、资产导出、Schema 编译、受限 YAML 编解码、B-09 抽取 Schema 端口适配器、Q-06 模型名称只读端口适配器；D1-E 追加演化标记、制品编译/查询导出、版本差异、影响分析与制品只读端口适配器 |
 | `src/services/export/` | 纯 TS 导出 writer：CSV（BOM + RFC4180 + CRLF）、最小 OOXML XLSX、ZIP（deflateRaw + CRC32） |
-| `src/api/` | 权限守卫、跨聚合编排 `OntologyApi`、7 个 `ontology_*` 工具、`createOntologyClientGateway` |
+| `src/api/` | 权限守卫、跨聚合编排 `OntologyApi`、7 个 `ontology_*` 工具 + 5 个增补工具（可选）、`createOntologyClientGateway` 与 `createOntologyEvolutionClientGateway` |
 | `src/plugin.ts` | Host 插件入口（`ctx.provide` / `ctx.tools.register` / `ctx.emit`） |
 | `src/smoke.ts` | 端到端 smoke（19 步真实断言，失败返回非零退出码） |
 
@@ -80,6 +82,22 @@ R-06 发布准入要求：模型状态 ∈ {草稿, 已发布} 且最近校验�
 | `ontology_asset_query` | Q-01 / REP-01 |
 
 工具参数在入口做类型/枚举校验，错误统一为 `DomainError`，`message` 为中文提示。
+
+### 增补工具（SUPP-D1-EVO-04，缺省不注册）
+
+`package.json` 的 `dsh.plugin.supplementTools` 单独登记下列 5 个工具，**既有 `tools` 七项不变**；
+只有插件配置 `evolutionTools: true`（组合包补丁已置真）或运行时配置覆盖为真时才注册，共 12 个：
+
+| 工具 | 增补编号 | 权限 |
+| --- | --- | --- |
+| `ontology_evolution_save` | SUPP-D1-EVO-02 | PERM-FUNC-01 |
+| `ontology_runtime_artifact_get` | SUPP-D1-EVO-01 | PERM-Q-01 |
+| `ontology_runtime_artifact_export` | SUPP-D1-EVO-04 | PERM-Q-01 |
+| `ontology_release_diff` | SUPP-D1-EVO-03 | PERM-Q-01 |
+| `ontology_impact_analyze` | SUPP-D1-EVO-03 | PERM-Q-01 |
+
+入参 `evolution` 为 `null` 与缺省等价（保留既有标记），空对象 `{}` 清除标记；
+`aliases` 必须是字符串数组、`deprecated` 必须是布尔值，越界即中文报错。
 
 ## UI 支撑读接口（Slice 2）
 
@@ -148,6 +166,46 @@ yaml 建模的 C01~C06、10 列结果列、排序与分页口径保持不变；�
 - `model-query-adapter.test.ts` 覆盖草稿取名、多模型互不串名、未知/空编码落 `undefined`、
   发布版本下线后仍取名、改名后取最新名称。
 
+## 演化治理与运行时制品（Slice D1-E）
+
+### 演化标记（SUPP-D1-EVO-02）
+
+`OntologyEvolutionService.saveEvolution` 维护单个元素的 `deprecated / supersededBy / aliases[] /
+changeSummary / effectiveRelease`：**省略 `evolution` 保留既有标记，空对象清除标记**；
+`saveElements` 整表保存同样保留未提及元素的标记。落库前按 EVO-01 → EVO-02 → EVO-03 校验，
+任一不通过整次保存回滚（`store.models.list()` 字节不变）：
+
+| 规则 | 口径 | 错误码 |
+| --- | --- | --- |
+| EVO-01 | `supersededBy` 必须指向同模型同元素类型的既有元素，且不能指向自身 | `EVOLUTION_REF_INVALID` |
+| EVO-02 | 替代关系不得成环（`details.cycle` 给出闭环路径；自环由 EVO-01 先拒绝） | `EVOLUTION_CYCLE` |
+| EVO-03 | 别名不得与自身标识、其他元素标识或其他元素的别名重复 | `EVOLUTION_ALIAS_INVALID` |
+
+### 运行时制品（SUPP-D1-EVO-01 / 04）
+
+`compileRuntimeArtifact(release, snapshot)` **只消费发布版本的冻结快照**，产出 O-R-R-A 全要素
+（对象/属性/链接类型、接口、操作类型、函数、规则）+ 抽取 Schema + 操作/工具规格 + 权限映射 +
+结构版本 / 内容摘要 / 血缘。摘要按 `runtimeArtifactDigestPayload` 规范化后 sha256：
+数组一律排序、可选值归一为 `null`，**血缘不含 `releaseStatus`**，故版本下线不改变历史制品字节。
+
+- `OntologyArtifactService.getArtifact` 省略版本时取最新「可用」版本（`releaseTime` DESC → `releaseCode` ASC）；
+  草稿模型 / 已停用 / 已归档一律 `ARTIFACT_RELEASE_UNAVAILABLE`，跨模型版本 `PRECONDITION_FAILED`。
+- `exportArtifact` 输出 `JSON.stringify(artifact, null, 2) + '\n'`，文件名
+  `ontology-artifact-<releaseCode>.json`、`mimeType=application/json`，重复导出字节一致。
+- `assertArtifactDigest` 在出口校验内容与摘要，被篡改报 `ARTIFACT_DIGEST_MISMATCH`。
+- `PublishedReleaseRuntimeArtifactAdapter` 实现跨域只读端口，无可用版本 / 跨模型 / 已停用一律返回 `null`（降级不抛错）。
+
+### 版本差异与影响分析（SUPP-D1-EVO-03）
+
+`diffElementDefinitions` 只比对两个冻结快照：定义字段变化判「修改」（字段名升序，演化字段以
+`evolution.<field>` 报告）；目标版本新标记 `deprecated` 判「废弃」；被移除元素由新增元素的
+`aliases` 或旧元素的 `supersededBy` 承接时判「重命名」，**一个旧元素只被承接一次**，跨元素类型不承接。
+同一版本比对报 `INVALID_QUERY_PARAM`，跨模型报 `PRECONDITION_FAILED`；已停用/已归档版本仍可比对。
+
+`OntologyImpactService` 在差异之上经跨域只读端口取知识库、实例占用与应用绑定，给出
+「重建知识库抽取 / 重新发布Agent应用 / 无需处理」建议与中文理由，**不自动迁移、不自动重新发布**。
+端口未装配时对应段 `available=false`、计数为 0，并在 `unavailableReasons` 显式给出原因常量。
+
 ## 约定与残留风险
 
 - 分隔符：链接类型 `relatedDefKey` 用 `->`，其余元素用 `,`（yaml 未显式规定，按最小实现约定）。
@@ -165,6 +223,12 @@ yaml 建模的 C01~C06、10 列结果列、排序与分页口径保持不变；�
   包根入口 `dist/index.js` 的 `default` 即插件对象，cordis 按包名解析可直接装载。
   `dsh.plugin` 是本项目自有台账字段，**上游不存在该字段**，不参与装载。
   真实装载由根 `platform/` 基座核验，**结论以 smoke 证据为准，未通过前不宣称已验证**。
+- D1-E：`exportYaml` / `importYaml` 仍按 yaml 七模型字段往返，**不携带演化标记**，导出再导入会丢标记；
+  如需 YAML 承载须先改 yaml（本切片不改）。
+- D1-E：制品只能从「可用」版本编译，版本下线后历史制品不可再编译（差异与影响分析仍可比对），
+  需长期留存应在版本可用时导出落盘。
+- D1-E：应用绑定影响段恒为空（D4 未落地，默认空端口显式标注不可用），Slice 6 注入真实端口后才有应用侧建议。
+- D1-E 的编译、测试、增量覆盖率与 12 工具装载冒烟**尚未执行**，结论以自测步证据为准。
 
 ## 命令
 

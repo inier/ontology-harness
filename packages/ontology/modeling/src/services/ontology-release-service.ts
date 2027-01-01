@@ -21,6 +21,7 @@ import {
 } from '../models/ontology-release.js';
 import { assertEntryTransition, type SemanticEntryRecord } from '../models/semantic-entry.js';
 import type { OntologyStore } from '../repository/repository.js';
+import { checkEvolutionInvariants } from '../rules/evolution-invariants.js';
 import { checkInv04 } from '../rules/release-invariants.js';
 import { evaluateR06 } from '../rules/r06-publish-admission.js';
 import { checkInv05, checkInv06 } from '../rules/semantic-invariants.js';
@@ -114,6 +115,8 @@ export class OntologyReleaseService {
     throwIfViolations(
       checkInv04(model.modelCode, releaseVersionNo, this.store.releases.listAll()),
     );
+    // SUPP-D1-EVO-02：演化标记随快照冻结，发布前必须满足 EVO-01~03
+    throwIfViolations(checkEvolutionInvariants(activeElements(model)));
 
     const releaseCode = uniqueCode(
       'REL',

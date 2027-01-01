@@ -7,6 +7,7 @@ import {
   type ElementType,
   type EnabledStatus,
   type ModelStatus,
+  type OntologyEvolutionMetadata,
   type ValidationResult,
 } from '@ontology-harness/contracts';
 
@@ -22,6 +23,8 @@ export interface OntologyElementDefinition extends BaseRecord {
   definitionContent: string;
   enabledStatus: EnabledStatus;
   sortOrder?: number;
+  /** SUPP-D1-EVO-02 演化标记（yaml/m1 未建模，contracts 增补）；未标记时不写入 */
+  evolution?: OntologyEvolutionMetadata;
 }
 
 /** AGG-ONTOLOGY-MODEL 聚合根（yaml/m1 L5~L71） */

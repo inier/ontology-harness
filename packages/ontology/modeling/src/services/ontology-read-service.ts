@@ -1,10 +1,15 @@
 import type {
+  OntologyElementView,
   OntologyModelView,
   OntologyReleaseView,
   PagedView,
 } from '@ontology-harness/contracts';
 import type { ListReleasesInput, ModelDetailInput, PageInput } from '../dtos/index.js';
-import { activeElements, type OntologyModelRecord } from '../models/ontology-model.js';
+import {
+  activeElements,
+  type OntologyElementDefinition,
+  type OntologyModelRecord,
+} from '../models/ontology-model.js';
 import type { OntologyReleaseRecord } from '../models/ontology-release.js';
 import type { OntologyStore } from '../repository/repository.js';
 import { normalizePage, requireModel } from './support.js';
@@ -61,17 +66,23 @@ export function toModelView(model: OntologyModelRecord): OntologyModelView {
     businessOwner: model.businessOwner,
     createdAt: model.createdAt,
     updatedAt: model.updatedAt,
-    elementDefinitions: activeElements(model).map((element) => ({
-      definitionCode: element.definitionCode,
-      elementType: element.elementType,
-      elementKey: element.elementKey,
-      elementName: element.elementName,
-      parentDefKey: element.parentDefKey,
-      relatedDefKey: element.relatedDefKey,
-      definitionContent: element.definitionContent,
-      enabledStatus: element.enabledStatus,
-      sortOrder: element.sortOrder,
-    })),
+    elementDefinitions: activeElements(model).map(toElementView),
+  };
+}
+
+/** 元素视图投影：只暴露界面字段，演化标记未设置时不出现该键 */
+export function toElementView(element: OntologyElementDefinition): OntologyElementView {
+  return {
+    definitionCode: element.definitionCode,
+    elementType: element.elementType,
+    elementKey: element.elementKey,
+    elementName: element.elementName,
+    parentDefKey: element.parentDefKey,
+    relatedDefKey: element.relatedDefKey,
+    definitionContent: element.definitionContent,
+    enabledStatus: element.enabledStatus,
+    sortOrder: element.sortOrder,
+    ...(element.evolution === undefined ? {} : { evolution: element.evolution }),
   };
 }
 
