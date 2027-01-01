@@ -1,9 +1,5 @@
 import type { HashHost } from './routing.js';
-import type {
-  ClientMenuContribution,
-  ClientRemoteLike,
-  ClientScreenSpec,
-} from '@ontology-harness/contracts';
+import type { ClientMenuContribution, ClientScreenSpec } from '@ontology-harness/contracts';
 
 /**
  * 本包不硬依赖 React 与 DSH 运行时：React 由浏览器入口以 `require('react')` 注入，
@@ -121,45 +117,17 @@ export interface PanelSpec {
   readonly icon: unknown;
 }
 
-export type EffectCleanup = () => unknown;
-export type EffectBody = EffectCleanup | Iterator<EffectCleanup | Promise<EffectCleanup>> | void;
-
-export interface SlotsLike {
-  inject(key: string, register: () => EffectCleanup | Promise<EffectCleanup>): EffectCleanup;
-  register(options: Readonly<Record<string, unknown>>, component: unknown): EffectCleanup;
-}
-
-export interface LocaleLike {
-  register(
-    namespace: string,
-    dictionaries: Readonly<Record<string, Readonly<Record<string, string>>>>,
-  ): EffectCleanup;
-  bind(namespace: string): (key: string, params?: Readonly<Record<string, unknown>>) => string;
-}
-
-export interface LayoutLike {
-  /** null 表示回到会话页（上游 ui-layout service.selectPanel 口径） */
-  selectPanel(panelId: string | null): void;
-}
-
-export interface RemoteAccessLike {
-  whenAccess(endpoint: string, body: () => Iterator<EffectCleanup | Promise<EffectCleanup>>): EffectCleanup;
-}
-
-export interface InjectHandle extends Promise<void> {
-  dispose(): Promise<void>;
-}
-
-/** 浏览器 Client 插件 ctx 的本地最小契约，形状对齐上游官方 seam。 */
-export interface ClientContextLike {
-  readonly slots: SlotsLike;
-  readonly locale: LocaleLike;
-  readonly layout: LayoutLike;
-  readonly remote: ClientRemoteLike;
-  readonly remoteAccess: RemoteAccessLike;
-  effect(body: () => EffectBody, label?: string): void;
-  inject(deps: readonly string[], callback: (ctx: ClientContextLike) => void): InjectHandle;
-}
+/** 官方 seam 形状统一由 contracts 拥有，本包只转发，避免两份定义漂移。 */
+export type {
+  ClientContextLike,
+  EffectBody,
+  EffectCleanup,
+  InjectHandle,
+  LayoutLike,
+  LocaleLike,
+  RemoteAccessLike,
+  SlotsLike,
+} from '@ontology-harness/contracts';
 
 /** 渲染层注入项：React、官方组件表与生成物 Remote contribution。 */
 export interface PanelDeps {

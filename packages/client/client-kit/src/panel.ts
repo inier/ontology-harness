@@ -89,7 +89,7 @@ export async function mountPanel(
   validatePanelSpec(spec);
   const unmountRemote = await ctx.remote.$mount(deps.contribution);
   const ui = ctx.inject(
-    ['slots', 'locale', 'layout', 'remoteAccess', `remote:${spec.namespace}`],
+    ['remote', 'slots', 'locale', 'layout', 'remoteAccess', `remote:${spec.namespace}`],
     (inner) => {
       registerPanelUi(inner, spec, deps);
     },
