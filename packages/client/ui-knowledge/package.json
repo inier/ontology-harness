@@ -24,6 +24,14 @@
       "platform": "web",
       "runtime": "client",
       "entry": "./dist/client.js",
+      "inject": [
+        "@deepseek-ai/dsh-api-remote-access",
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-sidebar"
+      ],
       "menus": ["menu-kb"],
       "screens": [
         "frmKbList",
@@ -50,6 +58,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@ontology-harness/client-kit": "workspace:*",
     "@ontology-harness/contracts": "workspace:*"
   },
   "devDependencies": {

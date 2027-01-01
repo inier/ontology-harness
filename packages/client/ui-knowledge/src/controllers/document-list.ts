@@ -1,7 +1,7 @@
 import {
   DOC_TYPES,
   type DocumentDetailView,
-  type KnowledgeClientGateway,
+  type KnowledgeClientGatewayPort,
   type KnowledgeDocumentView,
   type ParseDocumentView,
   type VoidDocumentResultView,
@@ -45,7 +45,7 @@ export interface DocumentListState {
  * 真实宿主可把执行环节交给 worker/调度器，本切片由界面显式驱动（无消息队列）。
  * 文件大小与正文是文件上传载荷，MU 未建模为界面元素，由 form 传入。
  */
-export function createDocumentListController(gateway: KnowledgeClientGateway) {
+export async function createDocumentListController(gateway: KnowledgeClientGatewayPort) {
   const screen = KB_DOCUMENT_LIST_SCREEN;
   let state: DocumentListState = {
     rows: [],
@@ -55,8 +55,8 @@ export function createDocumentListController(gateway: KnowledgeClientGateway) {
     totalPages: 0,
   };
 
-  function refresh(page = state.page, pageSize = state.pageSize): void {
-    const view = gateway.listDocuments({ page, pageSize });
+  async function refresh(page = state.page, pageSize = state.pageSize): Promise<void> {
+    const view = await gateway.listDocuments({ page, pageSize });
     state = { ...state, ...view };
   }
 
@@ -71,17 +71,17 @@ export function createDocumentListController(gateway: KnowledgeClientGateway) {
     return state.dialog;
   }
 
-  refresh();
+  await refresh();
 
   return {
     screen,
     state: (): DocumentListState => state,
     refresh,
-    gotoPage(page: number): void {
-      refresh(page);
+    async gotoPage(page: number): Promise<void> {
+      await refresh(page);
     },
-    setPageSize(pageSize: number): void {
-      refresh(1, pageSize);
+    async setPageSize(pageSize: number): Promise<void> {
+      await refresh(1, pageSize);
     },
     select(docCode: string | undefined): void {
       // 换行即撤销待确认态，避免确认态跟着选择漂移到另一行
@@ -100,13 +100,13 @@ export function createDocumentListController(gateway: KnowledgeClientGateway) {
       state = { ...state, dialog: undefined };
     },
     /** 本地读操作：查看文档详情（分块与解析任务），MU 未建模为操作点 */
-    loadDetail(): DocumentDetailView {
-      const detail = gateway.getDocumentDetail({ docCode: selectedDoc() });
+    async loadDetail(): Promise<DocumentDetailView> {
+      const detail = await gateway.getDocumentDetail({ docCode: selectedDoc() });
       state = { ...state, lastDetail: detail };
       return detail;
     },
-    invoke(actionId: string, form: Readonly<Record<string, unknown>> = {}): UiActionResult {
-      return runAction(gateway, screen.actions, actionId, () => {
+    async invoke(actionId: string, form: Readonly<Record<string, unknown>> = {}): Promise<UiActionResult> {
+      return runAction(gateway, screen.actions, actionId, async () => {
         switch (actionId) {
           case 'actDocUpload': {
             state = { ...state, dialog: { values: {} } };
@@ -123,7 +123,7 @@ export function createDocumentListController(gateway: KnowledgeClientGateway) {
               throw uiPrecondition('文件大小不能为空', { field: 'fileSizeKb' });
             }
             const dataSourceCode = optionalText(dialog.values, 'dataSourceCode');
-            const uploaded = gateway.uploadDocument({
+            const uploaded = await gateway.uploadDocument({
               kbCode,
               ...(dataSourceCode === undefined ? {} : { dataSourceCode }),
               docName,
@@ -134,7 +134,7 @@ export function createDocumentListController(gateway: KnowledgeClientGateway) {
               content: optionalText(form, 'content'),
             });
             state = { ...state, dialog: undefined, selectedDocCode: uploaded.document.docCode };
-            refresh();
+            await refresh();
             return {
               message: `知识文档已录入：${uploaded.document.docName}（${uploaded.document.docStatus}），知识库文档总数 ${uploaded.documentCount}`,
               data: uploaded,
@@ -142,10 +142,10 @@ export function createDocumentListController(gateway: KnowledgeClientGateway) {
           }
           case 'actDocParse': {
             const docCode = selectedDoc();
-            const queued = gateway.triggerParse({ docCode });
-            const parsed = gateway.runParseTask({ parseTaskId: queued.task.parseTaskId });
+            const queued = await gateway.triggerParse({ docCode });
+            const parsed = await gateway.runParseTask({ parseTaskId: queued.task.parseTaskId });
             state = { ...state, lastParse: parsed };
-            refresh();
+            await refresh();
             if (parsed.task.taskStatus === '失败') {
               return {
                 message: `解析失败：${parsed.document.docName}，原因 ${parsed.task.failureReason ?? parsed.document.parseFailureReason ?? '未记录'}`,
@@ -162,20 +162,20 @@ export function createDocumentListController(gateway: KnowledgeClientGateway) {
             if (state.voidConfirmDocCode !== docCode) {
               const current =
                 state.rows.find((row) => row.docCode === docCode) ??
-                gateway.getDocumentDetail({ docCode }).document;
+                (await gateway.getDocumentDetail({ docCode })).document;
               const message = `作废不可恢复：「${current.docName}」的向量索引与分块将被清理，其来源的本体对象/链接实例同步失效。请再次点击「作废」确认（V9 FUNC-29 操作步骤2）`;
               state = { ...state, voidConfirmDocCode: docCode, voidConfirmMessage: message };
               return { message };
             }
-            const queued = gateway.voidKnowledgeDocument({ docCode });
-            const cleaned = gateway.runVoidTask({ voidTaskId: queued.task.voidTaskId });
+            const queued = await gateway.voidKnowledgeDocument({ docCode });
+            const cleaned = await gateway.runVoidTask({ voidTaskId: queued.task.voidTaskId });
             state = {
               ...state,
               lastVoid: cleaned,
               voidConfirmDocCode: undefined,
               voidConfirmMessage: undefined,
             };
-            refresh();
+            await refresh();
             if (cleaned.task.taskStatus === '失败') {
               return {
                 message: `作废失败：${cleaned.document.docName}，原因 ${cleaned.task.failureReason ?? '未记录'}`,
@@ -195,4 +195,4 @@ export function createDocumentListController(gateway: KnowledgeClientGateway) {
   };
 }
 
-export type DocumentListController = ReturnType<typeof createDocumentListController>;
+export type DocumentListController = Awaited<ReturnType<typeof createDocumentListController>>;

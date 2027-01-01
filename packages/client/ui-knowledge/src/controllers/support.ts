@@ -3,8 +3,9 @@ import {
   ERROR_CODES,
   findBehavior,
   isDomainError,
+  type Awaitable,
   type ClientActionContribution,
-  type KnowledgeClientGateway,
+  type KnowledgeClientGatewayPort,
 } from '@ontology-harness/contracts';
 
 /**
@@ -109,7 +110,7 @@ export function requireEnum<T extends string>(
 
 /** 权限门禁：与 Host 守卫同文案（行为名逐字取自 yaml/m2 行为台账） */
 export function assertActionPermission(
-  gateway: KnowledgeClientGateway,
+  gateway: KnowledgeClientGatewayPort,
   action: ClientActionContribution,
 ): void {
   const granted = new Set(gateway.actor.permissions);
@@ -150,17 +151,20 @@ function actionOf(
   return found;
 }
 
-/** 行动点统一执行器：先定位操作点与权限门禁，再执行，失败转为可展示结果而不抛到界面外 */
-export function runAction(
-  gateway: KnowledgeClientGateway,
+/**
+ * 行动点统一执行器：先定位操作点与权限门禁，再执行，失败转为可展示结果而不抛到界面外。
+ * 网关端口放宽为 Awaitable（进程内同步 / 浏览器 Remote 异步都可），权限门禁与错误折叠顺序不变。
+ */
+export async function runAction(
+  gateway: KnowledgeClientGatewayPort,
   actions: readonly ClientActionContribution[],
   actionId: string,
-  work: () => { message: string; data?: unknown },
-): UiActionResult {
+  work: () => Awaitable<{ message: string; data?: unknown }>,
+): Promise<UiActionResult> {
   try {
     const action = actionOf(actions, actionId);
     assertActionPermission(gateway, action);
-    const { message, data } = work();
+    const { message, data } = await work();
     return { actionId, ok: true, message, data };
   } catch (error) {
     return failureOf(actionId, error);

@@ -6,7 +6,7 @@ import {
   type DocType,
   type KbSearchHitView,
   type KbSearchView,
-  type KnowledgeClientGateway,
+  type KnowledgeClientGatewayPort,
   type ProvenanceCompleteness,
   type RetrievalMode,
 } from '@ontology-harness/contracts';
@@ -69,7 +69,7 @@ export interface SearchTestState {
 const MAX_TOP_K = 50;
 
 /** S09 知识检索测试：1 个行动点（FUNC-11），条件、返回条数与本地分页为界面操作 */
-export function createSearchTestController(gateway: KnowledgeClientGateway) {
+export async function createSearchTestController(gateway: KnowledgeClientGatewayPort) {
   const screen = KB_SEARCH_TEST_SCREEN;
   let state: SearchTestState = {
     graphEnhanced: false,
@@ -133,13 +133,13 @@ export function createSearchTestController(gateway: KnowledgeClientGateway) {
     setPageSize(pageSize: number): void {
       applyResult(lastResult(), 1, pageSize);
     },
-    invoke(actionId: string): UiActionResult {
-      return runAction(gateway, screen.actions, actionId, () => {
+    async invoke(actionId: string): Promise<UiActionResult> {
+      return runAction(gateway, screen.actions, actionId, async () => {
         switch (actionId) {
           case 'actKbSearch': {
             const kbCode = requireSelection(state.kbCode, '请先选择知识库');
             const keyword = requireText({ keyword: state.keyword }, 'keyword', '检索关键词不能为空');
-            const view = gateway.searchKnowledge({
+            const view = await gateway.searchKnowledge({
               kbCode,
               keyword,
               ...(state.docType === undefined ? {} : { docType: state.docType }),
@@ -161,4 +161,4 @@ export function createSearchTestController(gateway: KnowledgeClientGateway) {
   };
 }
 
-export type SearchTestController = ReturnType<typeof createSearchTestController>;
+export type SearchTestController = Awaited<ReturnType<typeof createSearchTestController>>;
