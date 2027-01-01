@@ -7,6 +7,8 @@ import {
   permissionsOfRoles,
   type AssetExportView,
   type AssetQueryView,
+  type ImportYamlView,
+  type OntologyClientGatewayPort,
   type OntologyModelView,
   type PublishModelView,
 } from '@ontology-harness/contracts';
@@ -417,62 +419,72 @@ describe('渲染产物取自真实 Host 状态', () => {
 });
 
 /**
- * 唯一一条面板页端到端：真实 createPanelPage + 真实适配器/控制器 + 真实 Host OntologyApi。
+ * 真实面板页夹具：真实 createPanelPage + 真实适配器/控制器；网关由调用方传入，
+ * 因此既可接进程内 Host 适配器，也可接延迟包装以观察在途行为。
+ */
+function mountOntologyPanel(gateway: OntologyClientGatewayPort, ui: OntologyUiController) {
+  const panel: PanelSpec = {
+    panelId: 'ontology',
+    order: ONTOLOGY_PANEL_ORDER,
+    namespace: ONTOLOGY_REMOTE_NAMESPACE,
+    localeNamespace: 'ontology.ui',
+    dictionaries: panelDictionaries('本体建模', 'Ontology'),
+    labelKey: 'panel.label',
+    accessEndpoint: 'ontology/listModels',
+    hashPrefix: '/ontology',
+    menu: ONTOLOGY_MENU,
+    screens: ONTOLOGY_SCREENS,
+    adapters: createOntologyScreenAdapters(gateway, ui),
+    actionIdOfElement,
+    isLocalElement,
+    contextKeys: ONTOLOGY_CONTEXT_KEYS,
+    contextOf: ontologyContextOf,
+    actionDialogs: ONTOLOGY_ACTION_DIALOGS,
+    actionInputs: ontologyActionInputs,
+    icon: {},
+  };
+  const panelStore = createPanelStore(panel);
+  const runtime = createFakeClientRuntime({ 'ontology/listModels': true });
+  runtime.ctx.locale.register(panel.localeNamespace, panel.dictionaries);
+  const written: string[] = [];
+  const hashHost = {
+    location: { hash: '' },
+    history: {
+      replaceState(_data: unknown, _unused: string, url?: string | null) {
+        written.push(String(url));
+      },
+    },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  const { react, mount } = createTestReact();
+  const renderer = mount(createPanelPage({
+    react,
+    kit: fakeComponentKit,
+    contribution: {},
+    panel,
+    ctx: runtime.ctx,
+    store: panelStore,
+    hashHost,
+  }));
+  const click = (predicate: (node: RecordedNode) => boolean): void => {
+    const node = collectNodes(renderer.tree(), predicate)[0];
+    if (node === undefined) throw new Error('未找到要点击的节点');
+    (node.props['onClick'] as () => void)();
+  };
+  return { panelStore, renderer, written, click };
+}
+
+/**
+ * 面板页端到端：真实 createPanelPage + 真实适配器/控制器 + 真实 Host OntologyApi。
  * 发布入参没有可写 MU 元素，只能走面板层弹窗，故本用例同时覆盖弹窗的缺必填与 Host 拒绝两条保留路径。
+ * 证明力边界：源码级端到端（vitest 别名指向 src），不是 dist 产物或真机平台验收证据。
  */
 describe('真实面板页 ↔ 面板层弹窗 ↔ 真实 Host 端到端', () => {
   it('S01 选中行带入 S02：缺必填就地提示、Host 拒绝保留已填值，补齐后发布并在 S03 回读', async () => {
     const { store, gateway, ui } = await fixture();
     const modelCode = await publishThroughUi(ui);
-    const panel: PanelSpec = {
-      panelId: 'ontology',
-      order: ONTOLOGY_PANEL_ORDER,
-      namespace: ONTOLOGY_REMOTE_NAMESPACE,
-      localeNamespace: 'ontology.ui',
-      dictionaries: panelDictionaries('本体建模', 'Ontology'),
-      labelKey: 'panel.label',
-      accessEndpoint: 'ontology/listModels',
-      hashPrefix: '/ontology',
-      menu: ONTOLOGY_MENU,
-      screens: ONTOLOGY_SCREENS,
-      adapters: createOntologyScreenAdapters(gateway, ui),
-      actionIdOfElement,
-      isLocalElement,
-      contextKeys: ONTOLOGY_CONTEXT_KEYS,
-      contextOf: ontologyContextOf,
-      actionDialogs: ONTOLOGY_ACTION_DIALOGS,
-      actionInputs: ontologyActionInputs,
-      icon: {},
-    };
-    const panelStore = createPanelStore(panel);
-    const runtime = createFakeClientRuntime({ 'ontology/listModels': true });
-    runtime.ctx.locale.register(panel.localeNamespace, panel.dictionaries);
-    const written: string[] = [];
-    const hashHost = {
-      location: { hash: '' },
-      history: {
-        replaceState(_data: unknown, _unused: string, url?: string | null) {
-          written.push(String(url));
-        },
-      },
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    };
-    const { react, mount } = createTestReact();
-    const renderer = mount(createPanelPage({
-      react,
-      kit: fakeComponentKit,
-      contribution: {},
-      panel,
-      ctx: runtime.ctx,
-      store: panelStore,
-      hashHost,
-    }));
-    const click = (predicate: (node: RecordedNode) => boolean): void => {
-      const node = collectNodes(renderer.tree(), predicate)[0];
-      if (node === undefined) throw new Error('未找到要点击的节点');
-      (node.props['onClick'] as () => void)();
-    };
+    const { panelStore, renderer, written, click } = mountOntologyPanel(gateway, ui);
     const dialogs = () => collectNodes(renderer.tree(), (node) => node.props['data-action-dialog-for'] === 'actElementPublish');
     const dialogErrors = () => collectNodes(renderer.tree(), (node) => node.props['data-action-dialog-error'] === 'true');
     const versionInput = () => collectNodes(renderer.tree(), (node) => node.type === 'Input' && node.props['data-binding'] === 'releaseVersionNo')[0];
@@ -534,6 +546,87 @@ describe('真实面板页 ↔ 面板层弹窗 ↔ 真实 Host 端到端', () => 
     const releaseRows = collectNodes(renderer.tree(), (node) => node.type === 'tr' && node.props['data-row-index'] !== undefined);
     expect(releaseRows).toHaveLength(2);
     expect(releaseRows.map((node) => nodeText(node)).join('|')).toContain('v2.0');
+    renderer.unmount();
+  });
+});
+
+/**
+ * CR-11 数据层幂等：把网关 importYaml 挂成未决，在途连点提交后断言 Host 只新建一个模型。
+ * 导入弹窗只收 yamlText，modelCode 缺省 ⇒ Host 走 createModel 新建草稿，正是评审指出的重复建模路径。
+ * 注意 Host assertModelNameUnique 会拒掉同名第二次导入，故「模型数不增」单独看是空断言；
+ * 这里同时钉住 Host 导入事务次数与结果通道原文——无守卫时第二次事务会失败并把成功提示覆盖成违约提示。
+ * 同为源码级端到端（别名指向 src），非 dist/真机平台验收证据。
+ */
+describe('面板层弹窗在途重复提交的数据层幂等（CR-11）', () => {
+  const importYamlOf = (modelName: string): string =>
+    `model:\n  modelName: "${modelName}"\n  businessDomain: "供应链"\nelementDefinitions: []`;
+
+  it('S01 导入在途连点提交只发起一次 Host 导入、只新建一个模型，收敛后再导入才追加', async () => {
+    const store = createMemoryStore();
+    const real = createOntologyClientGateway(new OntologyApi(store), ACTOR);
+    let importCalls = 0;
+    let release: (() => void) | undefined;
+    const gateway: OntologyClientGatewayPort = {
+      ...real,
+      importYaml: (input) => {
+        importCalls += 1;
+        return new Promise<ImportYamlView>((resolve) => {
+          release = () => { resolve(real.importYaml(input)); };
+        });
+      },
+    };
+    const ui = await createOntologyUiController(gateway);
+    const { renderer, click } = mountOntologyPanel(gateway, ui);
+    const submitButton = (node: RecordedNode) => node.props['data-action-dialog-submit'] === 'true';
+    const dialogs = () => collectNodes(renderer.tree(), (node) => node.props['data-action-dialog-for'] === 'actOntoModelImport');
+    const openImport = async (modelName: string): Promise<void> => {
+      click((node) => node.type === 'Button' && node.props['data-element-id'] === 'btnImport');
+      await renderer.settle();
+      const upload = collectNodes(renderer.tree(), (node) => node.props['data-upload-for'] === 'actOntoModelImport:yamlText')[0];
+      if (upload === undefined) throw new Error('未找到导入上传控件');
+      (upload.props['onChange'] as (event: { target: { files: { text(): Promise<string> }[] } }) => void)({
+        target: { files: [{ text: async () => importYamlOf(modelName) }] },
+      });
+      await renderer.settle();
+    };
+    const settleImport = async (): Promise<void> => {
+      if (release === undefined) throw new Error('导入尚未发起，无可收敛的在途调用');
+      release();
+      await renderer.settle();
+    };
+
+    await renderer.settle();
+    expect(store.models.list()).toHaveLength(0);
+    await openImport('供应链本体');
+    expect(dialogs()).toHaveLength(1);
+
+    // 同一 tick 连点两次：守卫同步生效，Host 只收到一次导入事务
+    const submit = collectNodes(renderer.tree(), submitButton)[0]?.props['onClick'] as () => void;
+    submit();
+    submit();
+    expect(importCalls).toBe(1);
+    await renderer.settle();
+    expect(collectNodes(renderer.tree(), submitButton)[0]?.props['disabled']).toBe(true);
+    click(submitButton);
+    await renderer.settle();
+    expect(importCalls).toBe(1);
+    expect(store.models.list()).toHaveLength(0);
+
+    await settleImport();
+    expect(importCalls).toBe(1);
+    expect(store.models.list()).toHaveLength(1);
+    expect(store.models.list()[0]?.modelName).toBe('供应链本体');
+    expect(dialogs()).toHaveLength(0);
+    expect(nodeText(collectNodes(renderer.tree(), (node) => node.props['data-result'] === 'ok')[0])).toBe('已导入本体定义（新建草稿），元素 0 个');
+    expect(collectNodes(renderer.tree(), (node) => node.props['data-result'] === 'failed')).toHaveLength(0);
+
+    // 收敛后守卫复位：再导入一次才真的追加第二个模型
+    await openImport('供应链本体二');
+    click(submitButton);
+    await renderer.settle();
+    expect(importCalls).toBe(2);
+    await settleImport();
+    expect(store.models.list()).toHaveLength(2);
     renderer.unmount();
   });
 });
