@@ -182,7 +182,11 @@ describe('diffElementDefinitions 四类变更口径', () => {
 
   it('计数与摘要覆盖四类变更且格式固定', () => {
     const changes = diffElementDefinitions(
-      [element('函数', 'oldLabel'), element('接口', 'ISupplier')],
+      [
+        element('函数', 'oldLabel'),
+        element('接口', 'ISupplier'),
+        element('对象类型', 'Supplier'),
+      ],
       [
         element('函数', 'newLabel', { evolution: { aliases: ['oldLabel'] } }),
         element('接口', 'ISupplier', { evolution: { deprecated: true } }),
@@ -190,8 +194,8 @@ describe('diffElementDefinitions 四类变更口径', () => {
         element('对象类型', 'Supplier', { elementName: '改名' }),
       ],
     );
-    expect(changeCountsOf(changes)).toEqual({ 新增: 1, 修改: 0, 废弃: 1, 重命名: 1 });
-    expect(diffSummaryOf(changes)).toBe('共 3 项变更：新增 1、修改 0、废弃 1、重命名 1');
+    expect(changeCountsOf(changes)).toEqual({ 新增: 1, 修改: 1, 废弃: 1, 重命名: 1 });
+    expect(diffSummaryOf(changes)).toBe('共 4 项变更：新增 1、修改 1、废弃 1、重命名 1');
     expect(diffSummaryOf([])).toBe('共 0 项变更：新增 0、修改 0、废弃 0、重命名 0');
     expect(changeCountsOf([])).toEqual({ 新增: 0, 修改: 0, 废弃: 0, 重命名: 0 });
   });

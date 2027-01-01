@@ -166,7 +166,7 @@ export function createEvolutionSupplementController(gateway: OntologyEvolutionCl
             elementKey: state.elementKey ?? '',
             ...state.evolutionValues,
           },
-          rows: state.marks,
+          rows: state.marks.map((row) => ({ ...row })),
         };
       case 'supOntoArtifact': {
         const artifact = state.artifact;
@@ -222,9 +222,9 @@ export function createEvolutionSupplementController(gateway: OntologyEvolutionCl
               ...item,
               ontologyEnabled: item.ontologyEnabled ? '启用' : '停用',
             })),
-            grdImpactInstances: impact?.instanceUsage ?? [],
-            grdImpactApps: impact?.agentApps ?? [],
-            grdImpactSuggestions: impact?.suggestions ?? [],
+            grdImpactInstances: (impact?.instanceUsage ?? []).map((item) => ({ ...item })),
+            grdImpactApps: (impact?.agentApps ?? []).map((item) => ({ ...item })),
+            grdImpactSuggestions: (impact?.suggestions ?? []).map((item) => ({ ...item })),
           },
         };
       }
@@ -260,21 +260,20 @@ export function createEvolutionSupplementController(gateway: OntologyEvolutionCl
       const supplement = ONTOLOGY_EVOLUTION_SUPPLEMENTS.find((item) =>
         item.actions.some((action) => action.actionId === actionId),
       );
-      if (!supplement) {
-        throw uiPrecondition('操作点未在增补区实现', { actionId });
-      }
       const result = runActionWithPermissions(
         gateway.actor.permissions,
-        supplement.actions,
+        supplement?.actions ?? [],
         actionId,
         () => {
           switch (actionId) {
             case 'actOntoEvolutionSave': {
               const modelCode = requireModelCode(form);
               const values: Record<string, unknown> = { ...state.evolutionValues, ...form };
-              const elementType = elementTypeOf(
-                optionalText(values, 'elementType') ?? state.elementType ?? '',
-              );
+              const requestedType = optionalText(values, 'elementType') ?? state.elementType;
+              if (requestedType === undefined) {
+                throw uiPrecondition('请选择要维护演化标记的元素', { field: 'elementKey' });
+              }
+              const elementType = elementTypeOf(requestedType);
               const elementKey =
                 optionalText(values, 'elementKey') ??
                 (state.elementType === elementType ? state.elementKey : undefined);

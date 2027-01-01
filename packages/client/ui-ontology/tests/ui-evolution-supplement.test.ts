@@ -270,9 +270,13 @@ describe('SUPP-D1-EVO 界面增补契约', () => {
     }
     expect(supplementActionIdOfElement('supOntoEvolution', 'txtAliases')).toBeUndefined();
     expect(supplementActionIdOfElement('supUnknown', 'btnEvolutionSave')).toBeUndefined();
-    expect(
-      ONTOLOGY_EVOLUTION_SUPPLEMENTS.flatMap((item) => item.actions.map((action) => action.actionId)),
-    ).toEqual(ONTOLOGY_EVOLUTION_ACTIONS.map((action) => action.actionId));
+    const reachable = ONTOLOGY_EVOLUTION_SUPPLEMENTS.flatMap((item) =>
+      item.actions.map((action) => action.actionId),
+    );
+    expect(reachable).toHaveLength(ONTOLOGY_EVOLUTION_ACTIONS.length);
+    expect(new Set(reachable)).toEqual(
+      new Set(ONTOLOGY_EVOLUTION_ACTIONS.map((action) => action.actionId)),
+    );
   });
 
   it('插件清单与 package.json 的 dsh.client.supplements 逐字一致', () => {
@@ -442,9 +446,10 @@ describe('演化增补控制器', () => {
       '元素类型取值不在模型枚举范围内',
     );
     expect(controller.invoke('actOntoReleaseDiff', {}).message).toBe('请选择起始发布版本');
+    expect(controller.invoke('actOntoImpactAnalyze', {}).message).toBe('请选择起始发布版本');
     controller.selectReleasePair('REL_1', '');
     expect(controller.invoke('actOntoReleaseDiff', {}).message).toBe('请选择目标发布版本');
-    expect(controller.invoke('actOntoImpactAnalyze', {}).message).toBe('请选择起始发布版本');
+    expect(controller.invoke('actOntoImpactAnalyze', {}).message).toBe('请选择目标发布版本');
     expect(fake.calls).toEqual([]);
   });
 
