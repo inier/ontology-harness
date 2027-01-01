@@ -63,12 +63,15 @@ function fullEvidence() {
   return evidence;
 }
 
-function harness({ text = JSON.stringify(fullEvidence()), evidenceFile = 'evidence/nav.json', argv = ['node', 'nav-lifecycle.mjs'], read }: {
+function harness(options: {
   text?: string;
   evidenceFile?: string;
   argv?: string[];
   read?: (file: string, encoding: string) => string;
 } = {}) {
+  const { text = JSON.stringify(fullEvidence()), argv = ['node', 'nav-lifecycle.mjs'], read } = options;
+  // 显式传 undefined 表示「未给 evidenceFile」，不能被解构默认值顶掉。
+  const evidenceFile = 'evidenceFile' in options ? options.evidenceFile : 'evidence/nav.json';
   const { lines, log } = collector();
   const written: Record<string, string> = {};
   const mkdir = vi.fn();

@@ -40,6 +40,7 @@ describe('Remote 网关适配器：成功分支取 value', () => {
     const { remote } = setup();
     const gateway = await createOntologyRemoteGateway(createFakeClientRemote(remote.namespace));
     const created = await gateway.createModel({ modelName: '供应商本体', businessDomain: '供应链' });
+    await gateway.listModels({ page: 1, pageSize: 20 });
     await gateway.getModelDetail({ modelCode: created.modelCode });
     await gateway.updateModel({ modelCode: created.modelCode, modelName: '供应商本体V2', businessDomain: '供应链' });
     await gateway.saveElements({
@@ -49,13 +50,14 @@ describe('Remote 网关适配器：成功分支取 value', () => {
         { elementType: '对象类型', elementKey: 'Supplier', elementName: '供应商', definitionContent: '供应商对象类型', enabledStatus: '启用' },
       ],
     });
-    await gateway.importYaml({ modelCode: created.modelCode, yamlText: YAML_WITH_ONE_ELEMENT });
     await gateway.validateModel({ modelCode: created.modelCode });
     await gateway.publishModel({ modelCode: created.modelCode, releaseVersionNo: 'V1.0.0' });
     const releases = await gateway.listReleases({ page: 1, pageSize: 20 });
     const releaseCode = releases.rows[0]?.releaseCode ?? '';
     await gateway.transitionRelease({ releaseCode, action: '下线' });
     await gateway.exportYaml({ modelCode: created.modelCode, source: '草稿定义' });
+    // 覆盖导入在替身里清空元素定义，放在发布之后，避免抹掉发布准入所需的元素与校验结论。
+    await gateway.importYaml({ modelCode: created.modelCode, yamlText: YAML_WITH_ONE_ELEMENT });
     await gateway.queryAssetList({ page: 1, pageSize: 20 });
     await gateway.exportAssetList({ format: 'CSV' });
     await gateway.archiveModel({ modelCode: created.modelCode });

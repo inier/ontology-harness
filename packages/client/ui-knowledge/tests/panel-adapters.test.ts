@@ -250,7 +250,7 @@ describe('S08 知识库查询适配器', () => {
     adapter.setField('format', 'CSV');
     expect(controller.docQuery.state().exportFormat).toBe('CSV');
     adapter.setField('docStatus', '已索引');
-    expect(controller.docQuery.state().conditions.docStatus).toBe('已索引');
+    expect(controller.docQuery.state().conditions.docStatus).toEqual(['已索引']);
     const result = await adapter.invoke('actDocQueryExport');
     expect(result.message).toBe('已导出 1 行（CSV）：kb-document-index-status.csv');
   });
