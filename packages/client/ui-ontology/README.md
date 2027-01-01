@@ -178,6 +178,8 @@ S02 保存要求从表至少一行（由增加行/表格内编辑保证）。S04
 真实 Host↔Client 链路集成与 21 行动点端到端演示位于组合包
 `@ontology-harness/ontology-harness-bundle`（`pnpm demo:ui`）；本包单测使用
 `tests/fake-gateway.ts` 桩，以保持只依赖契约的分层约束。
+组合包里面板页端到端用例走 vitest 别名指向 **`src` 而非 `dist`**、react/组件表/运行时为替身，
+属**源码级端到端，非 dist/真机**平台验收证据。
 
 ```bash
 pnpm --filter @ontology-harness/ui-ontology test
