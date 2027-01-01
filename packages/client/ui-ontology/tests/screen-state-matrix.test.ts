@@ -19,13 +19,18 @@ import {
 import {
   collectNodes,
   fakeComponentKit,
+  nodeText,
   recordingCreateElement,
 } from '@ontology-harness/client-kit/testing';
-import { createOntologyUiController, type OntologyUiController } from '../src/controllers/index.js';
+import { createOntologyUiController } from '../src/controllers/index.js';
 import { createOntologyScreenAdapters } from '../src/panel/adapters.js';
 import { ONTOLOGY_MENU } from '../src/menus.js';
 import { ONTOLOGY_SCREENS, ONTOLOGY_PANEL_ORDER } from '../src/client.js';
 import { actionIdOfElement, isLocalElement } from '../src/screens/action-bindings.js';
+import { ontologyActionInputs } from '../src/screens/action-inputs.js';
+import { ONTOLOGY_ACTION_DIALOGS } from '../src/panel/action-dialogs.js';
+import { ONTOLOGY_CONTEXT_KEYS, ontologyContextOf } from '../src/panel/context.js';
+import { ELEMENT_EDIT_MODEL_REQUIRED } from '../src/panel/adapters.js';
 import { createFakeGateway, FULL_PERMISSIONS, type FakeGateway } from './fake-gateway.js';
 
 /**
@@ -63,12 +68,26 @@ function seedAssets(fake: FakeGateway): void {
   fake.gateway.createModel({ modelName: '客户本体', businessDomain: '销售域' });
 }
 
+type AdapterOf = (screenId: string) => ScreenAdapter;
+
 interface ScreenCase {
   readonly screenId: string;
   readonly failMethod: string;
   readonly failMessage: string;
-  readonly prepare: (fake: FakeGateway, ui: OntologyUiController) => Promise<void>;
+  readonly prepare: (fake: FakeGateway, of: AdapterOf) => Promise<void>;
   readonly populate: (adapter: ScreenAdapter) => Promise<unknown>;
+  /** 空态种子：缺省不种子；S02 的空态必须是「已选模型但零元素」，未选模型属引导态另案由 */
+  readonly prepareEmpty?: (fake: FakeGateway, of: AdapterOf) => Promise<void>;
+}
+
+/** S02 的模型上下文只能走真实界面路径：S01 取数 → 选中行 → contextOf → S02 activate */
+async function selectModelThroughUi(of: AdapterOf, modelCode: string): Promise<void> {
+  const list = of('frmOntologyModelList');
+  await list.refresh();
+  list.select(modelCode);
+  const context = ontologyContextOf('frmOntologyModelList', list.view());
+  expect(context).toEqual({ modelCode });
+  await of('frmOntologyElementEdit').activate?.(context ?? {});
 }
 
 const CASES: readonly ScreenCase[] = [
@@ -83,8 +102,12 @@ const CASES: readonly ScreenCase[] = [
     screenId: 'frmOntologyElementEdit',
     failMethod: 'getModelDetail',
     failMessage: '本体模型不存在或已删除',
-    prepare: async (fake, ui) => { await ui.elementEdit.load(seedDraft(fake).modelCode); },
+    prepare: async (fake, of) => { await selectModelThroughUi(of, seedDraft(fake).modelCode); },
     populate: (adapter) => adapter.refresh(),
+    prepareEmpty: async (fake, of) => {
+      const bare = fake.gateway.createModel({ modelName: '空壳本体', businessDomain: '供应链' });
+      await selectModelThroughUi(of, bare.modelCode);
+    },
   },
   {
     screenId: 'frmOntologyReleaseList',
@@ -116,6 +139,10 @@ function handlers(): RenderHandlers & { calls: string[] } {
     addRow: noop,
     deleteRow: noop,
     closeDialog: noop,
+    setActionDialogValue: noop,
+    submitActionDialog: noop,
+    closeActionDialog: noop,
+    uploadFailed: noop,
     refresh: () => { calls.push('refresh'); },
     setPage: noop,
     openPopup: noop,
@@ -141,6 +168,10 @@ async function setup() {
     adapters,
     actionIdOfElement,
     isLocalElement,
+    contextKeys: ONTOLOGY_CONTEXT_KEYS,
+    contextOf: ontologyContextOf,
+    actionDialogs: ONTOLOGY_ACTION_DIALOGS,
+    actionInputs: ontologyActionInputs,
     icon: {},
   };
   const store = createPanelStore(panel);
@@ -199,7 +230,7 @@ describe('S01~S04 四态矩阵：每屏四态齐备', () => {
       // ready：真实种子数据 + 真实取数，表格出行且区域齐备
       const ready = await setup();
       ready.store.select(item.screenId);
-      await item.prepare(ready.fake, ready.ui);
+      await item.prepare(ready.fake, ready.of);
       ready.store.beginLoad();
       await item.populate(ready.of(item.screenId));
       ready.store.endLoad();
@@ -216,6 +247,7 @@ describe('S01~S04 四态矩阵：每屏四态齐备', () => {
       // empty：无种子数据，取数成功但零行
       const empty = await setup();
       empty.store.select(item.screenId);
+      await item.prepareEmpty?.(empty.fake, empty.of);
       empty.store.beginLoad();
       await item.populate(empty.of(item.screenId));
       empty.store.endLoad();
@@ -224,12 +256,14 @@ describe('S01~S04 四态矩阵：每屏四态齐备', () => {
       const emptyTree = empty.render(item.screenId).tree;
       expect(stateNodes(emptyTree, 'empty')).toHaveLength(1);
       expect(rowsOf(emptyTree)).toHaveLength(0);
+      // 空态是「取数成功但零行」，不得混入未选定上下文的引导文案
+      expect(collectNodes(emptyTree, (node) => node.props['data-guidance'] !== undefined)).toHaveLength(0);
       covered.push(`${item.screenId}:empty`);
 
       // error：Host 抛中文 DomainError，四态壳原文透出且重试接回 refresh
       const failing = await setup();
       failing.store.select(item.screenId);
-      await item.prepare(failing.fake, failing.ui);
+      await item.prepare(failing.fake, failing.of);
       failing.fake.failOn(item.failMethod, new DomainError(ERROR_CODES.PERMISSION_DENIED, item.failMessage));
       failing.store.beginLoad();
       await expect(failing.of(item.screenId).refresh()).rejects.toMatchObject({ message: item.failMessage });
@@ -277,5 +311,77 @@ describe('四态矩阵：状态迁移与切屏回落', () => {
     const switched = render('frmOntologyReleaseList').tree;
     expect(collectNodes(switched, (node) => node.props['data-message'] === 'true')).toHaveLength(0);
     expect(store.error()).toBeUndefined();
+  });
+});
+describe('S02 引导态与跨屏上下文（未选模型 ≠ 零元素）', () => {
+  it('未选模型：状态仍是 empty，但呈现引导文案与后续动作提示，且不取数不报错', async () => {
+    const { store, of, render } = await setup();
+    const adapter = of('frmOntologyElementEdit');
+    store.select('frmOntologyElementEdit');
+    store.beginLoad();
+    await adapter.activate?.({});
+    await adapter.refresh();
+    store.endLoad();
+    expect(store.error()).toBeUndefined();
+    const view = adapter.view();
+    expect(view.rows).toHaveLength(0);
+    expect(view.guidance).toEqual({ code: 'model-required', message: ELEMENT_EDIT_MODEL_REQUIRED });
+    expect(panelStatus(store, view.rows.length)).toBe('empty');
+    const tree = render('frmOntologyElementEdit').tree;
+    const guidance = collectNodes(tree, (node) => node.props['data-guidance'] !== undefined);
+    expect(guidance).toHaveLength(1);
+    expect(guidance[0]?.props['data-guidance']).toBe('model-required');
+    expect(guidance[0]?.props['data-status']).toBe('empty');
+    expect(nodeText(guidance[0])).toContain(ELEMENT_EDIT_MODEL_REQUIRED);
+    expect(nodeText(guidance[0])).toContain('请先在上一屏选中一行，再回到本屏维护。');
+    expect(stateNodes(tree, 'error')).toHaveLength(0);
+  });
+
+  it('S01 选中行经 contextOf 进入 store，S02 按上下文装载后引导态消失', async () => {
+    const { fake, panel, store, of, render } = await setup();
+    const model = seedDraft(fake);
+    const list = of('frmOntologyModelList');
+    store.select('frmOntologyModelList');
+    await list.refresh();
+    expect(store.context()).toEqual({});
+
+    list.select(model.modelCode);
+    const contributed = panel.contextOf?.('frmOntologyModelList', list.view());
+    expect(contributed).toEqual({ modelCode: model.modelCode });
+    store.setContext(contributed ?? {});
+    expect(store.context()).toEqual({ modelCode: model.modelCode });
+
+    store.select('frmOntologyElementEdit');
+    const edit = of('frmOntologyElementEdit');
+    await edit.activate?.(store.context());
+    await edit.refresh();
+    const view = edit.view();
+    expect(view.guidance).toBeUndefined();
+    expect(view.rows.length).toBe(1);
+    expect(view.form['modelName']).toBe('供应商本体');
+    expect(collectNodes(render('frmOntologyElementEdit').tree, (node) => node.props['data-guidance'] !== undefined)).toHaveLength(0);
+  });
+
+  it('S03/S04 选中行不贡献模型上下文：既有值保留，不被发布版本键污染', async () => {
+    const { fake, panel, store, of } = await setup();
+    const published = seedPublished(fake);
+    store.setContext({ modelCode: published.model.modelCode });
+    const releases = of('frmOntologyReleaseList');
+    await releases.refresh();
+    releases.select(published.release.releaseCode);
+    expect(panel.contextOf?.('frmOntologyReleaseList', releases.view())).toBeUndefined();
+    const query = of('frmOntologyQuery');
+    await query.invoke('actOntoQuery');
+    expect(panel.contextOf?.('frmOntologyQuery', query.view())).toBeUndefined();
+    expect(store.context()).toEqual({ modelCode: published.model.modelCode });
+  });
+
+  it('S01 尚无选中行时不贡献上下文：S02 保持引导态而不是空上下文装载', async () => {
+    const { fake, panel, of } = await setup();
+    seedDraft(fake);
+    const list = of('frmOntologyModelList');
+    await list.refresh();
+    expect(list.view().selectedKey).toBeUndefined();
+    expect(panel.contextOf?.('frmOntologyModelList', list.view())).toBeUndefined();
   });
 });

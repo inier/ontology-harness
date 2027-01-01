@@ -4,6 +4,15 @@ import { createOntologyRemoteGateway } from '../src/remote/gateway.js';
 import { createFakeGateway, FULL_PERMISSIONS, YAML_WITH_ONE_ELEMENT } from './fake-gateway.js';
 import { createFakeClientRemote, createFakeRemoteNamespace } from './fake-remote.js';
 
+/** 端口全量方法名（actor + 15 个业务方法）：两个用例的方法集合并起来必须恰好等于它 */
+const PORT_METHODS: readonly string[] = [
+  'actor', 'listModels', 'getModelDetail', 'listReleases', 'createModel', 'updateModel',
+  'saveElements', 'validateModel', 'publishModel', 'archiveModel', 'transitionRelease',
+  'deleteDraft', 'importYaml', 'exportYaml', 'queryAssetList', 'exportAssetList',
+];
+/** 覆盖导入会清空元素定义，与发布准入互斥，单独用独立夹具核对 */
+const IMPORT_METHOD = 'importYaml';
+
 function setup() {
   const fake = createFakeGateway({ permissions: FULL_PERMISSIONS });
   const remote = createFakeRemoteNamespace(fake.gateway);
@@ -36,7 +45,7 @@ describe('Remote 网关适配器：成功分支取 value', () => {
     expect(fake.calls).toContain('listModels');
   });
 
-  it('15 个方法全部按端口名转发且入参透传', async () => {
+  it('除覆盖导入外的 14 个业务方法与 actor 全部按端口名转发且入参透传', async () => {
     const { remote } = setup();
     const gateway = await createOntologyRemoteGateway(createFakeClientRemote(remote.namespace));
     const created = await gateway.createModel({ modelName: '供应商本体', businessDomain: '供应链' });
@@ -56,23 +65,34 @@ describe('Remote 网关适配器：成功分支取 value', () => {
     const releaseCode = releases.rows[0]?.releaseCode ?? '';
     await gateway.transitionRelease({ releaseCode, action: '下线' });
     await gateway.exportYaml({ modelCode: created.modelCode, source: '草稿定义' });
-    // 覆盖导入在替身里清空元素定义，放在发布之后，避免抹掉发布准入所需的元素与校验结论。
-    await gateway.importYaml({ modelCode: created.modelCode, yamlText: YAML_WITH_ONE_ELEMENT });
     await gateway.queryAssetList({ page: 1, pageSize: 20 });
     await gateway.exportAssetList({ format: 'CSV' });
     await gateway.archiveModel({ modelCode: created.modelCode });
     const draft = await gateway.createModel({ modelName: '临时草稿', businessDomain: '供应链' });
     await gateway.deleteDraft({ modelCode: draft.modelCode });
-    const methods = new Set(remote.inputs.map((entry) => entry.method));
-    for (const name of [
-      'actor', 'listModels', 'getModelDetail', 'listReleases', 'createModel', 'updateModel',
-      'saveElements', 'validateModel', 'publishModel', 'archiveModel', 'transitionRelease',
-      'deleteDraft', 'importYaml', 'exportYaml', 'queryAssetList', 'exportAssetList',
-    ]) {
-      expect(methods.has(name), name).toBe(true);
-    }
+    const methods = [...new Set(remote.inputs.map((entry) => entry.method))];
+    expect(methods.sort()).toEqual(PORT_METHODS.filter((name) => name !== IMPORT_METHOD).sort());
     const publishInput = remote.inputs.find((entry) => entry.method === 'publishModel');
     expect(publishInput?.input).toEqual({ modelCode: created.modelCode, releaseVersionNo: 'V1.0.0' });
+  });
+
+  it('覆盖导入用独立夹具核对：入参透传且清空草稿元素，不与发布准入串味', async () => {
+    const { fake, remote } = setup();
+    const gateway = await createOntologyRemoteGateway(createFakeClientRemote(remote.namespace));
+    const created = await gateway.createModel({
+      modelName: '供应商本体',
+      businessDomain: '供应链',
+      elementDefinitions: [
+        { elementType: '对象类型', elementKey: 'Supplier', elementName: '供应商', definitionContent: '供应商对象类型', enabledStatus: '启用' },
+      ],
+    });
+    const imported = await gateway.importYaml({ modelCode: created.modelCode, yamlText: YAML_WITH_ONE_ELEMENT });
+    expect(imported).toEqual({ modelCode: created.modelCode, mode: '覆盖草稿', elementCount: 1 });
+    const input = remote.inputs.find((entry) => entry.method === IMPORT_METHOD);
+    expect(input?.input).toEqual({ modelCode: created.modelCode, yamlText: YAML_WITH_ONE_ELEMENT });
+    expect(fake.models.find((model) => model.modelCode === created.modelCode)?.elementDefinitions).toEqual([]);
+    // 独立夹具：本用例不发布，故不受「导入清空元素」影响；聚合用例也不调用导入
+    expect(remote.inputs.some((entry) => entry.method === 'publishModel')).toBe(false);
   });
 });
 

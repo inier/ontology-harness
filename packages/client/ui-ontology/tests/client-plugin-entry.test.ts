@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CordisContextLike, OntologyRemoteNamespace } from '@ontology-harness/contracts';
 import { createFakeClientRuntime } from '@ontology-harness/client-kit/testing';
 import type { PanelSpec } from '@ontology-harness/client-kit';
+import { ONTOLOGY_ACTION_DIALOGS } from '../src/panel/action-dialogs.js';
+import { ontologyContextOf } from '../src/panel/context.js';
+import { ontologyActionInputs } from '../src/screens/action-inputs.js';
 import {
   ONTOLOGY_SCREENS,
   ONTOLOGY_UI_PLUGIN_ID,
@@ -133,6 +136,15 @@ describe('浏览器 seam 齐备时的一级导航贡献', () => {
     expect(spec.isLocalElement('frmOntologyModelList', 'btnCancel')).toBe(true);
     expect(spec.dictionaries['zh']?.['panel.label']).toBe('本体建模');
     expect(spec.dictionaries['en']?.['panel.label']).toBe('Ontology');
+    // 跨屏上下文、面板层弹窗与必填入参映射必须真的接进 spec，而不是只存在于模块里
+    expect(spec.contextKeys).toEqual(['modelCode']);
+    expect(spec.contextOf).toBe(ontologyContextOf);
+    expect(spec.actionDialogs).toBe(ONTOLOGY_ACTION_DIALOGS);
+    expect(spec.actionInputs).toBe(ontologyActionInputs);
+    expect(spec.actionInputs('frmOntologyElementEdit', 'actElementPublish')).toEqual([
+      { binding: 'modelCode', kind: 'context', message: '请先选择要维护的本体模型' },
+      { binding: 'releaseVersionNo', kind: 'field', message: '发布版本号不能为空' },
+    ]);
     // 激活即经 Remote 命名空间取 actor 与首屏数据
     expect(fake.calls).toContain('listModels');
     expect(fake.calls).toContain('listReleases');

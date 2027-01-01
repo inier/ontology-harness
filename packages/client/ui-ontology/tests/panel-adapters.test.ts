@@ -9,7 +9,11 @@ import { ONTOLOGY_ELEMENT_EDIT_SCREEN } from '../src/screens/ontology-element-ed
 import { ONTOLOGY_RELEASE_LIST_SCREEN } from '../src/screens/ontology-release-list.js';
 import { ONTOLOGY_QUERY_SCREEN } from '../src/screens/ontology-query.js';
 import { actionIdOfElement, isLocalElement } from '../src/screens/action-bindings.js';
-import { createFakeGateway, FULL_PERMISSIONS, type FakeGateway } from './fake-gateway.js';
+import { createFakeGateway, FULL_PERMISSIONS, YAML_WITH_ONE_ELEMENT, type FakeGateway } from './fake-gateway.js';
+import { ELEMENT_EDIT_MODEL_REQUIRED } from '../src/panel/adapters.js';
+import { ontologyActionInputs } from '../src/screens/action-inputs.js';
+import { ONTOLOGY_ACTION_DIALOGS } from '../src/panel/action-dialogs.js';
+import { ONTOLOGY_CONTEXT_KEYS, ontologyContextOf } from '../src/panel/context.js';
 
 const ELEMENT: OntologyElementCommand = {
   elementType: '对象类型',
@@ -103,13 +107,14 @@ describe('S01 模型列表适配器', () => {
     expect(result.message).toBe('本体模型已保存：物料本体');
   });
 
-  it('缺省 form 只含屏幕元素绑定：S01 发布需显式 form 提供版本号（规格无版本号输入元素，README 披露）', async () => {
+  it('缺省 form 只含屏幕元素绑定：S01 发布的版本号由面板层弹窗以显式 form 传入', async () => {
     const { fake, of } = await setup();
     const published = seedPublished(fake);
     const adapter = of('frmOntologyModelList');
     await adapter.refresh();
     adapter.select(published.model.modelCode);
-    // setField 写本地表单，但 S01 规格没有 releaseVersionNo 输入元素，缺省合并不携带
+    // setField 写本地表单，但 S01 规格没有 releaseVersionNo 输入元素，缺省合并不携带；
+    // 浏览器里这条入参由 ONTOLOGY_ACTION_DIALOGS 的 actOntoModelPublish 弹窗收集后显式传入
     adapter.setField('releaseVersionNo', 'V2.0.0');
     const missing = await adapter.invoke('actOntoModelPublish');
     expect(missing.ok).toBe(false);
@@ -318,8 +323,87 @@ describe('面板规格自检（validatePanelSpec）', () => {
       adapters,
       actionIdOfElement,
       isLocalElement,
+      contextKeys: ONTOLOGY_CONTEXT_KEYS,
+      contextOf: ontologyContextOf,
+      actionDialogs: ONTOLOGY_ACTION_DIALOGS,
+      actionInputs: ontologyActionInputs,
       icon: null,
     };
     expect(() => validatePanelSpec(spec)).not.toThrow();
+  });
+});
+describe('S02 跨屏上下文装载（CR-01）', () => {
+  it('activate 按上下文装载模型，重复同一模型不再取数', async () => {
+    const { fake, of } = await setup();
+    const model = seedDraft(fake);
+    const adapter = of('frmOntologyElementEdit');
+    await adapter.activate?.({ modelCode: model.modelCode });
+    expect(adapter.view().rows).toHaveLength(1);
+    expect(adapter.view().form['modelName']).toBe('供应商本体');
+    const afterFirst = fake.calls.filter((call) => call === 'getModelDetail').length;
+    await adapter.activate?.({ modelCode: model.modelCode });
+    expect(fake.calls.filter((call) => call === 'getModelDetail')).toHaveLength(afterFirst);
+  });
+
+  it('上下文缺模型编码或为空串时不取数，保持引导态', async () => {
+    const { fake, of } = await setup();
+    seedDraft(fake);
+    const adapter = of('frmOntologyElementEdit');
+    await adapter.activate?.({});
+    await adapter.activate?.({ modelCode: '' });
+    expect(fake.calls.filter((call) => call === 'getModelDetail')).toHaveLength(0);
+    expect(adapter.view().rows).toHaveLength(0);
+    expect(adapter.view().guidance).toEqual({ code: 'model-required', message: ELEMENT_EDIT_MODEL_REQUIRED });
+  });
+
+  it('上下文换模型时重新装载，草稿行随新模型替换', async () => {
+    const { fake, of } = await setup();
+    const first = seedDraft(fake);
+    const second = fake.gateway.createModel({ modelName: '物料本体', businessDomain: '供应链' });
+    const adapter = of('frmOntologyElementEdit');
+    await adapter.activate?.({ modelCode: first.modelCode });
+    expect(adapter.view().rows).toHaveLength(1);
+    await adapter.activate?.({ modelCode: second.modelCode });
+    expect(adapter.view().rows).toHaveLength(0);
+    expect(adapter.view().form['modelName']).toBe('物料本体');
+    expect(adapter.view().guidance).toBeUndefined();
+  });
+
+  it('未选定模型时六个行动点都给出控制器原文，不静默成功', async () => {
+    const { of } = await setup();
+    const adapter = of('frmOntologyElementEdit');
+    for (const actionId of ONTOLOGY_ELEMENT_EDIT_SCREEN.actions.map((action) => action.actionId)) {
+      const result = await adapter.invoke(actionId);
+      expect(result.ok, actionId).toBe(false);
+      expect(result.message, actionId).toBe(ELEMENT_EDIT_MODEL_REQUIRED);
+    }
+  });
+
+  it('面板层弹窗入参经显式 form 走通发布与导入', async () => {
+    const { fake, of } = await setup();
+    const model = seedDraft(fake);
+    const adapter = of('frmOntologyElementEdit');
+    await adapter.activate?.({ modelCode: model.modelCode });
+    await adapter.invoke('actElementValidate');
+    const published = await adapter.invoke('actElementPublish', { releaseVersionNo: 'V2.0.0', releaseNote: '面板层弹窗' });
+    expect(published.ok).toBe(true);
+    expect(published.message).toBe('已发布版本 V2.0.0，登记语义条目 1 条');
+    const imported = await adapter.invoke('actElementImport', { yamlText: YAML_WITH_ONE_ELEMENT });
+    expect(imported.ok).toBe(true);
+    expect(imported.message).toBe('已导入本体定义（覆盖草稿），元素 1 个');
+  });
+});
+
+describe('面板上下文贡献口径（contextOf）', () => {
+  it('只有 S01 选中行贡献 modelCode，白名单只含该键', async () => {
+    const { fake, of } = await setup();
+    const model = seedDraft(fake);
+    expect(ONTOLOGY_CONTEXT_KEYS).toEqual(['modelCode']);
+    const list = of('frmOntologyModelList');
+    await list.refresh();
+    expect(ontologyContextOf('frmOntologyModelList', list.view())).toBeUndefined();
+    list.select(model.modelCode);
+    expect(ontologyContextOf('frmOntologyModelList', list.view())).toEqual({ modelCode: model.modelCode });
+    expect(ontologyContextOf('frmOntologyElementEdit', of('frmOntologyElementEdit').view())).toBeUndefined();
   });
 });

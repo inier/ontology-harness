@@ -7,6 +7,7 @@ import {
 } from '@ontology-harness/contracts';
 import type {
   PanelActionResult,
+  PanelContext,
   PanelDialogView,
   ScreenAdapter,
   ScreenView,
@@ -128,10 +129,14 @@ function rowPatch(field: string, value: string): Partial<ElementRow> {
   }
 }
 
+/** 未选定模型的引导文案：逐字等于 element-edit 控制器 requireModel() 的原文，由单测守住不漂移 */
+export const ELEMENT_EDIT_MODEL_REQUIRED = '请先选择要维护的本体模型';
+
 /**
  * S02 frmOntologyElementEdit：主从表无分页无对话框；
  * 主表 io:'O' 字段由 state.master 提供，从表七列全部表格内编辑（本地待保存草稿）。
  * 行选中仅界面高亮（控制器无行选中语义），refresh 从 Host 重取当前模型（与校验后 reload 同口径）。
+ * 模型上下文由面板层携带（S01 选中行 / hash query），activate 负责按上下文装载。
  */
 export function createElementEditAdapter(
   gateway: OntologyClientGatewayPort,
@@ -154,14 +159,23 @@ export function createElementEditAdapter(
         businessOwner: state.master?.businessOwner ?? '',
         ...state.form,
       },
+      // 未选定模型与「已选定但零元素」都归 empty，靠 guidance 区分呈现
+      ...(state.modelCode === undefined
+        ? { guidance: { code: 'model-required', message: ELEMENT_EDIT_MODEL_REQUIRED } }
+        : {}),
     };
   };
   return {
     screenId: screen.screenId,
     view,
+    async activate(context: PanelContext): Promise<void> {
+      const modelCode = context['modelCode'];
+      if (modelCode === undefined || modelCode === '') return;
+      if (controller.state().modelCode !== modelCode) await controller.load(modelCode);
+    },
     async refresh(): Promise<void> {
       const { modelCode } = controller.state();
-      // 未选定模型时不报错：等待外部装载 modelCode 后再取数
+      // 未选定模型时不取数也不报错：由 view().guidance 呈现引导态，而非假空态
       if (modelCode !== undefined) await controller.load(modelCode);
     },
     async setPage(): Promise<void> {

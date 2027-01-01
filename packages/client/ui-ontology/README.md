@@ -38,6 +38,9 @@ S04 的三个增补元素（`dtpReleasedFrom`、`dtpReleasedTo`、`cboExportForm
 | `src/remote/contribution.ts` | Remote 生成物装载缝：取 `@ontology-harness/ontology-modeling/remote` 的 **default** 出口交 `$mount`（装载器可注入，便于单测） |
 | `src/remote/gateway.ts` | `createOntologyRemoteGateway`：`ctx.remote.ontology` 的 RemoteResult → 网关契约（失败折 DomainError，code/中文/details 原样保留） |
 | `src/panel/adapters.ts` | S01~S04 四个 `ScreenAdapter`：控制器状态 → 规格驱动渲染层（rows 键名逐字等于表格列 field） |
+| `src/panel/context.ts` | `ONTOLOGY_CONTEXT_KEYS` / `ontologyContextOf`：S01 选中行 → 面板上下文（只含 `modelCode`） |
+| `src/panel/action-dialogs.ts` | `ONTOLOGY_ACTION_DIALOGS`：S01/S02 发布与导入的面板层参数弹窗声明 |
+| `src/screens/action-inputs.ts` | 21 个行动点的必填入参映射，message 逐字取自控制器原文 |
 | `src/render/html.ts` | `renderScreenHtml` / `renderWorkspaceHtml` / `escapeHtml`，纯 TS 字符串渲染离线 HTML |
 
 ## 交互与提示
@@ -108,9 +111,60 @@ S04 的三个增补元素（`dtpReleasedFrom`、`dtpReleasedTo`、`cboExportForm
 - **无导航分组 API**：「本体建模」只能平铺为一级行，二级屏切换由面板内部 subnav 承担。
 - **无面板级 RBAC**：`whenAccess('ontology/listModels')` 只是呈现层门禁，鉴权仍在 Host 逐调用执行。
 - 官方 primitives **无 Table / Select / Textarea**：表格用原生 table、枚举用原生 select、长文本用原生 textarea。
-- **S01/S02 的发布与导入导出行动点缺输入元素**：屏幕规格（yaml 逐字）没有发布版本号 / YAML 文本输入元素，
-  面板缺省 form 不携带这些字段，需调用方显式传 form（或后续增补元素）才能走通；已在适配器用例中按实际行为断言。
-- **S02 无模型选择元素**：`load(modelCode)` 依赖外部接线（hash/后续联动），面板内暂无选定模型的入口。
+- **S01/S02 的发布版本号与 YAML 文本仍不在屏幕规格里**：输入路径由**面板层参数弹窗**提供（见下），
+  yaml/MU 逐字副本未改；导出来源 `source` / `releaseCode` 非必填，仍只能由调用方显式传 form。
+- **S02 仍无模型选择元素**：模型编码由跨屏上下文通道带入（见下），S02 屏内不提供模型下拉。
+- 上下文只在面板存活期间保持：`hash` query 可深链恢复，但官方无 UI 路由，刷新保持面板不承诺。
+
+### 跨屏上下文通道（S01 → S02）
+
+`contextKeys: ['modelCode']`，`contextOf` 只认 S01 的选中行：
+
+| 屏 | 贡献 | 说明 |
+| --- | --- | --- |
+| S01 | `{ modelCode: selectedKey }` | 选中行即「当前维护的模型」 |
+| S02/S03/S04 | `undefined` | 不贡献；S03 的选中键是 `releaseCode`，语义不同 |
+
+S01 尚无选中行时返回 `undefined`（保留既有上下文）——控制器没有卸载模型的入口，
+清空上下文只会让 S02 显示引导态却仍持有上一个模型的草稿。
+
+S02 适配器实现 `activate(context)`：上下文里的 `modelCode` 与当前不同时才 `load`，
+相同则不重复取数；缺省或空串不取数。取数 effect 的顺序是 `activate` → `refresh`。
+未选定模型时 `view().guidance = { code: 'model-required', message: '请先选择要维护的本体模型' }`，
+四态枚举不变（仍是 `empty`），但渲染层带 `data-guidance` 与后续动作提示，与「已选模型但零元素」的纯空态区分。
+文案逐字等于控制器 `requireModel()` 原文，由 `tests/panel-adapters.test.ts` 与四态矩阵用例守住不漂移。
+
+### 面板层参数弹窗
+
+声明在 `PanelSpec.actionDialogs`，**不新增 MU 元素、不进 `ClientScreenSpec.dialogs`、不改 yaml 编号**：
+
+| 屏 | 行动点 | 字段（binding / 控件 / 必填） | 溯源 |
+| --- | --- | --- | --- |
+| S01 | `actOntoModelPublish` | `releaseVersionNo` text 必填、`releaseNote` textarea 选填 | FUNC-03 |
+| S01 | `actOntoModelImport` | `yamlText` upload 必填（`.yaml,.yml`） | FUNC-05 |
+| S02 | `actElementPublish` | 同 S01 发布 | FUNC-03 |
+| S02 | `actElementImport` | 同 S01 导入 | FUNC-05 |
+
+标题与标签沿用 yaml 既有原文（S03 `dlgOntologyRelease` 的「发布本体模型版本」/「发布版本号」/「发布说明」）；
+「本体定义 YAML」是面板层新增标签，yaml 无对应元素。上传控件读 `File.text()` 后按文本入参提交，
+读取失败经 `panel.uploadFailed` 词典透出原因，不静默吞掉。
+
+### 必填入参映射
+
+`actionInputs(screenId, actionId)` 覆盖全部 21 个行动点，`kind` 决定装载期校验的输入路径：
+
+| kind | 输入路径 | 本域用例 |
+| --- | --- | --- |
+| `field` | 本屏可写元素 / 规格弹窗元素 / 面板层弹窗字段 | S01 保存的 `modelName`、`businessDomain`；S03 确认发布的 `modelCode`、`releaseVersionNo` |
+| `upload` | 面板层上传字段或可写元素 | S01/S02 导入的 `yamlText` |
+| `selection` | 本屏可选行表格 | S01 行操作、S03 下线/归档 |
+| `context` | `contextKeys` 白名单 + 适配器 `activate` | S02 全部六个行动点的 `modelCode` |
+
+无 binding 的前置条件不入映射：S01 保存 / S03 确认发布要求规格弹窗已打开（由 `openedByActionId` 保证），
+S02 保存要求从表至少一行（由增加行/表格内编辑保证）。S04 查询条件与导出格式均非必填，故声明为空数组。
+
+`tests/action-inputs.test.ts` 双重核对：键集合逐屏等于行动点集合；每条 message 用**真实控制器实跑**
+缺该入参的分支比对原文，而不是把文案抄一份到用例里。
 
 真实装载由根 `platform/` 基座核验（`pnpm platform:smoke` 断言页面启动图含本包、combo 脚本可加载）；
 **真实启动结论以 smoke 证据为准，未通过前不宣称已验证。**

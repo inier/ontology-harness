@@ -13,6 +13,9 @@ import { ONTOLOGY_MODEL_LIST_SCREEN } from './screens/ontology-model-list.js';
 import { ONTOLOGY_QUERY_SCREEN } from './screens/ontology-query.js';
 import { ONTOLOGY_RELEASE_LIST_SCREEN } from './screens/ontology-release-list.js';
 import { actionIdOfElement, isLocalElement } from './screens/action-bindings.js';
+import { ontologyActionInputs } from './screens/action-inputs.js';
+import { ONTOLOGY_ACTION_DIALOGS } from './panel/action-dialogs.js';
+import { ONTOLOGY_CONTEXT_KEYS, ontologyContextOf } from './panel/context.js';
 import { createOntologyUiController } from './controllers/index.js';
 import { createOntologyRemoteGateway } from './remote/gateway.js';
 import { createOntologyScreenAdapters } from './panel/adapters.js';
@@ -71,6 +74,10 @@ export const uiOntologyPlugin: HostPluginLike = {
       adapters: createOntologyScreenAdapters(gateway, controller),
       actionIdOfElement,
       isLocalElement,
+      contextKeys: ONTOLOGY_CONTEXT_KEYS,
+      contextOf: ontologyContextOf,
+      actionDialogs: ONTOLOGY_ACTION_DIALOGS,
+      actionInputs: ontologyActionInputs,
       // 本体（六边形晶格）自绘图标，16×16 viewBox，不引用平台内部图标资源
       icon: createGlyphIcon('M8 1.5 14 5v6l-6 3.5L2 11V5l6-3.5Z M2 5l6 3.5L14 5 M8 8.5V14.5'),
     };
