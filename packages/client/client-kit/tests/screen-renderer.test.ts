@@ -3,26 +3,24 @@ import { optionsOf, panelDictionaries, renderScreen, type RenderHandlers, type R
 import { collectNodes, fakeComponentKit, nodeText, recordingCreateElement } from '../src/testing.js';
 import { LIST_SCREEN, MASTER_SCREEN, QUERY_SCREEN, createFakeAdapter, createFixturePanel } from './fixture.js';
 
+/** 轨迹格式与 fixture 里的假适配器逐字一致，便于两处断言互相比对。 */
 function handlers(): RenderHandlers & { calls: string[] } {
   const calls: string[] = [];
-  const record = (name: string) => (...args: unknown[]) => {
-    calls.push(`${name}:${args.join(',')}`);
-  };
   return {
     calls,
-    invoke: record('invoke') as RenderHandlers['invoke'],
-    invokeLocal: record('invokeLocal') as RenderHandlers['invokeLocal'],
-    select: record('select') as RenderHandlers['select'],
-    setField: record('setField') as RenderHandlers['setField'],
-    setDialogValue: record('setDialogValue') as RenderHandlers['setDialogValue'],
-    setCell: record('setCell') as RenderHandlers['setCell'],
-    addRow: record('addRow') as RenderHandlers['addRow'],
-    deleteRow: record('deleteRow') as RenderHandlers['deleteRow'],
-    closeDialog: record('closeDialog') as RenderHandlers['closeDialog'],
-    refresh: record('refresh') as RenderHandlers['refresh'],
-    setPage: record('setPage') as RenderHandlers['setPage'],
-    openPopup: record('openPopup') as RenderHandlers['openPopup'],
-    closePopup: record('closePopup') as RenderHandlers['closePopup'],
+    invoke: (actionId) => { calls.push(`invoke:${actionId}`); },
+    invokeLocal: (elementId) => { calls.push(`invokeLocal:${elementId}`); },
+    select: (key) => { calls.push(`select:${key}`); },
+    setField: (field, value) => { calls.push(`setField:${field}=${value}`); },
+    setDialogValue: (field, value) => { calls.push(`setDialogValue:${field}=${value}`); },
+    setCell: (rowIndex, field, value) => { calls.push(`setCell:${rowIndex}:${field}=${value}`); },
+    addRow: () => { calls.push('addRow'); },
+    deleteRow: (rowIndex) => { calls.push(`deleteRow:${rowIndex}`); },
+    closeDialog: () => { calls.push('closeDialog'); },
+    refresh: () => { calls.push('refresh'); },
+    setPage: (page, pageSize) => { calls.push(`setPage:${page},${pageSize}`); },
+    openPopup: (elementId) => { calls.push(`openPopup:${elementId}`); },
+    closePopup: () => { calls.push('closePopup'); },
   };
 }
 

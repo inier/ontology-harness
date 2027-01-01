@@ -25,22 +25,30 @@ export function validatePanelSpec(spec: PanelSpec): void {
   }
   for (const screen of spec.screens) {
     const adapter = spec.adapters.find((item) => item.screenId === screen.screenId);
+    const buttons = screen.elements.filter((element) => element.type === 'BUTTON');
     const reachable = new Set<string>();
-    for (const element of screen.elements) {
-      if (element.type !== 'BUTTON') continue;
+    for (const element of buttons) {
       const actionId = spec.actionIdOfElement(screen.screenId, element.id);
       if (actionId !== undefined) reachable.add(actionId);
-      else if (!spec.isLocalElement(screen.screenId, element.id)) fail(`按钮 ${element.id} 既未绑定行动点也不是本地操作`);
     }
     for (const grid of screen.grids) {
       for (const actionId of grid.rowActionIds) reachable.add(actionId);
+      if (grid.addRowActionId !== undefined) reachable.add(grid.addRowActionId);
+    }
+    for (const dialog of screen.dialogs) reachable.add(dialog.submitActionId);
+    // 先判行动点是否可达：接线整体缺失时先报缺口，而不是先报某个按钮未绑定。
+    for (const action of screen.actions) {
+      if (!reachable.has(action.actionId)) fail(`行动点 ${action.actionId} 无任何界面触达路径`);
+    }
+    for (const element of buttons) {
+      if (spec.actionIdOfElement(screen.screenId, element.id) === undefined && !spec.isLocalElement(screen.screenId, element.id)) {
+        fail(`按钮 ${element.id} 既未绑定行动点也不是本地操作`);
+      }
+    }
+    for (const grid of screen.grids) {
       if (grid.inlineEditable && adapter?.setCell === undefined) fail(`表格 ${grid.elementId} 声明表格内编辑但适配器未提供 setCell`);
       if (grid.addRowActionId !== undefined && adapter?.addRow === undefined) fail(`表格 ${grid.elementId} 声明增加行但适配器未提供 addRow`);
       if (grid.deleteRowLabel !== undefined && adapter?.deleteRow === undefined) fail(`表格 ${grid.elementId} 声明删除行但适配器未提供 deleteRow`);
-    }
-    for (const dialog of screen.dialogs) reachable.add(dialog.submitActionId);
-    for (const action of screen.actions) {
-      if (!reachable.has(action.actionId)) fail(`行动点 ${action.actionId} 无任何界面触达路径`);
     }
   }
 }

@@ -61,8 +61,7 @@ export function createPanelPage(input: PanelPageInput): () => VNode {
 
     const selectScreen = (next: string): void => {
       store.select(next);
-      if (hashHost === undefined) writePanelHash(panel.hashPrefix, next);
-      else writePanelHash(panel.hashPrefix, next, hashHost);
+      writePanelHash(panel.hashPrefix, next, hashHost);
     };
 
     const leaves = panel.menu.children ?? [];

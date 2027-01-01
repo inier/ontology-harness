@@ -26,12 +26,16 @@ export function formatPanelHash(hashPrefix: string, screenId: string): string {
 export interface HashHost {
   readonly location: { readonly hash: string };
   readonly history: { replaceState(data: unknown, unused: string, url?: string | null): void };
-  addEventListener(type: 'hashchange', listener: () => void): void;
-  removeEventListener(type: 'hashchange', listener: () => void): void;
+  /** 只提供 location/history 的宿主（Node 台账、SSR 替身）不监听 hashchange */
+  addEventListener?(type: 'hashchange', listener: () => void): void;
+  removeEventListener?(type: 'hashchange', listener: () => void): void;
 }
 
-export function browserHashHost(): HashHost {
-  return globalThis as unknown as HashHost;
+/** 非浏览器环境（Node 单测、SSR）没有 location/history，返回 undefined 表示无 hash 宿主。 */
+export function browserHashHost(): HashHost | undefined {
+  const candidate = globalThis as unknown as Partial<HashHost>;
+  if (candidate.location === undefined || candidate.history === undefined) return undefined;
+  return candidate as HashHost;
 }
 
 /**
@@ -42,8 +46,9 @@ export function bindHashRoute(
   ctx: ClientContextLike,
   spec: PanelSpec,
   onRoute: (screenId: string | undefined) => void,
-  host: HashHost = browserHashHost(),
+  host: HashHost | undefined = browserHashHost(),
 ): EffectCleanup {
+  if (host === undefined) return () => {};
   const apply = (): void => {
     const match = parsePanelHash(host.location.hash, spec.hashPrefix);
     if (!match.matched) return;
@@ -51,17 +56,19 @@ export function bindHashRoute(
     onRoute(match.screenId);
   };
   apply();
+  if (typeof host.addEventListener !== 'function') return () => {};
   host.addEventListener('hashchange', apply);
   return () => {
-    host.removeEventListener('hashchange', apply);
+    host.removeEventListener?.('hashchange', apply);
   };
 }
 
 export function writePanelHash(
   hashPrefix: string,
   screenId: string,
-  host: HashHost = browserHashHost(),
+  host: HashHost | undefined = browserHashHost(),
 ): void {
+  if (host === undefined) return;
   const next = formatPanelHash(hashPrefix, screenId);
   if (host.location.hash === next) return;
   host.history.replaceState(null, '', next);

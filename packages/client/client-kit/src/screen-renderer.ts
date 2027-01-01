@@ -125,7 +125,7 @@ function fieldControl(input: RenderInput, element: ClientElementContribution, va
     case 'POPUP_SELECT':
       return h(
         'span',
-        { 'data-popup-select': element.id },
+        { 'data-element-id': element.id, 'data-popup-select': element.id },
         h(kit.Input, { ...common, type: 'text', value, readOnly: true }),
         h(kit.Button, {
           type: 'button',
@@ -383,9 +383,8 @@ export function renderScreen(input: RenderInput): VNode {
   const { h, spec, view, handlers, message, messageOk } = input;
   const layout = SCREEN_LAYOUT_RULES[spec.screenType];
   const buttons = spec.elements.filter((element) => element.type === 'BUTTON');
-  const dialogElementIds = new Set(spec.dialogs.flatMap((item) => [...item.elementIds]));
-  const fields = spec.elements.filter((element) => isField(element));
-  const inlineFields = fields.filter((element) => !dialogElementIds.has(element.id));
+  // 弹窗引用的元素同时留在本屏区域：同一份 MU 元素既是筛选/录入控件，也是弹窗编辑控件。
+  const inlineFields = spec.elements.filter((element) => isField(element));
   const buttonNodes = buttons.map((element) => actionButton(input, element));
   const regions: VNode[] = [];
 
@@ -398,7 +397,10 @@ export function renderScreen(input: RenderInput): VNode {
     regions.push(region(input, 'detailGrid', spec.grids.map((_grid, index) => grid(input, index))));
     regions.push(region(input, 'actions', buttonNodes));
   } else {
-    regions.push(region(input, 'conditions', inlineFields.map((element) => labelledField(input, element, view.form, (next) => { handlers.setField(bindingOf(element), next); }))));
+    regions.push(region(input, 'conditions', [
+      ...inlineFields.map((element) => labelledField(input, element, view.form, (next) => { handlers.setField(bindingOf(element), next); })),
+      ...buttonNodes,
+    ]));
     regions.push(region(input, 'grid', spec.grids.map((_grid, index) => grid(input, index))));
     regions.push(pagination(input));
   }
@@ -410,6 +412,9 @@ export function renderScreen(input: RenderInput): VNode {
     'data-layout-source-ref': spec.layoutSourceRef,
     'data-edit-via-dialog': layout.editViaDialog ? 'true' : 'false',
   },
+    // 覆盖层先于底屏区域：同一元素可同时出现在底屏与弹窗，遍历时以覆盖层内的控件为先。
+    dialog(input),
+    popup(input),
     statusBanner(input),
     message === undefined
       ? null
@@ -421,7 +426,5 @@ export function renderScreen(input: RenderInput): VNode {
         }, message),
     summary(input),
     ...regions,
-    dialog(input),
-    popup(input),
   );
 }

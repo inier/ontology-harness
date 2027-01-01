@@ -38,6 +38,8 @@ export function collectNodes(value: unknown, predicate: (node: RecordedNode) => 
     if (!isRecordedNode(item)) return;
     if (predicate(item)) found.push(item);
     for (const child of item.children) walk(child);
+    // 官方 Modal 的 footer 等 prop 也承载元素树，断言需要能取到其中的按钮。
+    for (const value of Object.values(item.props)) walk(value);
   };
   walk(value);
   return found;
@@ -90,6 +92,16 @@ export function createTestReact(): { react: ReactLike; mount(component: () => VN
   let mounted = true;
   const pendingEffects: (() => void)[] = [];
 
+  let renders = 0;
+  let flushScheduled = false;
+
+  const flushEffects = (): void => {
+    flushScheduled = false;
+    const effects = [...pendingEffects];
+    pendingEffects.length = 0;
+    for (const effect of effects) effect();
+  };
+
   const render = (): void => {
     if (!mounted || current === undefined) return;
     if (rendering) {
@@ -98,11 +110,14 @@ export function createTestReact(): { react: ReactLike; mount(component: () => VN
     }
     rendering = true;
     cursor = 0;
+    renders += 1;
     tree = current();
     rendering = false;
-    const effects = [...pendingEffects];
-    pendingEffects.length = 0;
-    for (const effect of effects) effect();
+    // React 的 useEffect 在提交之后异步执行；同步跑会让 mount() 先于用例布置桩数据就发起加载。
+    if (pendingEffects.length > 0 && !flushScheduled) {
+      flushScheduled = true;
+      queueMicrotask(flushEffects);
+    }
     if (pending) {
       pending = false;
       render();
@@ -180,11 +195,12 @@ export function createTestReact(): { react: ReactLike; mount(component: () => VN
         tree: () => tree,
         rerender: render,
         async settle() {
-          for (let round = 0; round < 12; round += 1) {
+          for (let round = 0; round < 24; round += 1) {
+            const before = renders;
             await Promise.resolve();
             await Promise.resolve();
             render();
-            if (!pending && pendingEffects.length === 0) return;
+            if (!pending && !flushScheduled && pendingEffects.length === 0 && renders === before + 1) return;
           }
         },
         unmount() {
