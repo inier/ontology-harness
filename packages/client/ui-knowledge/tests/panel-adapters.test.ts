@@ -4,11 +4,17 @@ import {
   ERROR_CODES,
   REP02_SUMMARY_METRICS,
   REP06_SUMMARY_METRICS,
+  KNOWLEDGE_REMOTE_NAMESPACE,
 } from '@ontology-harness/contracts';
-import type { ScreenAdapter } from '@ontology-harness/client-kit';
+import { panelDictionaries, validatePanelSpec, type PanelSpec, type ScreenAdapter } from '@ontology-harness/client-kit';
 import { createKnowledgeUiController } from '../src/controllers/index.js';
 import { createKnowledgeScreenAdapters } from '../src/panel/adapters.js';
-import { KNOWLEDGE_SCREENS } from '../src/client.js';
+import { KNOWLEDGE_SCREENS, KNOWLEDGE_PANEL_ORDER } from '../src/client.js';
+import { KNOWLEDGE_MENU } from '../src/menus.js';
+import { actionIdOfElement, isLocalElement } from '../src/screens/action-bindings.js';
+import { knowledgeActionInputs } from '../src/screens/action-inputs.js';
+import { KNOWLEDGE_ACTION_DIALOGS } from '../src/panel/action-dialogs.js';
+import { KNOWLEDGE_CONTEXT_KEYS, knowledgeContextOf } from '../src/panel/context.js';
 import { KB_LIST_SCREEN } from '../src/screens/kb-list.js';
 import { KB_DATA_SOURCE_LIST_SCREEN } from '../src/screens/kb-data-source-list.js';
 import { KB_DOCUMENT_LIST_SCREEN } from '../src/screens/kb-document-list.js';
@@ -327,5 +333,103 @@ describe('S10 本体图谱查询适配器', () => {
     expect(exported.message).toBe(
       '已导出 2 行对象实例与 0 行链接实例（CSV）：REP-06-本体对象实例与链接实例.csv',
     );
+  });
+});
+describe('S09 跨屏上下文装载（知识库编码）', () => {
+  it('activate 按上下文选知识库，空值不覆盖用户已选', async () => {
+    const fake = createFakeKnowledgeGateway();
+    const seeded = seedIndexedKnowledgeBase(fake);
+    const { of, controller } = await adaptersWith(fake);
+    const adapter = of('frmKbSearchTest');
+    expect(controller.searchTest.state().kbCode).toBeUndefined();
+    await adapter.activate?.({ kbCode: seeded.kb.kbCode });
+    expect(controller.searchTest.state().kbCode).toBe(seeded.kb.kbCode);
+    expect(adapter.view().form['kbCode']).toBe(seeded.kb.kbCode);
+    await adapter.activate?.({});
+    await adapter.activate?.({ kbCode: '' });
+    expect(controller.searchTest.state().kbCode).toBe(seeded.kb.kbCode);
+  });
+
+  it('上下文带入的知识库直接可用于检索，无需再在本屏选一次', async () => {
+    const fake = createFakeKnowledgeGateway();
+    const seeded = seedIndexedKnowledgeBase(fake);
+    const { of } = await adaptersWith(fake);
+    const adapter = of('frmKbSearchTest');
+    const missing = await adapter.invoke('actKbSearch');
+    expect(missing.ok).toBe(false);
+    expect(missing.message).toBe('请先选择知识库');
+    await adapter.activate?.({ kbCode: seeded.kb.kbCode });
+    adapter.setField('keyword', '供应商');
+    const searched = await adapter.invoke('actKbSearch');
+    expect(searched.ok).toBe(true);
+    expect(searched.message).toBe('检索完成：供应商，命中 1 条（普通 RAG）');
+  });
+
+  it('上下文换知识库时改选，重复同值不重复写入', async () => {
+    const fake = createFakeKnowledgeGateway();
+    const seeded = seedIndexedKnowledgeBase(fake);
+    const other = fake.gateway.saveKnowledgeBase({ kbName: '物料知识库', ontologyEnabled: '停用' });
+    const { of, controller } = await adaptersWith(fake);
+    const adapter = of('frmKbSearchTest');
+    await adapter.activate?.({ kbCode: seeded.kb.kbCode });
+    controller.searchTest.setKeyword('供应商');
+    await adapter.activate?.({ kbCode: seeded.kb.kbCode });
+    expect(controller.searchTest.state().keyword).toBe('供应商');
+    await adapter.activate?.({ kbCode: other.kbCode });
+    expect(controller.searchTest.state().kbCode).toBe(other.kbCode);
+  });
+});
+
+describe('面板上下文贡献口径（contextOf）', () => {
+  it('只有 S05 选中行贡献 kbCode，白名单只含该键', async () => {
+    const fake = createFakeKnowledgeGateway();
+    const seeded = seedIndexedKnowledgeBase(fake);
+    const { of } = await adaptersWith(fake);
+    expect(KNOWLEDGE_CONTEXT_KEYS).toEqual(['kbCode']);
+    const list = of('frmKbList');
+    await list.refresh();
+    expect(knowledgeContextOf('frmKbList', list.view())).toBeUndefined();
+    list.select(seeded.kb.kbCode);
+    expect(knowledgeContextOf('frmKbList', list.view())).toEqual({ kbCode: seeded.kb.kbCode });
+    for (const screenId of ['frmKbDataSourceList', 'frmKbDocumentList', 'frmKbDocQuery', 'frmKbSearchTest', 'frmOntologyGraphQuery']) {
+      expect(knowledgeContextOf(screenId, of(screenId).view()), screenId).toBeUndefined();
+    }
+  });
+});
+
+describe('面板规格自检（validatePanelSpec）', () => {
+  async function specOf(): Promise<PanelSpec> {
+    const fake = createFakeKnowledgeGateway();
+    const { adapters } = await adaptersWith(fake);
+    return {
+      panelId: 'knowledge',
+      order: KNOWLEDGE_PANEL_ORDER,
+      namespace: KNOWLEDGE_REMOTE_NAMESPACE,
+      localeNamespace: 'knowledge.ui',
+      dictionaries: panelDictionaries('知识库', 'Knowledge Base'),
+      labelKey: 'panel.label',
+      accessEndpoint: 'knowledgeBase/listKnowledgeBases',
+      hashPrefix: '/knowledge',
+      menu: KNOWLEDGE_MENU,
+      screens: KNOWLEDGE_SCREENS,
+      adapters,
+      actionIdOfElement,
+      isLocalElement,
+      contextKeys: KNOWLEDGE_CONTEXT_KEYS,
+      contextOf: knowledgeContextOf,
+      actionDialogs: KNOWLEDGE_ACTION_DIALOGS,
+      actionInputs: knowledgeActionInputs,
+      icon: null,
+    };
+  }
+
+  it('六屏适配器满足触达性、必填入参输入路径与面板层弹窗一致性', async () => {
+    const spec = await specOf();
+    expect(() => validatePanelSpec(spec)).not.toThrow();
+  });
+
+  it('撤掉面板层弹窗即暴露文件大小无输入控件——规格里确实没有该元素', async () => {
+    const spec = await specOf();
+    expect(() => validatePanelSpec({ ...spec, actionDialogs: [] })).toThrow('行动点 actDocSave 的必填入参 fileSizeKb 没有任何输入控件');
   });
 });

@@ -150,6 +150,13 @@ describe('必填入参映射：message 逐字等于控制器原文', () => {
           if (adapter.view().dialog !== undefined) adapter.setDialogValue(satisfied.binding, value);
         }
       }
+      // 弹窗若给该项预置了默认值，缺省态要由「用户清空该项」造出来
+      const current = adapter.view();
+      const filled = current.dialog?.values[missing?.binding ?? ''] ?? current.form[missing?.binding ?? ''] ?? '';
+      if (missing?.kind === 'field' && filled !== '') {
+        if (current.dialog !== undefined) adapter.setDialogValue(missing.binding, '');
+        else form[missing.binding] = '';
+      }
       const result = await adapter.invoke(item.actionId, form);
       const where = `${item.screenId}:${item.actionId}:${missing?.binding}`;
       expect(result.ok, where).toBe(false);

@@ -25,6 +25,9 @@ import { createKnowledgeScreenAdapters } from '../src/panel/adapters.js';
 import { KNOWLEDGE_MENU } from '../src/menus.js';
 import { KNOWLEDGE_SCREENS, KNOWLEDGE_PANEL_ORDER } from '../src/client.js';
 import { actionIdOfElement, isLocalElement } from '../src/screens/action-bindings.js';
+import { knowledgeActionInputs } from '../src/screens/action-inputs.js';
+import { KNOWLEDGE_ACTION_DIALOGS } from '../src/panel/action-dialogs.js';
+import { KNOWLEDGE_CONTEXT_KEYS, knowledgeContextOf } from '../src/panel/context.js';
 import {
   createFakeKnowledgeGateway,
   seedIndexedKnowledgeBase,
@@ -115,6 +118,10 @@ function handlers(): RenderHandlers & { calls: string[] } {
     addRow: noop,
     deleteRow: noop,
     closeDialog: noop,
+    setActionDialogValue: noop,
+    submitActionDialog: noop,
+    closeActionDialog: noop,
+    uploadFailed: noop,
     refresh: () => { calls.push('refresh'); },
     setPage: noop,
     openPopup: noop,
@@ -140,6 +147,10 @@ async function setup() {
     adapters,
     actionIdOfElement,
     isLocalElement,
+    contextKeys: KNOWLEDGE_CONTEXT_KEYS,
+    contextOf: knowledgeContextOf,
+    actionDialogs: KNOWLEDGE_ACTION_DIALOGS,
+    actionInputs: knowledgeActionInputs,
     icon: {},
   };
   const store = createPanelStore(panel);

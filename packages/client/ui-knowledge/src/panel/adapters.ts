@@ -6,7 +6,7 @@ import {
   type ClientDialogContribution,
   type ClientScreenSpec,
 } from '@ontology-harness/contracts';
-import type { PanelActionResult, PanelDialogView, ScreenAdapter, ScreenView } from '@ontology-harness/client-kit';
+import type { PanelActionResult, PanelContext, PanelDialogView, ScreenAdapter, ScreenView } from '@ontology-harness/client-kit';
 import type { DocQueryConditions } from '../controllers/doc-query.js';
 import type { GraphQueryConditions } from '../controllers/ontology-graph-query.js';
 import type { KnowledgeUiController } from '../controllers/index.js';
@@ -339,6 +339,12 @@ function searchTestAdapter(
   return {
     screenId: screen.screenId,
     view,
+    activate(context: PanelContext): void {
+      // 知识库编码由 S05 选中行或 hash query 带入；空值不覆盖用户已选的知识库
+      const kbCode = context['kbCode'];
+      if (kbCode === undefined || kbCode === '') return;
+      if (controller.state().kbCode !== kbCode) controller.setKb(kbCode);
+    },
     async refresh(): Promise<void> {
       if (controller.state().lastResult === undefined) return;
       throwIfFailed(await controller.invoke('actKbSearch'));

@@ -69,6 +69,9 @@ Slice 3 的「Slice 4 非目标」拦截（`assertImplementedInSlice` / `DEFERRE
 | `src/remote/gateway.ts` | `createKnowledgeRemoteGateway`：官方 Remote ok 分支 → 异步网关，失败折 DomainError 保 code/中文/details |
 | `src/remote/contribution.ts` | Remote 生成物装载缝：仅浏览器路径动态 import `@ontology-harness/knowledge-base/remote`，取其 **default** 出口交 `$mount`（装载器可注入，便于单测） |
 | `src/panel/adapters.ts` | 六屏 `ScreenAdapter`：rows 键名逐字等于表格列 field，dialog 逐字取自规格 |
+| `src/panel/context.ts` | `KNOWLEDGE_CONTEXT_KEYS` / `knowledgeContextOf`：S05 选中行 → 面板上下文（只含 `kbCode`） |
+| `src/panel/action-dialogs.ts` | `KNOWLEDGE_ACTION_DIALOGS`：S07 录入文档的文件大小入参弹窗声明 |
+| `src/screens/action-inputs.ts` | 19 个行动点的必填入参映射，message 逐字取自控制器原文 |
 | `src/render/html.ts` | `renderScreenHtml` / `renderWorkspaceHtml` / `escapeHtml`，纯 TS 字符串渲染离线 HTML |
 
 ## 交互与提示
@@ -138,7 +141,8 @@ dialog 的 `title/elementIds/submitActionId/cancelElementId` 逐字取自屏幕�
 S06/S07 表格首列是 `kbName` 而控制器按 `dataSourceCode/docCode` 选中，适配器做显式双向映射
 （**首列重名时取第一行**，属已知限制）。S08/S10 刷新即执行 Q-02/Q-06 查询，汇总按
 `REP02/REP06_SUMMARY_METRICS` 成列；S09 未检索前刷新为空操作，分页仍是本地切片。
-S07 上传载荷（`fileSizeKb/content`）无界面控件，经 `invoke(actionId, form)` 显式传入。
+S07 上传载荷中的 `content/contentSummary` 非必填，仍只能经 `invoke(actionId, form)` 显式传入；
+必填的 `fileSizeKb` 已由面板层参数弹窗补上输入路径（见下）。
 
 **M5 角色→权限映射**：按钮可用性按 `permissionRef` 与 `gateway.actor.permissions` 计算，
 后者 = `permissionsOfRoles(roles)` + 显式授权位（Host `grantedPermissionsOf` 同口径）。
@@ -154,6 +158,48 @@ optional peer + devDep 声明于 Host 包，真实可解析性自测核验。`$m
 Node 台账口径与控制器单测不受影响（装载缝只在浏览器路径被动态 import）。
 
 **凭据掩码保护不变**：数据源凭据仍只以 `accessConfigMasked` 出口，Remote 适配器不触碰明文/密文。
+
+### 跨屏上下文通道（S05 → S09）
+
+`contextKeys: ['kbCode']`；`contextOf` 只认 S05 的选中行（`selectedKey` 即 `kbCode`），
+尚无选中行时返回 `undefined` 保留既有上下文。S06/S07 的所属知识库、S08/S10 的查询条件
+都有本屏输入控件，不走上下文强制；它们的选中键语义是数据源/文档/结果行，不是「当前知识库」。
+
+S09 检索测试适配器实现 `activate(context)`：上下文里的 `kbCode` 与当前不同时才 `setKb`，
+缺省或空串不覆盖用户已选。取数 effect 顺序是 `activate` → `refresh`（未检索前 refresh 仍是空操作）。
+`kbCode` 也可经 hash query 深链恢复：`#/knowledge/frmKbSearchTest?kbCode=<编码>`。
+
+### 面板层参数弹窗（S07 文件大小）
+
+| 屏 | 行动点 | 字段 | 标签来源 | 溯源 |
+| --- | --- | --- | --- | --- |
+| S07 | `actDocSave` | `fileSizeKb` text 必填 | `REP02_COLUMN_LABELS.fileSizeKb`「文件大小(KB)」 | FUNC-07 |
+
+yaml 的 S07 规格没有文件大小输入元素（只有 S08 查询条件的文件大小上下限），
+故这一条入参的输入路径声明在 `PanelSpec.actionDialogs`——**不新增 MU 元素、不进
+`ClientScreenSpec.dialogs`、不改 yaml 编号**。其余四项（所属知识库/文档名称/文档类型/文件来源）
+仍由规格弹窗 `dlgDocument` 收集：控制器从 `dialog.values` 读它们、从 `form` 读 `fileSizeKb`，
+两条路径互不覆盖。`tests/panel-adapters.test.ts` 有一条反向用例：撤掉该弹窗后
+`validatePanelSpec` 必须报「必填入参 fileSizeKb 没有任何输入控件」。
+
+### 必填入参映射
+
+`actionInputs(screenId, actionId)` 覆盖全部 19 个行动点，声明顺序等于控制器求值顺序：
+
+| 屏 | 必填入参 | 输入路径 |
+| --- | --- | --- |
+| S05 | 编辑/启停/作废 → `kbCode`；保存 → `kbName`、`ontologyEnabled` | 行选中 / 规格弹窗 `dlgKnowledgeBase` |
+| S06 | 编辑/启停/同步 → `dataSourceCode`；保存 → `kbCode`、`dataSourceName`、`accessType`、`enabledStatus`、`accessConfig` | 行选中 / 规格弹窗 `dlgDataSource` |
+| S07 | 解析/作废 → `docCode`；保存 → `kbCode`、`docName`、`docType`、`fileSource`、`fileSizeKb` | 行选中 / 规格弹窗 `dlgDocument` + 面板层弹窗 |
+| S08/S10 | 无（条件与导出格式非必填，格式有默认值） | — |
+| S09 | `kbCode`、`keyword` | 本屏 `pslKb` / `txtKeyword`（`kbCode` 也可由上下文带入） |
+
+条件必填：S06 的 `accessConfig` 只在新增模式或改过接入配置时必填（编辑态沿用掩码值），
+映射按最严口径声明，保证新增路径一定有输入控件。无 binding 的前置条件不入映射：
+保存类要求规格弹窗已打开、S05/S07 作废的二次确认、S08/S10 分页与导出要求先执行查询。
+
+`tests/action-inputs.test.ts` 双重核对：键集合逐屏等于行动点集合；每条 message 用**真实控制器实跑**
+缺该入参的分支比对原文（枚举项有默认值时先模拟用户清空），而不是把文案抄一份到用例里。
 
 **能力缺口（如实披露）**：官方 0.4.0-rc.2 无 UI URL 路由（面板选择是纯内存态，hash 前缀由本插件独占）、
 无导航分组 API（二级导航在页面内自绘）、无面板级 RBAC（呈现门禁只控可见性，Host 逐调用鉴权）；

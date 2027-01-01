@@ -15,6 +15,9 @@ import { KB_LIST_SCREEN } from './screens/kb-list.js';
 import { KB_SEARCH_TEST_SCREEN } from './screens/kb-search-test.js';
 import { ONTOLOGY_GRAPH_QUERY_SCREEN } from './screens/ontology-graph-query.js';
 import { actionIdOfElement, isLocalElement } from './screens/action-bindings.js';
+import { knowledgeActionInputs } from './screens/action-inputs.js';
+import { KNOWLEDGE_ACTION_DIALOGS } from './panel/action-dialogs.js';
+import { KNOWLEDGE_CONTEXT_KEYS, knowledgeContextOf } from './panel/context.js';
 import { createKnowledgeUiController } from './controllers/index.js';
 import { createKnowledgeScreenAdapters } from './panel/adapters.js';
 import { createKnowledgeRemoteGateway } from './remote/gateway.js';
@@ -81,6 +84,10 @@ export const uiKnowledgePlugin: HostPluginLike = {
       adapters: createKnowledgeScreenAdapters(controller, gateway.actor.permissions),
       actionIdOfElement,
       isLocalElement,
+      contextKeys: KNOWLEDGE_CONTEXT_KEYS,
+      contextOf: knowledgeContextOf,
+      actionDialogs: KNOWLEDGE_ACTION_DIALOGS,
+      actionInputs: knowledgeActionInputs,
       // 16×16 自绘图标：书册/知识库 glyph，不引用平台内部图标资源
       icon: createGlyphIcon('M3 2.5h7.5a2 2 0 0 1 2 2v9H5a2 2 0 0 1-2-2v-9Zm0 9a2 2 0 0 1 2-2h8M6 5h4'),
     };
