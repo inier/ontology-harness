@@ -9,6 +9,7 @@ export * from './services/index.js';
 export * from './workers/parse-worker.js';
 export * from './workers/extraction-worker.js';
 export * from './workers/void-worker.js';
+export * from './workers/refresh-worker.js';
 export * from './api/index.js';
 export * from './api/remote.js';
 export * from './plugin.js';

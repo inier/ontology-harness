@@ -85,7 +85,12 @@
         "kb_document_query",
         "kb_graph_query",
         "kb_graph_export",
-        "kb_search"
+        "kb_search",
+        "kb_freshness_status",
+        "kb_freshness_scan",
+        "kb_freshness_verify",
+        "kb_freshness_refresh",
+        "kb_freshness_task_run"
       ]
     }
   }

@@ -12,3 +12,4 @@ export * from './ontology-extraction-service.js';
 export * from './ontology-invalidation-service.js';
 export * from './ontology-graph-query-service.js';
 export * from './export/index.js';
+export * from './knowledge-freshness-service.js';

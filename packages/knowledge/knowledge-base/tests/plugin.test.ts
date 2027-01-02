@@ -45,7 +45,7 @@ import { ANNOTATED_CONTENT, MODEL_CODE, SCHEMA, StubExtractionSchemaPort } from 
 
 const PACKAGE_DIR = fileURLToPath(new URL('..', import.meta.url));
 const packageJson = JSON.parse(readFileSync(join(PACKAGE_DIR, 'package.json'), 'utf8')) as {
-  dsh: { plugin: { tools: string[] } };
+  ontologyHarness: { plugin: { tools: string[] } };
 };
 
 interface FakeCtx {
@@ -104,7 +104,7 @@ afterEach(() => {
 });
 
 describe('Host 插件入口', () => {
-  it('贡献 knowledgeBase 服务并注册 16 个 kb_* 工具', () => {
+  it('贡献 knowledgeBase 服务并注册 21 个 kb_* 工具', () => {
     const fake = fakeCtx();
     const plugin = createKnowledgePlugin({ store: createMemoryKnowledgeStore() });
     expect(plugin.name).toBe(KNOWLEDGE_PLUGIN_NAME);
@@ -112,7 +112,7 @@ describe('Host 插件入口', () => {
     expect(KNOWLEDGE_SERVICE_KEY).toBe('knowledgeBase');
     plugin.apply(fake.ctx);
     expect(apiOf(fake)).toBeInstanceOf(KnowledgeApi);
-    expect(fake.tools).toHaveLength(16);
+    expect(fake.tools).toHaveLength(21);
     expect(fake.tools.every((tool) => tool.name.startsWith('kb_'))).toBe(true);
   });
 
@@ -236,13 +236,13 @@ describe('cordis 挂载入口（Node barrel）', () => {
     expect(createKnowledgePlugin().inject).toEqual(['tools']);
   });
 
-  it('apply 输出注册回执，含 package.json 声明的全部 16 个 kb_* 工具名', () => {
+  it('apply 输出注册回执，含 package.json 声明的全部 21 个 kb_* 工具名', () => {
     const fake = fakeCtx();
     createKnowledgePlugin({ store: createMemoryKnowledgeStore() }).apply(fake.ctx);
     expect(fake.logs).toHaveLength(1);
     const receipt = fake.logs[0] as string;
     expect(receipt).toContain(`${KNOWLEDGE_PLUGIN_NAME}: registered tools: `);
-    expect(packageJson.ontologyHarness.plugin.tools).toHaveLength(16);
+    expect(packageJson.ontologyHarness.plugin.tools).toHaveLength(21);
     for (const name of packageJson.ontologyHarness.plugin.tools) {
       expect(receipt).toContain(name);
     }

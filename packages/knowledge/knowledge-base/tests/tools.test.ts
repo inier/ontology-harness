@@ -26,7 +26,7 @@ function call(tools: Map<string, ToolDefinitionLike>, name: string, input: Recor
 }
 
 describe('kb_* 工具台账', () => {
-  it('注册 16 个工具，behaviorRef 与 yaml/m2 对应且参数 schema 完整', () => {
+  it('注册 21 个工具，behaviorRef 与 yaml/m2 对应且参数 schema 完整', () => {
     const harness = createHarness();
     const tools = toolsOf(harness);
     expect([...tools.keys()]).toEqual([
@@ -46,6 +46,11 @@ describe('kb_* 工具台账', () => {
       'kb_graph_query',
       'kb_graph_export',
       'kb_search',
+      'kb_freshness_status',
+      'kb_freshness_scan',
+      'kb_freshness_verify',
+      'kb_freshness_refresh',
+      'kb_freshness_task_run',
     ]);
     const expectedBehaviors: Record<string, string> = {
       kb_save: 'FUNC-06',
@@ -64,6 +69,11 @@ describe('kb_* 工具台账', () => {
       kb_graph_query: 'Q-06',
       kb_graph_export: 'Q-06',
       kb_search: 'FUNC-11',
+      kb_freshness_status: 'GOV-01',
+      kb_freshness_scan: 'GOV-02',
+      kb_freshness_verify: 'GOV-02',
+      kb_freshness_refresh: 'GOV-02',
+      kb_freshness_task_run: 'GOV-02',
     };
     for (const [name, behaviorRef] of Object.entries(expectedBehaviors)) {
       const tool = tools.get(name) as ToolDefinitionLike;

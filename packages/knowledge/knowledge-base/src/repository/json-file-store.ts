@@ -10,6 +10,7 @@ import type { OntologyObjectInstanceRecord } from '../models/ontology-object-ins
 import type { OntologyLinkInstanceRecord } from '../models/ontology-link-instance.js';
 import type { ExtractionTaskRecord } from '../models/extraction-task.js';
 import type { VoidTaskRecord } from '../models/void-task.js';
+import type { RefreshTaskRecord } from '../models/refresh-task.js';
 
 export const DEFAULT_KNOWLEDGE_DATA_FILE = 'data/knowledge-base.json';
 
@@ -23,6 +24,7 @@ interface PersistedShape {
   linkInstances: OntologyLinkInstanceRecord[];
   extractionTasks: ExtractionTaskRecord[];
   voidTasks: VoidTaskRecord[];
+  refreshTasks: RefreshTaskRecord[];
 }
 
 /**
@@ -55,6 +57,7 @@ export class JsonFileKnowledgeStore extends MemoryKnowledgeStore {
       linkInstances: this.linkInstances.listAll(),
       extractionTasks: this.extractionTasks.listAll(),
       voidTasks: this.voidTasks.listAll(),
+      refreshTasks: this.refreshTasks.listAll(),
     };
     mkdirSync(dirname(this.filePath), { recursive: true });
     const tempPath = `${this.filePath}.tmp`;
@@ -76,6 +79,7 @@ export class JsonFileKnowledgeStore extends MemoryKnowledgeStore {
     this.linkInstances.replaceAll(parsed.linkInstances ?? []);
     this.extractionTasks.replaceAll(parsed.extractionTasks ?? []);
     this.voidTasks.replaceAll(parsed.voidTasks ?? []);
+    this.refreshTasks.replaceAll(parsed.refreshTasks ?? []);
   }
 }
 

@@ -3,6 +3,7 @@ import {
   ERROR_CODES,
   type BaseRecord,
   type DocStatus,
+  type KnowledgeFreshness,
   type DocType,
 } from '@ontology-harness/contracts';
 
@@ -25,6 +26,8 @@ export interface KnowledgeDocumentRecord extends BaseRecord {
   lastIndexTime?: string;
   /** 解析用正文；出站拉取/对象存储由 provider 取回后回填 */
   content?: string;
+  /** 保鲜增补字段（工单 10012）：可选，旧数据缺失按「未标注」 */
+  freshness?: KnowledgeFreshness;
 }
 
 /** 需求 §3.7.1 文档状态机（对齐 jonex pending/parsing/ready/failed/deleting/deleted） */

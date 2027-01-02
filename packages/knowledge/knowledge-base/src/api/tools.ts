@@ -3,6 +3,10 @@ import {
   DOC_STATUSES,
   DOC_TYPES,
   DomainError,
+  FRESHNESS_ASSET_TYPES,
+  FRESHNESS_STATUSES,
+  FRESHNESS_TRIGGER_TYPES,
+  FRESHNESS_UNLABELED,
   ENABLED_STATUSES,
   ERROR_CODES,
   LINK_STATUSES,
@@ -13,6 +17,9 @@ import {
   type DocStatus,
   type DocType,
   type EnabledStatus,
+  type FreshnessAssetType,
+  type FreshnessDisplayStatus,
+  type FreshnessTriggerType,
   type LinkStatus,
   type ObjectStatus,
   type Rep02ExportFormat,
@@ -113,6 +120,10 @@ const STRING_SCHEMA = { type: 'string' } as const;
 const NUMBER_SCHEMA = { type: 'number' } as const;
 const EXPORT_FORMATS = REP02_EXPORT_FORMATS.map((item) => item.format);
 const GRAPH_EXPORT_FORMATS = REP06_EXPORT_FORMATS.map((item) => item.format);
+const FRESHNESS_DISPLAY_STATUSES: readonly FreshnessDisplayStatus[] = [
+  ...FRESHNESS_STATUSES,
+  FRESHNESS_UNLABELED,
+];
 
 /** Q-06 查询条件（yaml C01~C06 + V9 §5.2.6 增补 C07~C09），查询与导出共用 */
 const GRAPH_QUERY_PROPERTIES = {
@@ -455,6 +466,134 @@ export function createKnowledgeTools(api: KnowledgeApi, actor: ActorContext): To
           topK: optionalNumber(input, 'topK'),
           graphEnhanced: optionalBoolean(input, 'graphEnhanced'),
         }),
+    },
+    {
+      name: 'kb_freshness_status',
+      description: '查询知识资产保鲜状态清单（GOV-01），旧数据缺失保鲜字段按「未标注」单列',
+      behaviorRef: 'GOV-01',
+      parameters: {
+        type: 'object',
+        properties: {
+          assetType: { type: 'string', enum: [...FRESHNESS_ASSET_TYPES] },
+          status: { type: 'string', enum: [...FRESHNESS_DISPLAY_STATUSES] },
+          kbCode: STRING_SCHEMA,
+          keyword: STRING_SCHEMA,
+          page: NUMBER_SCHEMA,
+          pageSize: NUMBER_SCHEMA,
+        },
+        required: [],
+      },
+      handler: (input) =>
+        api.listFreshnessAssets(actor, {
+          ...(optionalEnum<FreshnessAssetType>(input, 'assetType', FRESHNESS_ASSET_TYPES) === undefined
+            ? {}
+            : { assetType: optionalEnum<FreshnessAssetType>(input, 'assetType', FRESHNESS_ASSET_TYPES) }),
+          ...(optionalEnum<FreshnessDisplayStatus>(input, 'status', FRESHNESS_DISPLAY_STATUSES) === undefined
+            ? {}
+            : { status: optionalEnum<FreshnessDisplayStatus>(input, 'status', FRESHNESS_DISPLAY_STATUSES) }),
+          ...(optionalString(input, 'kbCode') === undefined ? {} : { kbCode: optionalString(input, 'kbCode') }),
+          ...(optionalString(input, 'keyword') === undefined ? {} : { keyword: optionalString(input, 'keyword') }),
+          ...(optionalNumber(input, 'page') === undefined ? {} : { page: optionalNumber(input, 'page') }),
+          ...(optionalNumber(input, 'pageSize') === undefined ? {} : { pageSize: optionalNumber(input, 'pageSize') }),
+        }),
+    },
+    {
+      name: 'kb_freshness_scan',
+      description: '扫描知识资产保鲜有效期（GOV-02），把已到期资产置为「已过期」并返回扫描统计',
+      behaviorRef: 'GOV-02',
+      parameters: {
+        type: 'object',
+        properties: { now: STRING_SCHEMA },
+        required: [],
+      },
+      handler: (input) => {
+        const now = optionalString(input, 'now');
+        return api.scanFreshness(actor, now === undefined ? {} : { now });
+      },
+    },
+    {
+      name: 'kb_freshness_verify',
+      description: '人工校验知识资产保鲜状态（GOV-02），置为「新鲜」并刷新校验时间',
+      behaviorRef: 'GOV-02',
+      parameters: {
+        type: 'object',
+        properties: {
+          assetType: { type: 'string', enum: [...FRESHNESS_ASSET_TYPES] },
+          assetId: STRING_SCHEMA,
+          docCode: STRING_SCHEMA,
+          now: STRING_SCHEMA,
+        },
+        required: [],
+      },
+      handler: (input) => {
+        const assetId = optionalString(input, 'assetId');
+        const docCode = optionalString(input, 'docCode');
+        if (assetId === undefined && docCode === undefined) {
+          throw argError('工具参数必须提供 assetId 或 docCode', 'assetId');
+        }
+        const assetType = optionalEnum<FreshnessAssetType>(input, 'assetType', FRESHNESS_ASSET_TYPES);
+        const now = optionalString(input, 'now');
+        return api.verifyFreshness(actor, {
+          ...(assetType === undefined ? {} : { assetType }),
+          ...(assetId === undefined ? {} : { assetId }),
+          ...(docCode === undefined ? {} : { docCode }),
+          ...(now === undefined ? {} : { now }),
+        });
+      },
+    },
+    {
+      name: 'kb_freshness_refresh',
+      description: '入队知识保鲜刷新任务（GOV-02）：标记受影响资产「待刷新」并复用重解析/重抽取',
+      behaviorRef: 'GOV-02',
+      parameters: {
+        type: 'object',
+        properties: {
+          assetType: { type: 'string', enum: [...FRESHNESS_ASSET_TYPES] },
+          assetId: STRING_SCHEMA,
+          docCode: STRING_SCHEMA,
+          triggerType: { type: 'string', enum: [...FRESHNESS_TRIGGER_TYPES] },
+          reason: STRING_SCHEMA,
+          now: STRING_SCHEMA,
+        },
+        required: [],
+      },
+      handler: (input) => {
+        const assetId = optionalString(input, 'assetId');
+        const docCode = optionalString(input, 'docCode');
+        if (assetId === undefined && docCode === undefined) {
+          throw argError('工具参数必须提供 docCode 或 assetId', 'docCode');
+        }
+        const assetType = optionalEnum<FreshnessAssetType>(input, 'assetType', FRESHNESS_ASSET_TYPES);
+        const triggerType = optionalEnum<FreshnessTriggerType>(input, 'triggerType', FRESHNESS_TRIGGER_TYPES);
+        const reason = optionalString(input, 'reason');
+        const now = optionalString(input, 'now');
+        return api.refreshFreshness(actor, {
+          ...(assetType === undefined ? {} : { assetType }),
+          ...(assetId === undefined ? {} : { assetId }),
+          ...(docCode === undefined ? {} : { docCode }),
+          ...(triggerType === undefined ? {} : { triggerType }),
+          ...(reason === undefined ? {} : { reason }),
+          ...(now === undefined ? {} : { now }),
+        });
+      },
+    },
+    {
+      name: 'kb_freshness_task_run',
+      description: '执行或排空知识保鲜刷新任务（GOV-02）；省略 refreshTaskId 时排空全部待执行任务',
+      behaviorRef: 'GOV-02',
+      parameters: {
+        type: 'object',
+        properties: { refreshTaskId: STRING_SCHEMA, now: STRING_SCHEMA },
+        required: [],
+      },
+      handler: (input) => {
+        const refreshTaskId = optionalString(input, 'refreshTaskId');
+        const now = optionalString(input, 'now');
+        return api.runRefreshTasks(actor, {
+          ...(refreshTaskId === undefined ? {} : { refreshTaskId }),
+          ...(now === undefined ? {} : { now }),
+        });
+      },
     },
   ];
   return specs.map(adaptKnowledgeTool);

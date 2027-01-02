@@ -8,3 +8,4 @@ export * from './unavailable-graph-provider.js';
 export * from './local-data-source-provider.js';
 export * from './local-rule-extraction-provider.js';
 export * from './local-graph-store-provider.js';
+export * from './knowledge-freshness-adapter.js';

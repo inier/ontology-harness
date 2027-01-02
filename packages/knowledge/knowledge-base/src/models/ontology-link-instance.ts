@@ -3,6 +3,7 @@ import {
   ERROR_CODES,
   type AboxProvenance,
   type BaseRecord,
+  type KnowledgeFreshness,
   type LinkStatus,
 } from '@ontology-harness/contracts';
 
@@ -19,6 +20,7 @@ export interface OntologyLinkInstanceRecord extends BaseRecord, AboxProvenance {
   sourceDocCode?: string;
   sourceChunkCode?: string;
   linkStatus: LinkStatus;
+  freshness?: KnowledgeFreshness;
 }
 
 /**

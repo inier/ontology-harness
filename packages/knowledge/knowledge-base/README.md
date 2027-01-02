@@ -3,11 +3,12 @@
 知识库域（AGG-KNOWLEDGE-BASE）DSH **Host 插件包**。阶段三 Slice 3 / D2 端到端切片交付
 「知识库 → 数据源 → 文档 → 异步解析 → 分块与向量索引 → 普通 RAG 检索 → REP-02 查询」核心链路；
 Slice 4 在其上补齐「D1 发布版本编译 Schema → B-09/B-10 ABox 对象与链接实例 → 图谱投影与增强检索 →
-FUNC-29/FUNC-10 作废（B-12 清理 + B-11 失效）→ Q-06/REP-06 图谱查询与导出」。
+FUNC-29/FUNC-10 作废（B-12 清理 + B-11 失效）→ Q-06/REP-06 图谱查询与导出」；
+Slice 9 后续增强追加知识保鲜字段、扫描/校验/刷新任务与跨包保鲜快照适配器（GOV-01/GOV-02）。
 
 - 插件标识：`knowledge-base`（`package.json` 的 `dsh.plugin`）
 - 服务键：`knowledgeBase`（`ctx.provide`）；Remote 门面服务键 `knowledgeBaseRemote`（wire namespace `knowledgeBase`）
-- 工具：16 个（`ctx.tools.register`）
+- 工具：21 个（`ctx.tools.register`）
 - 只依赖 `@ontology-harness/contracts`，不依赖 DSH 核心源码，不依赖 D1 Host 包，
   不复制 jonex / code-paas / techbase 代码。D1 能力只经契约端口注入（见「Provider 扩展点」）。
   UI-G 起 `@deepseek-ai/dsh-typert-protocol`（0.4.0-rc.2）以 optional peer + devDep 声明，仅 Remote 门面使用。
@@ -33,9 +34,16 @@ FUNC-29/FUNC-10 作废（B-12 清理 + B-11 失效）→ Q-06/REP-06 图谱查�
 | Q-02 | 查询知识库文档与索引状态 | `queryDocuments` / `exportDocuments` | `kb_document_query` | PERM-Q-02 |
 | Q-06 | 查询本体对象与链接实例 | `queryOntologyGraph` / `exportOntologyGraph` | `kb_graph_query`、`kb_graph_export` | PERM-Q-06 |
 | FUNC-11 | 知识检索测试 | `searchKnowledge` | `kb_search` | PERM-FUNC-11 |
+| GOV-01 | 治理观测：知识保鲜资产清单/状态查询（旧数据缺失字段展示「未标注」） | `listFreshnessAssets` | `kb_freshness_status` | PERM-GOV-01 |
+| GOV-02 | 知识保鲜扫描（到期置「已过期」） | `scanFreshness` | `kb_freshness_scan` | PERM-GOV-02 |
+| GOV-02 | 知识保鲜人工校验（置「新鲜」并刷新校验时间） | `verifyFreshness` | `kb_freshness_verify` | PERM-GOV-02 |
+| GOV-02 | 知识保鲜刷新入队（标记「待刷新」并登记刷新任务） | `refreshFreshness` | `kb_freshness_refresh` | PERM-GOV-02 |
+| GOV-02 | 知识保鲜刷新任务执行/排空（复用重解析与重抽取） | `runRefreshTasks` | `kb_freshness_task_run` | PERM-GOV-02 |
+| GOV-01/GOV-02 | 跨包保鲜快照与本体变更失鲜联动（供治理域端口消费） | `getFreshnessSnapshot` / `markAffectedByOntology` | — | PERM-GOV-01/02 |
 
-角色：`ROLE-02` 知识库管理员（11 项权限，含 PERM-FUNC-10 / PERM-FUNC-29 / PERM-Q-06）、
-`ROLE-AUTO-02` 文档索引器（B-07/09/10/11/12/13）。B-09~B-12 的 `requiredPermissions` 按 yaml 为空，
+角色：`ROLE-02` 知识库管理员（11 项既有权限，含 PERM-FUNC-10 / PERM-FUNC-29 / PERM-Q-06；另经 Slice 9 增补台账获 PERM-GOV-01..04）、
+`ROLE-AUTO-02` 文档索引器（B-07/09/10/11/12/13）。GOV-01/GOV-02 权限来自 `@ontology-harness/contracts` 的 `SUPPLEMENT_PERMISSIONS`
+与 `SUPPLEMENT_ROLE_GRANTS` 并集，既有权限/行为台账保持逐字不变。B-09~B-12 的 `requiredPermissions` 按 yaml 为空，
 权限元数据仍按 M5 登记；`ROLE-AUTO-02` 不含 FUNC-10 / FUNC-29 / Q-06 三项角色权限。
 权限守卫在事务外执行，`DomainError.message` 为 yaml `violationMessage` 中文原文。
 
@@ -44,12 +52,13 @@ FUNC-29/FUNC-10 作废（B-12 清理 + B-11 失效）→ Q-06/REP-06 图谱查�
 ```
 src/
   api/          应用服务编排、权限守卫、工具注册、Client 网关适配
-  models/       聚合与实体记录（含 ABox 对象/链接实例、抽取任务、作废任务）+ 状态机迁移表
+  models/       聚合与实体记录（含 ABox 对象/链接实例、抽取任务、作废任务、保鲜刷新任务、保鲜字段）+ 状态机迁移表
   rules/        REF-04~09、INV-07/08/09/10/18/19/20、R-01/R-05/R-07 判定
   repository/   仓储接口 + 内存实现 + JSON 文件实现（事务快照回滚）
-  services/     知识库/数据源/文档/分块/查询/检索/读服务 + 抽取/失效/图投影/图谱查询 + 导出写盘器
-  workers/      B-07 解析、B-09/B-10 抽取、B-12 作废清理三个异步任务执行器
-  integrations/ 凭据加解密与脱敏、解析/索引/检索/出站拉取适配器、规则抽取、本地图存储、图谱增强降级
+  services/     知识库/数据源/文档/分块/查询/检索/读服务 + 抽取/失效/图投影/图谱查询/知识保鲜 + 导出写盘器
+  workers/      B-07 解析、B-09/B-10 抽取、B-12 作废清理、保鲜刷新四个异步任务执行器
+  integrations/ 凭据加解密与脱敏、解析/索引/检索/出站拉取适配器、规则抽取、本地图存储、图谱增强降级、
+                知识保鲜跨包适配器（KnowledgeFreshnessAdapter）
   contracts/    provider 扩展点接口（本包内定义，宿主可替换实现）
   dtos/         入参 DTO 与 ActorContext
   plugin.ts     DSH Host 插件入口
@@ -188,6 +197,24 @@ Slice 4 追加的可选依赖（未注入时走各自的降级/空实现，不�
   **不进 provider、不抛错**，因此单条毒化任务不再让整批 drain 每次必抛并回滚。
   单任务 `execute` 入口的 `PRECONDITION_FAILED` 语义原样保留；provider 真实失败仍标 `失败` 可重试。
   抽取队列沿用既有 R-05 重查自愈（`try` 内重判准入），三条队列口径一致。
+
+## 知识保鲜（Slice 9 后续增强 GOV-01 / GOV-02）
+
+- **字段与口径**：文档/分块/对象实例/链接实例记录的可选 `freshness?: KnowledgeFreshness` 包含
+  `freshnessStatus`（`新鲜/待刷新/已过期`）、`freshnessTtlDays`（缺省 90）、`lastVerifiedAt`、`lastIndexTime`、
+  `staleReason`、`refreshTaskId`、`ontologyReleaseId`、`schemaDigest`。旧数据缺失 `freshness` 时展示为 `未标注`，
+  **不回填、不伪造**，且不计入治理 staleRatio 分母。
+- **判定口径**：`evaluateFreshness` 优先 `lastVerifiedAt`，缺失回退 `lastIndexTime` / `updatedAt` 并以
+  `verifiedAtCaliber` 标注实际口径；超过 TTL 判 `已过期`，显式标记 `待刷新` 保持待刷新。
+- **扫描与校验**：`scanFreshness` 按当前/指定时间把已到期资产置为 `已过期` 并返回统计；
+  `verifyFreshness` 人工置 `新鲜` 并刷新 `lastVerifiedAt`。
+- **刷新任务（入队与执行分离，无 MQ/定时器）**：`refreshFreshness` 标记受影响资产 `待刷新` 并登记
+  `RefreshTask`（`待执行`，记录 `triggerType`：到期/本体变更/人工、`refreshScope`：重新解析/重新抽取）；
+  `runRefreshTasks` 经 `RefreshWorker` 执行或排空：复用 FUNC-08 重解析与 B-09/B-10 重抽取，
+  成功后刷新资产保鲜基线并回写发布版本编码/Schema 摘要，失败保留原因可重试。
+- **跨包端口**：`getFreshnessSnapshot` 实时聚合保鲜/置信度/漂移快照（不落库计算结果）；
+  `KnowledgeFreshnessAdapter`（`integrations/knowledge-freshness-adapter.ts`）实现 contracts 的
+  `KnowledgeFreshnessReadPort`，由治理观测组合根注入，D2 不依赖治理域内部实现（C-03）。
 
 ## 上下文溯源与上下文证据包（返工 CR-02）
 
@@ -396,6 +423,9 @@ REP-02 / REP-06 导出的 `content` 是 `Uint8Array`，非普通原型同样被�
 增量分支 14/14 均 100%；真实宿主 `dsh-util-values.isJsonValue` / `snapshotJsonValue` 复核
 16/16 个返回值合规（当时 10 个工具）；真实 DSH 隔离 profile（D1+D2 并存）装载冒烟 10/10、
 `platform:smoke` 7/7，10 个 `kb_*` 工具注册回执出现在启动 stdout。
+
+**Slice 9 后续增强（知识保鲜）尚未运行编译与测试**：新增 `tests/freshness.test.ts` 覆盖字段口径、扫描/校验、
+刷新入队/执行与旧数据不回填边界；5 个 `kb_freshness_*` 工具与 `KnowledgeFreshnessAdapter` 由自测步统一验证。
 
 **Slice 4 返工（CR-01/CR-02 + S-01~S-06）尚未运行编译与测试**：按 SDLC 分步约束，编码步只做文件编辑与 commit，
 `pnpm -r build` / `pnpm -r test` / 增量覆盖率（行 ≥80%、分支 ≥80%、场景 100%）与

@@ -58,6 +58,7 @@ import type { IndexProvider } from '../contracts/index-provider.js';
 import type { ParseProvider } from '../contracts/parse-provider.js';
 import type { GraphRetrievalProvider, RetrievalProvider } from '../contracts/retrieval-provider.js';
 import type { ExtractionTaskRecord } from '../models/extraction-task.js';
+import type { KnowledgeBaseRecord } from '../models/knowledge-base.js';
 import type { KnowledgeStore } from '../repository/repository.js';
 import type { ChunkOptions } from '../services/chunk-service.js';
 import { DataSourceService } from '../services/data-source-service.js';
@@ -71,7 +72,27 @@ import { requireDocument } from '../services/support.js';
 import { ExtractionWorker, type ExtractionExecutionResult } from '../workers/extraction-worker.js';
 import { ParseWorker, type ParseExecutionResult } from '../workers/parse-worker.js';
 import { VoidWorker, type VoidExecutionResult } from '../workers/void-worker.js';
+import type {
+  FreshnessAssetView,
+  FreshnessListCommand,
+  FreshnessRefreshCommand,
+  FreshnessRefreshView,
+  FreshnessRunTaskCommand,
+  FreshnessRunTaskView,
+  FreshnessScanResult,
+  FreshnessVerifyCommand,
+  FreshnessVerifyView,
+  KnowledgeFreshnessSnapshot,
+  KnowledgeFreshnessSnapshotCommand,
+} from '@ontology-harness/contracts';
 import { assertPermission } from './permission-guard.js';
+import {
+  KnowledgeFreshnessService,
+  toRefreshTaskView,
+  type OntologyAffectedInput,
+  type OntologyAffectedResult,
+} from '../services/knowledge-freshness-service.js';
+import { RefreshWorker, type RefreshRunOutcome } from '../workers/refresh-worker.js';
 
 export interface KnowledgeApiDependencies {
   readonly cipher: CredentialCipher;
@@ -155,6 +176,65 @@ export class KnowledgeApi {
 
   private graphQueryService(): OntologyGraphQueryService {
     return new OntologyGraphQueryService(this.store, this.deps.modelQueryPort);
+  }
+
+  /** 保鲜刷新执行器：复用 FUNC-08 重解析与 B-09/B-10 重抽取，不新造解析/抽取实现 */
+  private refreshWorker(uow: KnowledgeStore): RefreshWorker {
+    return new RefreshWorker(uow, (actor, task, document, kb) => {
+      if (task.refreshScope === '重新解析') {
+        if (document.docStatus === '已索引') {
+          return { outcome: '跳过', skipReason: '已索引文档未启用本体抽取，无法重新解析，保留原保鲜基线' };
+        }
+        const triggered = this.documentService(uow).triggerParse(actor, { docCode: document.docCode });
+        const parsed = this.parseWorker(uow).execute(actor, triggered.parseTaskId);
+        if (parsed.document.docStatus !== '已索引') {
+          return { outcome: '失败', failureReason: parsed.document.parseFailureReason ?? '重新解析未完成' };
+        }
+        return this.refreshAfterReparse(actor, uow, parsed.document.docCode, kb);
+      }
+      return this.refreshAfterReparse(actor, uow, document.docCode, kb, false);
+    });
+  }
+
+  private refreshAfterReparse(
+    actor: ActorContext,
+    uow: KnowledgeStore,
+    docCode: string,
+    kb: KnowledgeBaseRecord,
+    fromReparse = true,
+  ): RefreshRunOutcome {
+    const modelCode = kb.ontologyModelCode;
+    const ontologyReady = kb.ontologyEnabled === '启用' && modelCode !== undefined && modelCode.trim().length > 0;
+    if (fromReparse && !ontologyReady) return { outcome: '已刷新' };
+    if (!ontologyReady) {
+      return { outcome: '跳过', skipReason: '知识库未启用本体抽取，无法重新抽取' };
+    }
+    const worker = this.extractionWorker(uow);
+    if (worker === undefined) {
+      return fromReparse
+        ? { outcome: '已刷新' }
+        : { outcome: '失败', failureReason: '本体抽取链未装配，无法重新抽取' };
+    }
+    const enqueued = worker.enqueueAfterParse(actor, docCode);
+    if (enqueued.taskStatus !== '待执行') {
+      return {
+        outcome: '跳过',
+        skipReason: enqueued.skipReason ?? '本体抽取未通过 R-05 判定，保留原保鲜基线',
+      };
+    }
+    const result = worker.execute(actor, enqueued.extractionTaskId);
+    if (result.task.taskStatus !== '成功') {
+      return { outcome: '失败', failureReason: result.task.failureReason ?? '本体抽取刷新失败' };
+    }
+    const schema =
+      modelCode !== undefined ? (this.deps.extractionSchemaPort?.resolveAvailableSchema(modelCode) ?? null) : null;
+    return {
+      outcome: '已刷新',
+      ...(result.task.releaseCode === undefined && schema === null
+        ? {}
+        : { releaseCode: result.task.releaseCode ?? schema?.releaseCode }),
+      ...(schema === null ? {} : { schemaDigest: schema.schemaDigest }),
+    };
   }
 
   private toParseView(
@@ -429,5 +509,68 @@ export class KnowledgeApi {
   getDocumentDetail(actor: ActorContext, input: DocumentRefInput): DocumentDetailView {
     assertPermission(actor, 'FUNC-07');
     return new KnowledgeReadService(this.store).getDocumentDetail(input.docCode);
+  }
+
+  /* ===== Slice 9 后续增强：知识保鲜（GOV-01/GOV-02） ===== */
+
+  /** 治理观测：知识保鲜/置信度/漂移快照（只读，供治理域跨包端口消费） */
+  getFreshnessSnapshot(
+    actor: ActorContext,
+    input: KnowledgeFreshnessSnapshotCommand = {},
+  ): KnowledgeFreshnessSnapshot {
+    assertPermission(actor, 'GOV-01');
+    return new KnowledgeFreshnessService(this.store).snapshot(input);
+  }
+
+  /** 知识保鲜资产清单：支持类型/状态/知识库/关键词过滤与分页 */
+  listFreshnessAssets(
+    actor: ActorContext,
+    input: FreshnessListCommand = {},
+  ): PagedView<FreshnessAssetView> {
+    assertPermission(actor, 'GOV-01');
+    return new KnowledgeFreshnessService(this.store).listAssets(input);
+  }
+
+  /** 知识保鲜扫描：按 TTL 标记到期资产为已过期，旧数据未标注不回填 */
+  scanFreshness(actor: ActorContext, input: { now?: string } = {}): FreshnessScanResult {
+    assertPermission(actor, 'GOV-02');
+    return this.store.transaction((uow) => new KnowledgeFreshnessService(uow).scan(actor, input));
+  }
+
+  /** 人工校验：把指定资产标记为新鲜并刷新校验时间 */
+  verifyFreshness(actor: ActorContext, input: FreshnessVerifyCommand): FreshnessVerifyView {
+    assertPermission(actor, 'GOV-02');
+    return this.store.transaction((uow) => new KnowledgeFreshnessService(uow).verify(actor, input));
+  }
+
+  /** 刷新入队：标记受影响资产待刷新并登记刷新任务 */
+  refreshFreshness(actor: ActorContext, input: FreshnessRefreshCommand): FreshnessRefreshView {
+    assertPermission(actor, 'GOV-02');
+    return this.store.transaction((uow) => new KnowledgeFreshnessService(uow).refresh(actor, input));
+  }
+
+  /** 执行/排空保鲜刷新任务（复用 FUNC-08 与 B-09） */
+  runRefreshTasks(actor: ActorContext, input: FreshnessRunTaskCommand = {}): FreshnessRunTaskView {
+    assertPermission(actor, 'GOV-02');
+    const effectiveActor = input.now === undefined ? actor : { ...actor, now: input.now };
+    return this.store.transaction((uow) => {
+      const worker = this.refreshWorker(uow);
+      const results =
+        input.refreshTaskId === undefined
+          ? worker.drain(effectiveActor)
+          : [worker.execute(effectiveActor, input.refreshTaskId)];
+      return {
+        tasks: results.map((result) => toRefreshTaskView(result.task)),
+        refreshedCount: results.filter((result) => result.refreshed).length,
+        failedCount: results.filter((result) => result.failed).length,
+        skippedCount: results.filter((result) => result.skipped).length,
+      };
+    });
+  }
+
+  /** 本体发布/Schema 变化时标记受影响资产待刷新（不伪造未标注旧数据） */
+  markOntologyAffected(actor: ActorContext, input: OntologyAffectedInput): OntologyAffectedResult {
+    assertPermission(actor, 'GOV-02');
+    return this.store.transaction((uow) => new KnowledgeFreshnessService(uow).markAffectedByOntology(actor, input));
   }
 }

@@ -43,6 +43,11 @@ const TOOL_NAMES = [
   'kb_graph_query',
   'kb_graph_export',
   'kb_search',
+  'kb_freshness_status',
+  'kb_freshness_scan',
+  'kb_freshness_verify',
+  'kb_freshness_refresh',
+  'kb_freshness_task_run',
 ] as const;
 
 /** 镜像宿主 dsh-util-values.walkJsonValue：undefined、非有限数字、-0、空洞数组与非普通原型均被拒绝 */
@@ -169,6 +174,11 @@ async function seedFixture(): Promise<Fixture> {
   await run('kb_document_query', { format: 'XLSX' });
   await run('kb_search', { kbCode, keyword: '检索' });
   await run('kb_search', { kbCode, keyword: '检索', graphEnhanced: true });
+  await run('kb_freshness_status', {});
+  await run('kb_freshness_scan', {});
+  await run('kb_freshness_verify', { docCode: uploaded.document.docCode });
+  await run('kb_freshness_refresh', { docCode: uploaded.document.docCode });
+  await run('kb_freshness_task_run', {});
   await run('kb_toggle', { kbCode, action: '停用' });
   // Slice 4 入口：本体未启用的知识库查出空结果集，导出仍须产出真实字节
   await run('kb_graph_query', { kbCode });
@@ -211,7 +221,7 @@ function detailTool(harness: Harness, docCode: string): ToolDefinitionLike {
 }
 
 describe('kb_* 工具输出 lossless-JSON 契约（D2-OUT-01 / E2E V12）', () => {
-  it('S1 十六个工具的 execute 返回值全部可被宿主无损序列化，且全树无 undefined 值键', async () => {
+  it('S1 二十一个工具的 execute 返回值全部可被宿主无损序列化，且全树无 undefined 值键', async () => {
     const fixture = await seedFixture();
     expect([...fixture.outputs.keys()].sort()).toEqual([...TOOL_NAMES].sort());
     for (const name of TOOL_NAMES) {

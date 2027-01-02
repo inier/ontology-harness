@@ -104,17 +104,29 @@ const bundleJson = readJson('../package.json') as {
       plugins: { package: string; runtime: string; version: string }[];
     };
   };
+  ontologyHarness: {
+    bundle: {
+      id: string;
+      plugins: { package: string; runtime: string; version: string }[];
+    };
+  };
 };
 const hostJson = readJson('../../../knowledge/knowledge-base/package.json') as {
   name: string;
   version: string;
   dsh: { plugin: { id: string; runtime: string; entry: string; provides: string[]; tools: string[] } };
+  ontologyHarness: {
+    plugin: { id: string; runtime: string; entry: string; provides: string[]; tools: string[] };
+  };
 };
 const clientJson = readJson('../../../client/ui-knowledge/package.json') as {
   name: string;
   version: string;
-  exports: Record<string, { import: string }>;
+  exports: Record<string, { import?: string; default?: string }>;
   dsh: { client: { id: string; runtime: string; entry: string; menus: string[]; screens: string[] } };
+  ontologyHarness: {
+    client: { id: string; runtime: string; entry: string; menus: string[]; screens: string[] };
+  };
 };
 
 const patch = parsePatch(
@@ -181,7 +193,7 @@ describe('知识库域 DSH 组合包声明一致性', () => {
     };
     createKnowledgePlugin({ store: createMemoryKnowledgeStore() }).apply(ctx);
     expect(hostJson.ontologyHarness.plugin.tools).toEqual(registered.map((tool) => tool.name));
-    expect(registered).toHaveLength(16);
+    expect(registered).toHaveLength(21);
   });
 
   it('Client 插件 manifest 的入口、菜单与屏幕清单与代码一致', () => {
@@ -195,7 +207,7 @@ describe('知识库域 DSH 组合包声明一致性', () => {
 });
 
 describe('知识库组合包装载（本地 DSH 契约桩，未在真实 DSH 运行时验证）', () => {
-  it('两个插件同时装载后贡献两个服务并注册 16 个工具', () => {
+  it('两个插件同时装载后贡献两个服务并注册 21 个工具', () => {
     const provided = new Map<string, unknown>();
     const registered: ToolDefinitionLike[] = [];
     const ctx: CordisContextLike = {
@@ -207,7 +219,7 @@ describe('知识库组合包装载（本地 DSH 契约桩，未在真实 DSH 运
     createKnowledgePlugin({ store: createMemoryKnowledgeStore() }).apply(ctx);
     uiKnowledgePlugin.apply(ctx);
     expect([...provided.keys()]).toEqual([KNOWLEDGE_SERVICE_KEY, KNOWLEDGE_UI_SERVICE_KEY]);
-    expect(registered).toHaveLength(16);
+    expect(registered).toHaveLength(21);
     expect(provided.get(KNOWLEDGE_UI_SERVICE_KEY)).toBe(knowledgeClientManifest);
   });
 

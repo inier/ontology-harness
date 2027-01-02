@@ -15,6 +15,7 @@ import type { OntologyObjectInstanceRecord } from '../models/ontology-object-ins
 import type { OntologyLinkInstanceRecord } from '../models/ontology-link-instance.js';
 import type { ExtractionTaskRecord } from '../models/extraction-task.js';
 import type { VoidTaskRecord } from '../models/void-task.js';
+import type { RefreshTaskRecord } from '../models/refresh-task.js';
 import type { KnowledgeStore } from '../repository/repository.js';
 
 export function contextOf(actor: ActorContext): RecordContext {
@@ -82,6 +83,14 @@ export function requireVoidTask(store: KnowledgeStore, voidTaskId: string): Void
   const task = store.voidTasks.list().find((item) => item.voidTaskId === voidTaskId);
   if (!task) {
     throw new DomainError(ERROR_CODES.NOT_FOUND, '作废清理任务不存在或已删除', { voidTaskId });
+  }
+  return task;
+}
+
+export function requireRefreshTask(store: KnowledgeStore, refreshTaskId: string): RefreshTaskRecord {
+  const task = store.refreshTasks.list().find((item) => item.refreshTaskId === refreshTaskId);
+  if (!task) {
+    throw new DomainError(ERROR_CODES.NOT_FOUND, '知识保鲜刷新任务不存在或已删除', { refreshTaskId });
   }
   return task;
 }

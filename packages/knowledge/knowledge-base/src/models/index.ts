@@ -7,3 +7,4 @@ export * from './ontology-object-instance.js';
 export * from './ontology-link-instance.js';
 export * from './extraction-task.js';
 export * from './void-task.js';
+export * from './refresh-task.js';

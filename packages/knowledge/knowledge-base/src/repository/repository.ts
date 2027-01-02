@@ -8,6 +8,7 @@ import type { OntologyObjectInstanceRecord } from '../models/ontology-object-ins
 import type { OntologyLinkInstanceRecord } from '../models/ontology-link-instance.js';
 import type { ExtractionTaskRecord } from '../models/extraction-task.js';
 import type { VoidTaskRecord } from '../models/void-task.js';
+import type { RefreshTaskRecord } from '../models/refresh-task.js';
 
 /** 仓储接口：零原生依赖，便于后续替换 SQLite（工单架构约束 7） */
 export interface Repository<T extends BaseRecord> {
@@ -31,6 +32,7 @@ export interface KnowledgeStore {
   readonly linkInstances: Repository<OntologyLinkInstanceRecord>;
   readonly extractionTasks: Repository<ExtractionTaskRecord>;
   readonly voidTasks: Repository<VoidTaskRecord>;
+  readonly refreshTasks: Repository<RefreshTaskRecord>;
   /** 强一致工作单元：联动失败整体回滚（工单架构约束 4） */
   transaction<R>(work: (uow: KnowledgeStore) => R): R;
 }
@@ -80,6 +82,7 @@ interface StoreSnapshot {
   linkInstances: OntologyLinkInstanceRecord[];
   extractionTasks: ExtractionTaskRecord[];
   voidTasks: VoidTaskRecord[];
+  refreshTasks: RefreshTaskRecord[];
 }
 
 export class MemoryKnowledgeStore implements KnowledgeStore {
@@ -92,6 +95,7 @@ export class MemoryKnowledgeStore implements KnowledgeStore {
   readonly linkInstances = new MemoryRepository<OntologyLinkInstanceRecord>();
   readonly extractionTasks = new MemoryRepository<ExtractionTaskRecord>();
   readonly voidTasks = new MemoryRepository<VoidTaskRecord>();
+  readonly refreshTasks = new MemoryRepository<RefreshTaskRecord>();
 
   transaction<R>(work: (uow: KnowledgeStore) => R): R {
     const snapshot = this.snapshot();
@@ -114,6 +118,7 @@ export class MemoryKnowledgeStore implements KnowledgeStore {
       linkInstances: this.linkInstances.listAll(),
       extractionTasks: this.extractionTasks.listAll(),
       voidTasks: this.voidTasks.listAll(),
+      refreshTasks: this.refreshTasks.listAll(),
     };
   }
 
@@ -127,6 +132,7 @@ export class MemoryKnowledgeStore implements KnowledgeStore {
     this.linkInstances.replaceAll(snapshot.linkInstances);
     this.extractionTasks.replaceAll(snapshot.extractionTasks);
     this.voidTasks.replaceAll(snapshot.voidTasks);
+    this.refreshTasks.replaceAll(snapshot.refreshTasks);
   }
 }
 
