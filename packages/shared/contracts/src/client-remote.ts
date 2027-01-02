@@ -46,7 +46,7 @@ export interface GovernanceRemoteNamespace extends RemoteMethodsOf<GovernanceCli
   actor(): Promise<RemoteResultLike<ClientActorView>>;
 }
 
-/** Client ctx.remote 的本地最小契约：只声明本仓两个命名空间与官方挂载/事件面。 */
+/** Client ctx.remote 的本地最小契约：声明本仓三个域命名空间与官方挂载/事件面（治理观测可选以兼容旧替身）。 */
 export interface ClientRemoteLike {
   readonly ontology: OntologyRemoteNamespace;
   readonly knowledgeBase: KnowledgeRemoteNamespace;
