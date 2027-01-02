@@ -514,6 +514,62 @@ describe('FUNC-25 启用/停用插件项与 B-08 能力收敛', () => {
     });
   });
 
+  it('同态启停幂等：重复启用/停用返回目标态、激活记录不重复且每次发布收敛事件', () => {
+    const harness = createHarness();
+    const api = harness.api;
+    installSkillSuite(harness);
+    const firstEnable = api.togglePlugin(ACTOR, { pluginName: 'skill-runner', action: '启用' });
+    const secondEnable = api.togglePlugin(ACTOR, { pluginName: 'skill-runner', action: '启用' });
+    for (const outcome of [firstEnable, secondEnable]) {
+      expect(outcome).toMatchObject({
+        pluginName: 'skill-runner',
+        enabledStatus: '启用',
+        configSource: '用户覆盖',
+        capabilityStatus: '插件能力生效',
+        settled: true,
+        settledAt: ACTOR.now,
+      });
+      expect(outcome.activation).toMatchObject({
+        pluginName: 'skill-runner',
+        enabledStatus: '启用',
+        configSource: '用户覆盖',
+        lastModifiedTime: ACTOR.now,
+      });
+    }
+    expect(secondEnable.activation.activationCode).toBe(firstEnable.activation.activationCode);
+    expect(harness.store.activations.list().filter((item) => item.pluginName === 'skill-runner')).toHaveLength(1);
+    expect(harness.events.events).toHaveLength(2);
+    expect(harness.events.events.map((event) => event.enabledStatus)).toEqual(['启用', '启用']);
+
+    const firstDisable = api.togglePlugin(ACTOR, { pluginName: 'skill-runner', action: '停用' });
+    const secondDisable = api.togglePlugin(ACTOR, { pluginName: 'skill-runner', action: '停用' });
+    for (const outcome of [firstDisable, secondDisable]) {
+      expect(outcome).toMatchObject({
+        pluginName: 'skill-runner',
+        enabledStatus: '禁用',
+        configSource: '用户覆盖',
+        capabilityStatus: '插件能力撤销',
+        settled: true,
+        settledAt: ACTOR.now,
+      });
+    }
+    expect(secondDisable.activation.activationCode).toBe(firstEnable.activation.activationCode);
+    expect(harness.store.activations.list().filter((item) => item.pluginName === 'skill-runner')).toHaveLength(1);
+    expect(harness.events.events).toHaveLength(4);
+    expect(harness.events.events.map((event) => event.enabledStatus)).toEqual([
+      '启用',
+      '启用',
+      '禁用',
+      '禁用',
+    ]);
+    expect(harness.events.events.every((event) => event.configSource === '用户覆盖')).toBe(true);
+    expect(rowOf(api.listPlugins(ACTOR).rows, 'skill-runner')).toMatchObject({
+      pluginEnabledStatus: '禁用',
+      configSource: '用户覆盖',
+      lastModifiedTime: ACTOR.now,
+    });
+  });
+
   it('无激活记录时启用会新建激活记录且编码唯一', () => {
     const harness = createHarness();
     const api = harness.api;

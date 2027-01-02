@@ -259,16 +259,137 @@ describe('D5 跨域事件与 PluginManagerPort 契约', () => {
   });
 
   it('PluginManagerPort 声明清单/安装/卸载/覆盖写回/收敛八项能力', () => {
-    const methods: readonly (keyof PluginManagerPort)[] = [
+    const calls: string[] = [];
+    const bundle = {
+      bundleName: 'skill-suite',
+      bundleVersion: '1.2.0',
+      bundleDescription: '技能组合包',
+      installStatus: '已安装' as const,
+      enableStatus: '已启用' as const,
+    };
+    const plugin = {
+      pluginName: 'skill-runner',
+      pluginVersion: '1.2.0',
+      pluginDescription: '技能执行器',
+      bundleName: 'skill-suite',
+      compatStatus: '兼容' as const,
+    };
+    const port: PluginManagerPort = {
+      listBundles: () => {
+        calls.push('listBundles');
+        return [bundle];
+      },
+      listPlugins: () => {
+        calls.push('listPlugins');
+        return [plugin];
+      },
+      listActivations: () => {
+        calls.push('listActivations');
+        return [
+          {
+            pluginName: 'skill-runner',
+            enabledStatus: '启用',
+            configSource: '用户覆盖',
+            lastModifiedTime: '2027-01-02T00:00:00.000Z',
+          },
+        ];
+      },
+      readProfileEnablement: () => {
+        calls.push('readProfileEnablement');
+        return [{ bundleName: 'skill-suite', enableStatus: '已启用' }];
+      },
+      installBundle: (request) => {
+        calls.push(`installBundle:${request.bundleName}:${request.bundleVersion ?? 'default'}`);
+        return { bundle, plugins: [plugin] };
+      },
+      uninstallBundle: (bundleName) => {
+        calls.push(`uninstallBundle:${bundleName}`);
+        return {
+          bundleName,
+          installStatus: '未安装',
+          removedPluginNames: [plugin.pluginName],
+        };
+      },
+      writeActivationOverride: (command) => {
+        calls.push(`writeActivationOverride:${command.pluginName}:${command.enabledStatus}`);
+        return {
+          pluginName: command.pluginName,
+          enabledStatus: command.enabledStatus,
+          configSource: '用户覆盖',
+          lastModifiedTime: command.now ?? '2027-01-02T00:00:00.000Z',
+        };
+      },
+      awaitCapabilitySettled: (request) => {
+        calls.push(`awaitCapabilitySettled:${request.pluginName}:${request.enabledStatus}`);
+        return {
+          pluginName: request.pluginName,
+          enabledStatus: request.enabledStatus,
+          capabilityStatus: request.enabledStatus === '启用' ? '插件能力生效' : '插件能力撤销',
+          settled: true,
+          settledAt: request.occurredAt,
+        };
+      },
+    };
+
+    expect(port.listBundles()).toEqual([bundle]);
+    expect(port.listPlugins()).toEqual([plugin]);
+    expect(port.listActivations()).toEqual([
+      {
+        pluginName: 'skill-runner',
+        enabledStatus: '启用',
+        configSource: '用户覆盖',
+        lastModifiedTime: '2027-01-02T00:00:00.000Z',
+      },
+    ]);
+    expect(port.readProfileEnablement()).toEqual([
+      { bundleName: 'skill-suite', enableStatus: '已启用' },
+    ]);
+    expect(port.installBundle({ bundleName: 'skill-suite', bundleVersion: '1.2.0' })).toEqual({
+      bundle,
+      plugins: [plugin],
+    });
+    expect(port.uninstallBundle('skill-suite')).toEqual({
+      bundleName: 'skill-suite',
+      installStatus: '未安装',
+      removedPluginNames: ['skill-runner'],
+    });
+    expect(
+      port.writeActivationOverride({
+        pluginName: 'skill-runner',
+        enabledStatus: '启用',
+        actorId: 'plugin-admin',
+        now: '2027-01-02T00:00:00.000Z',
+      }),
+    ).toEqual({
+      pluginName: 'skill-runner',
+      enabledStatus: '启用',
+      configSource: '用户覆盖',
+      lastModifiedTime: '2027-01-02T00:00:00.000Z',
+    });
+    expect(
+      port.awaitCapabilitySettled({
+        pluginName: 'skill-runner',
+        enabledStatus: '停用',
+        behaviorRef: 'B-08',
+        triggeredBy: 'FUNC-25',
+        occurredAt: '2027-01-02T00:00:00.000Z',
+      }),
+    ).toEqual({
+      pluginName: 'skill-runner',
+      enabledStatus: '停用',
+      capabilityStatus: '插件能力撤销',
+      settled: true,
+      settledAt: '2027-01-02T00:00:00.000Z',
+    });
+    expect(calls).toEqual([
       'listBundles',
       'listPlugins',
       'listActivations',
       'readProfileEnablement',
-      'installBundle',
-      'uninstallBundle',
-      'writeActivationOverride',
-      'awaitCapabilitySettled',
-    ];
-    expect(new Set(methods).size).toBe(8);
+      'installBundle:skill-suite:1.2.0',
+      'uninstallBundle:skill-suite',
+      'writeActivationOverride:skill-runner:启用',
+      'awaitCapabilitySettled:skill-runner:停用',
+    ]);
   });
 });
