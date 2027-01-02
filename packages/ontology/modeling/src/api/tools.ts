@@ -8,6 +8,7 @@ import {
   type ElementType,
   type EnabledStatus,
   type ModelStatus,
+  type OntologyEvolutionInput,
   type ToolDefinitionLike,
   type ValidationResult,
 } from '@ontology-harness/contracts';
@@ -63,6 +64,45 @@ function optionalEnumArray<T extends string>(
   });
 }
 
+function optionalBoolean(input: Record<string, unknown>, key: string): boolean | undefined {
+  const value = input[key];
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'boolean') {
+    throw argError(`工具参数「${key}」必须是布尔值`, key);
+  }
+  return value;
+}
+
+/** 演化标记解析：element_save 与 evolution_save 共用同一口径，避免两条入口解析不一致 */
+export function parseEvolution(value: unknown): OntologyEvolutionInput | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    throw argError('工具参数「evolution」必须是对象', 'evolution');
+  }
+  const raw = value as Record<string, unknown>;
+  const deprecated = optionalBoolean(raw, 'deprecated');
+  const supersededBy = optionalString(raw, 'supersededBy');
+  const changeSummary = optionalString(raw, 'changeSummary');
+  const effectiveRelease = optionalString(raw, 'effectiveRelease');
+  const aliasesValue = raw.aliases;
+  if (aliasesValue !== undefined && aliasesValue !== null && !Array.isArray(aliasesValue)) {
+    throw argError('工具参数「aliases」必须是字符串数组', 'aliases');
+  }
+  const aliases = (aliasesValue ?? []).map((item: unknown) => {
+    if (typeof item !== 'string') {
+      throw argError('工具参数「aliases」必须是字符串数组', 'aliases');
+    }
+    return item;
+  });
+  return {
+    ...(deprecated === undefined ? {} : { deprecated }),
+    ...(supersededBy === undefined ? {} : { supersededBy }),
+    ...(aliases.length === 0 ? {} : { aliases }),
+    ...(changeSummary === undefined ? {} : { changeSummary }),
+    ...(effectiveRelease === undefined ? {} : { effectiveRelease }),
+  };
+}
+
 function parseElement(value: unknown, index: number): ElementInput {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     throw argError(`第 ${index + 1} 个元素定义必须是对象`, 'elementDefinitions');
@@ -80,6 +120,7 @@ function parseElement(value: unknown, index: number): ElementInput {
   const parentDefKey = optionalString(raw, 'parentDefKey');
   const relatedDefKey = optionalString(raw, 'relatedDefKey');
   const sortOrder = optionalNumber(raw, 'sortOrder');
+  const evolution = parseEvolution(raw.evolution);
   return {
     ...(definitionCode === undefined ? {} : { definitionCode }),
     elementType: elementType as ElementType,
@@ -90,6 +131,8 @@ function parseElement(value: unknown, index: number): ElementInput {
     definitionContent: requireString(raw, 'definitionContent'),
     ...(enabledStatus === undefined ? {} : { enabledStatus: enabledStatus as EnabledStatus }),
     ...(sortOrder === undefined ? {} : { sortOrder }),
+    // 未给 evolution 时保持原标记（服务层口径），故此处只在解析出值时透传
+    ...(evolution === undefined ? {} : { evolution }),
   };
 }
 

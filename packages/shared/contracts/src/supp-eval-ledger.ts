@@ -2,7 +2,7 @@
  * SUPP-EVAL 能力问题评测与调用链可观测增补台账（工单 10011 阶段三 Slice 7.5 / Eval）。
  *
  * yaml 七模型与 V9 文档只读不改：本切片新增能力全部登记为 contracts 增补台账
- * SUPP-EVAL-01~04，与既有 ABOX_PROVENANCE / SUPP-D1-EVO 增补范式一致。
+ * SUPP-EVAL-01~05，与既有 ABOX_PROVENANCE / SUPP-D1-EVO 增补范式一致。
  *
  * 口径裁决：
  * - 评测只对真实 Host 服务与仓库既有确定性 provider 执行，替身逐条标注，不冒充真实外部 LLM/图库；
@@ -30,7 +30,7 @@ export const SUPP_EVAL_LEDGER = [
     ref: 'SUPP-EVAL-03',
     title: '能力问题评测集与自动化运行器',
     caliber:
-      '30 条能力问题覆盖八类场景，进程内装配真实 Host 服务逐条执行，输出 JSON 与 Markdown 逐条明细报告到 artifacts/output/evidence/，报告不含时间戳以保证可重复',
+      '30 条能力问题覆盖八类场景，进程内装配真实 Host 服务逐条执行，输出 JSON 与 Markdown 逐条明细报告到 artifacts/output/evidence/；报告不写入评测生成时间戳，状态与指标口径确定，业务编码按既有生成器原样记录',
     sourceRef: '工单 10011 目标 1/目标 2',
   },
   {
@@ -39,6 +39,13 @@ export const SUPP_EVAL_LEDGER = [
     caliber:
       'D4 会话 appVersionId、D5 组合包能力撤销等未落地能力以可执行探针判 FAIL_GAP，登记 gapOwner 前置工单，不降低断言、不跳过用例、不以替代实现冒充',
     sourceRef: '工单 10011 目标 5 与验收标准；前置工单 10006（D4）/10007（D5）',
+  },
+  {
+    ref: 'SUPP-EVAL-05',
+    title: '评测发现的工具层缺口按最小改动补齐',
+    caliber:
+      'ontology_element_save 工具层原先丢弃 ElementInput.evolution，导致别名与废弃标记无法经工具入口写入；补齐为与 evolution_save 共用同一解析口径并透传，未给 evolution 时仍保持原标记，既有调用方返回值逐字不变',
+    sourceRef: '工单 10011 目标 5；SUPP-D1-EVO-02 别名与替代承接',
   },
 ] as const;
 

@@ -4,13 +4,12 @@ import {
   ERROR_CODES,
   ONTOLOGY_EVOLUTION_TOOLS,
   type ElementType,
-  type OntologyEvolutionInput,
   type ToolDefinitionLike,
 } from '@ontology-harness/contracts';
 import type { ActorContext } from '../dtos/index.js';
 import type { OntologyApi } from './ontology-api.js';
 import { adaptOntologyTool, type OntologyToolSpec } from './tool-adapter.js';
-import { optionalString, requireString } from './tools.js';
+import { optionalString, parseEvolution, requireString } from './tools.js';
 
 /**
  * SUPP-D1-EVO-04 增补 ontology_* 工具：与既有 7 个工具分开声明，
@@ -22,44 +21,6 @@ const STRING_SCHEMA = { type: 'string' } as const;
 
 function argError(message: string, attribute: string): DomainError {
   return new DomainError(ERROR_CODES.REQUIRED_FIELD_MISSING, message, { attribute });
-}
-
-function optionalBoolean(input: Record<string, unknown>, key: string): boolean | undefined {
-  const value = input[key];
-  if (value === undefined || value === null) return undefined;
-  if (typeof value !== 'boolean') {
-    throw argError(`工具参数「${key}」必须是布尔值`, key);
-  }
-  return value;
-}
-
-function parseEvolution(value: unknown): OntologyEvolutionInput | undefined {
-  if (value === undefined || value === null) return undefined;
-  if (typeof value !== 'object' || Array.isArray(value)) {
-    throw argError('工具参数「evolution」必须是对象', 'evolution');
-  }
-  const raw = value as Record<string, unknown>;
-  const deprecated = optionalBoolean(raw, 'deprecated');
-  const supersededBy = optionalString(raw, 'supersededBy');
-  const changeSummary = optionalString(raw, 'changeSummary');
-  const effectiveRelease = optionalString(raw, 'effectiveRelease');
-  const aliasesValue = raw.aliases;
-  if (aliasesValue !== undefined && aliasesValue !== null && !Array.isArray(aliasesValue)) {
-    throw argError('工具参数「aliases」必须是字符串数组', 'aliases');
-  }
-  const aliases = (aliasesValue ?? []).map((item: unknown) => {
-    if (typeof item !== 'string') {
-      throw argError('工具参数「aliases」必须是字符串数组', 'aliases');
-    }
-    return item;
-  });
-  return {
-    ...(deprecated === undefined ? {} : { deprecated }),
-    ...(supersededBy === undefined ? {} : { supersededBy }),
-    ...(aliases.length === 0 ? {} : { aliases }),
-    ...(changeSummary === undefined ? {} : { changeSummary }),
-    ...(effectiveRelease === undefined ? {} : { effectiveRelease }),
-  };
 }
 
 function requireElementType(input: Record<string, unknown>): ElementType {
