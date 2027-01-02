@@ -105,6 +105,19 @@ export interface ClientPluginManifest {
   readonly browserEntry: string;
   readonly menus: readonly ClientMenuContribution[];
   readonly screens: readonly ClientScreenContribution[];
+  /**
+   * 屏幕增补清单（SUPP-* 口径）：本项目自有元数据，宿主不解析；
+   * 增补不新增屏幕、不改既有 screens 与 menus，故上游装载行为不变。
+   */
+  readonly supplements?: readonly ClientScreenSupplementRef[];
+}
+
+/** 增补清单条目：只登记标识与宿主屏幕，完整规格由 Client 包导出 */
+export interface ClientScreenSupplementRef {
+  readonly supplementId: string;
+  readonly hostScreenId: string;
+  readonly supplementRef: string;
+  readonly actionIds: readonly string[];
 }
 
 export interface ClientMenuContribution {

@@ -457,5 +457,5 @@ export function createKnowledgeTools(api: KnowledgeApi, actor: ActorContext): To
         }),
     },
   ];
-  return specs.map(adaptKnowledgeTool);
+  return specs.map((spec) => adaptKnowledgeTool(spec));
 }

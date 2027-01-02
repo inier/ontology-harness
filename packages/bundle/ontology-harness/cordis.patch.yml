@@ -7,6 +7,8 @@
       name: '@ontology-harness/ontology-modeling'
       config:
         dataFile: data/ontology-harness.json
+        # SUPP-D1-EVO-04：显式开启 5 个增补 ontology_* 工具（缺省不注册，既有 7 个工具面不变）
+        evolutionTools: true
 
     - id: ui-ontology
       name: '@ontology-harness/ui-ontology'

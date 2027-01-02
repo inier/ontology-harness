@@ -1,0 +1,44 @@
+{
+  "name": "@ontology-harness/evals",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "能力问题（Competency Questions）评测包：30 条用例覆盖八类场景，进程内装配真实 Host 服务与仓库既有确定性 provider，输出 JSON/Markdown 逐条明细报告与缺口清单（SUPP-EVAL-03）",
+  "main": "./lib/index.js",
+  "types": "./lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "src",
+    "scripts",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -b && node ../../../scripts/bundle-package.mjs",
+    "typecheck": "tsc -b",
+    "test": "vitest run",
+    "eval": "node scripts/eval.mjs"
+  },
+  "dependencies": {
+    "@ontology-harness/contracts": "workspace:*",
+    "@ontology-harness/ontology-modeling": "workspace:*",
+    "@ontology-harness/knowledge-base": "workspace:*",
+    "@ontology-harness/skill-management": "workspace:*",
+    "@ontology-harness/skill-management-bundle": "workspace:*"
+  },
+  "ontologyHarness": {
+    "eval": {
+      "id": "capability-eval",
+      "caseCount": 30,
+      "reportSchemaVersion": "capability-eval/v1",
+      "plugin": false
+    }
+  }
+}

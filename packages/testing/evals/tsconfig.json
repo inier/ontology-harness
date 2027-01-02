@@ -1,0 +1,27 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types"
+  },
+  "include": [
+    "src"
+  ],
+  "references": [
+    {
+      "path": "../../shared/contracts"
+    },
+    {
+      "path": "../../ontology/modeling"
+    },
+    {
+      "path": "../../knowledge/knowledge-base"
+    },
+    {
+      "path": "../../skill/management"
+    },
+    {
+      "path": "../../bundle/skill-management"
+    }
+  ]
+}

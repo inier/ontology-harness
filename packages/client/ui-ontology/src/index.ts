@@ -2,6 +2,7 @@ export * from './menus.js';
 export * from './screens/index.js';
 export * from './controllers/index.js';
 export * from './render/html.js';
+export * from './render/supplement-html.js';
 // 面板接线件随包根导出：组合包按同一份规格/适配器/弹窗声明装配面板，不另抄一份
 export * from './panel/adapters.js';
 export * from './panel/action-dialogs.js';

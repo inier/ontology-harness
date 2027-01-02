@@ -14,8 +14,10 @@ Slice 4 补齐 S10（`frmOntologyGraphQuery` / Q-06）后，MU 六个叶子与 y
 不再剔除任何叶子，`src/menus.ts` 中的剔除登记随之移除。
 
 组合包另依赖 `@ontology-harness/ontology-modeling`（D1），**只用于端到端演示与集成测试的组合根装配**：
-把 D1 的可用发布版本编译 Schema 端口注入知识库 Host 插件。它不是本组合包挂载的插件，
-`dsh.bundle.plugins` 与 `cordis.patch.yml` 仍只有上述两行；两个 Host 包之间不产生直接依赖（C-03）。
+把 D1 的可用发布版本编译 Schema 端口注入知识库 Host 插件；Slice D1-E 反向把本域的
+`KnowledgeOntologyImpactQueryAdapter` 注入 D1 的 `OntologyApi`（影响分析只读端口）。
+它不是本组合包挂载的插件，`dsh.bundle.plugins` 与 `cordis.patch.yml` 仍只有上述两行；
+两个 Host 包之间不产生直接依赖（C-03），只在组合根相遇。
 
 ## 声明与补丁
 
@@ -53,6 +55,10 @@ DSH 运行时未引入，装载验证基于本地最小契约桩，**未在真�
   `agentAppBindingQueryPort`，断言解析即触发 B-09/B-10 并投影、图存储故障只降级不阻塞、
   FUNC-29 联动 B-12/B-11 且 INV-18 保留其他来源实例、R-01 有效绑定阻止 FUNC-10 与解除后 LJ-11 级联，
   以及缺省配置下 R-05 跳过抽取、作废任务记录「未装配本体图存储」跳过原因。
+- `tests/ontology-impact-integration.test.ts`（Slice D1-E）：把**真实**知识库影响适配器注入**真实**
+  `OntologyApi`，用两个已发布版本的冻结快照做差异与影响分析，断言知识库段可用 / 应用段显式不可用、
+  有效与失效实例计数、未标注发布版本分组、逻辑删除与跨模型隔离、重建建议与中文摘要，
+  并核对两个 Host 包的 `dependencies` 仍只有 `@ontology-harness/contracts`（C-03）。
 - `src/e2e-demo.ts` + `scripts/e2e.mjs`：可运行的端到端演示，逐个执行 **MU 19 个行动点**并覆盖关键异常与边界，
   任一步失败返回非零退出码。演示使用临时随机密钥与显式标注的占位口令，不含真实凭据。
 

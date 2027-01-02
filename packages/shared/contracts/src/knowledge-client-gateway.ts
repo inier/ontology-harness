@@ -1,3 +1,4 @@
+import type { AnswerRefusal } from './answer-policy.js';
 import type { ContextEvidencePack, Rep06ProvenanceColumn } from './abox-provenance.js';
 import type {
   AccessType,
@@ -288,6 +289,8 @@ export interface KbSearchView {
   /** 请求图谱增强但图存储不可用/未实现时降级为普通 RAG */
   readonly degraded: boolean;
   readonly degradeReason?: string;
+  /** SUPP-EVAL-01：零命中时给出中文拒答原因；有命中时不写该字段，既有返回值逐字不变 */
+  readonly refusal?: AnswerRefusal;
 }
 
 /** ── 命令（与 Host DTO 同构，字段名不变） ── */

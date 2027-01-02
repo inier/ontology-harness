@@ -42,6 +42,9 @@
     },
     {
       "path": "packages/bundle/plugin-extension"
+    },
+    {
+      "path": "packages/testing/evals"
     }
   ]
 }

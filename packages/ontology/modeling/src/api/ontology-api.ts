@@ -1,10 +1,15 @@
 import {
   InMemoryEventSink,
   type AgentAppBindingPort,
+  type AgentAppOntologyBindingQueryPort,
   type AssetExportView,
   type DomainEventSink,
+  type KnowledgeOntologyImpactQueryPort,
+  type OntologyImpactView,
   type OntologyModelView,
+  type OntologyReleaseDiffView,
   type OntologyReleaseView,
+  type OntologyRuntimeArtifactView,
   type PagedView,
 } from '@ontology-harness/contracts';
 import type {
@@ -16,12 +21,16 @@ import type {
   DeleteDraftInput,
   ExportYamlInput,
   ImportYamlInput,
+  ImpactAnalyzeInput,
   ListReleasesInput,
   ModelDetailInput,
   PageInput,
   PublishModelInput,
+  ReleaseDiffInput,
   ReleaseTransitionInput,
+  RuntimeArtifactInput,
   SaveElementsInput,
+  SaveEvolutionInput,
   UpdateModelInput,
   ValidateModelInput,
 } from '../dtos/index.js';
@@ -29,6 +38,16 @@ import type { OntologyModelRecord } from '../models/ontology-model.js';
 import type { OntologyReleaseRecord } from '../models/ontology-release.js';
 import type { OntologyStore } from '../repository/repository.js';
 import { AssetExportService } from '../services/asset-export-service.js';
+import {
+  OntologyArtifactService,
+  type RuntimeArtifactExportResult,
+} from '../services/ontology-artifact-service.js';
+import { OntologyDiffService } from '../services/ontology-diff-service.js';
+import {
+  OntologyEvolutionService,
+  type SaveEvolutionResult,
+} from '../services/ontology-evolution-service.js';
+import { OntologyImpactService } from '../services/ontology-impact-service.js';
 import { OntologyModelService, type DeleteDraftResult } from '../services/ontology-model-service.js';
 import { OntologyQueryService, type AssetQueryResult } from '../services/ontology-query-service.js';
 import { OntologyReadService } from '../services/ontology-read-service.js';
@@ -56,6 +75,12 @@ export interface ArchiveModelResult {
   invalidatedEntryCount: number;
 }
 
+/** SUPP-D1-EVO-03 影响分析的跨域只读端口，由组合根注入；缺省为空实现（对应段显式标注不可用） */
+export interface OntologyImpactPorts {
+  knowledge?: KnowledgeOntologyImpactQueryPort;
+  agentApp?: AgentAppOntologyBindingQueryPort;
+}
+
 /**
  * 应用服务编排层：权限守卫在事务外，跨聚合联动在同一事务内同步执行，
  * 任一联动失败整体回滚（工单架构约束 4）。
@@ -63,14 +88,17 @@ export interface ArchiveModelResult {
 export class OntologyApi {
   readonly events: DomainEventSink;
   private readonly agentAppPort: AgentAppBindingPort | undefined;
+  private readonly impactPorts: OntologyImpactPorts;
 
   constructor(
     private readonly store: OntologyStore,
     events: DomainEventSink = new InMemoryEventSink(),
     agentAppPort?: AgentAppBindingPort,
+    impactPorts: OntologyImpactPorts = {},
   ) {
     this.events = events;
     this.agentAppPort = agentAppPort;
+    this.impactPorts = impactPorts;
   }
 
   private releaseService(uow: OntologyStore): OntologyReleaseService {
@@ -180,5 +208,39 @@ export class OntologyApi {
   listReleases(actor: ActorContext, input: ListReleasesInput = {}): PagedView<OntologyReleaseView> {
     assertPermission(actor, 'FUNC-03');
     return new OntologyReadService(this.store).listReleases(input);
+  }
+
+  /** SUPP-D1-EVO-02 维护元素演化标记（FUNC-01 增补入口，EVO-01~03 校验后才落库） */
+  saveEvolution(actor: ActorContext, input: SaveEvolutionInput): SaveEvolutionResult {
+    assertPermission(actor, 'FUNC-01');
+    return this.store.transaction((uow) => new OntologyEvolutionService(uow).saveEvolution(actor, input));
+  }
+
+  /** SUPP-D1-EVO-01/04 按发布版本查询运行时制品（Q-01） */
+  getRuntimeArtifact(actor: ActorContext, input: RuntimeArtifactInput): OntologyRuntimeArtifactView {
+    assertPermission(actor, 'Q-01');
+    return new OntologyArtifactService(this.store).getArtifact(input);
+  }
+
+  /** SUPP-D1-EVO-04 导出运行时制品规范化 JSON 文本（Q-01） */
+  exportRuntimeArtifact(actor: ActorContext, input: RuntimeArtifactInput): RuntimeArtifactExportResult {
+    assertPermission(actor, 'Q-01');
+    return new OntologyArtifactService(this.store).exportArtifact(input);
+  }
+
+  /** SUPP-D1-EVO-03 两个发布版本的差异比对（Q-01） */
+  diffReleases(actor: ActorContext, input: ReleaseDiffInput): OntologyReleaseDiffView {
+    assertPermission(actor, 'Q-01');
+    return new OntologyDiffService(this.store).diffReleases(input);
+  }
+
+  /** SUPP-D1-EVO-03 变更影响分析（Q-01）：跨域只读端口未装配时对应段显式标注为空 */
+  analyzeImpact(actor: ActorContext, input: ImpactAnalyzeInput): OntologyImpactView {
+    assertPermission(actor, 'Q-01');
+    return new OntologyImpactService(
+      new OntologyDiffService(this.store),
+      this.impactPorts.knowledge,
+      this.impactPorts.agentApp,
+    ).analyzeImpact(input);
   }
 }

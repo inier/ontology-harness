@@ -78,6 +78,13 @@
         "ontology_release_transition",
         "ontology_model_archive",
         "ontology_asset_query"
+      ],
+      "supplementTools": [
+        "ontology_evolution_save",
+        "ontology_runtime_artifact_get",
+        "ontology_runtime_artifact_export",
+        "ontology_release_diff",
+        "ontology_impact_analyze"
       ]
     }
   }
