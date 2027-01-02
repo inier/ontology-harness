@@ -1,0 +1,79 @@
+{
+  "name": "@ontology-harness/ui-governance",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "治理观测域 Client 界面插件包：治理总览、知识保鲜清单、纠错记忆台账三屏与行动点控制器",
+  "main": "./lib/index.js",
+  "types": "./lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./client": {
+      "types": "./lib/types/client.d.ts",
+      "default": "./lib/client.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "src",
+    "README.md"
+  ],
+  "dsh": {
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-api-remote-access",
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-primitives"
+      ]
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh": "*"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "build": "tsc -b && node ../../../scripts/bundle-package.mjs",
+    "build:client": "node scripts/build-client.mjs",
+    "typecheck": "tsc -b",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ontology-harness/client-kit": "workspace:*",
+    "@ontology-harness/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  },
+  "engines": {
+    "dsh": ">=0.4.0-rc.2 <0.5.0"
+  },
+  "ontologyHarness": {
+    "client": {
+      "id": "ui-governance",
+      "runtime": "client",
+      "entry": "./lib/client.js",
+      "menus": [
+        "menu-governance"
+      ],
+      "screens": [
+        "frmGovernanceDashboard",
+        "frmKnowledgeFreshnessList",
+        "frmCorrectionMemoryList"
+      ]
+    }
+  }
+}
