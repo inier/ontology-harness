@@ -1,0 +1,66 @@
+{
+  "sourceRef": "工单 10012 Slice 9 后续增强",
+  "runnerNote": "评测夹具供后续工单 10011 的评测 runner 消费；本包测试仅校验结构与口径一致性。",
+  "cases": [
+    {
+      "caseId": "gov-metrics-degraded",
+      "description": "D1/D2 端口未装配时六项指标全部诚实记 0 并给出降级说明",
+      "input": {
+        "actor": { "actorId": "dsh-host", "roles": ["ROLE-02"], "now": "2027-01-02T00:00:00.000Z" },
+        "dashboardNow": "2027-01-02T00:00:00.000Z"
+      },
+      "expected": {
+        "generatedAt": "2027-01-02T00:00:00.000Z",
+        "sourceRef": "工单 10012 Slice 9 后续增强",
+        "values": {
+          "ontology-scale": 0,
+          "confidence-distribution": 0,
+          "freshness": 0,
+          "interception": 0,
+          "pending-gaps": 0,
+          "version-drift": 0
+        }
+      }
+    },
+    {
+      "caseId": "correction-reuse-detection",
+      "description": "纠错记忆按小写分词 token 重叠数检索并给出确定性复用决策",
+      "input": {
+        "actor": { "actorId": "dsh-host", "roles": ["ROLE-02"], "now": "2027-01-02T00:00:00.000Z" },
+        "memories": [
+          {
+            "memoryId": "CM-0001",
+            "question": "ACME 供应商所在城市",
+            "wrongAnswer": "北京",
+            "correction": "上海",
+            "memoryType": "纠错"
+          },
+          {
+            "memoryId": "CM-0002",
+            "question": "内部薪酬数据是多少",
+            "wrongAnswer": "已公开",
+            "correction": "该问题不在知识库覆盖范围内，拒绝回答",
+            "memoryType": "拒答"
+          }
+        ]
+      },
+      "steps": [
+        { "question": "ACME 供应商在哪个城市", "expectAction": "采用纠错", "expectMemoryId": "CM-0001" },
+        { "question": "内部薪酬数据是多少", "expectAction": "触发拒答", "expectMemoryId": "CM-0002" },
+        { "question": "无关问题", "expectAction": "无命中" }
+      ]
+    },
+    {
+      "caseId": "freshness-evaluate-unlabeled",
+      "description": "旧数据缺失保鲜字段按未标注单列，不进 staleRatio 分母",
+      "input": {
+        "now": "2027-01-02T00:00:00.000Z",
+        "freshness": { "freshnessStatus": "新鲜", "lastVerifiedAt": "2026-09-01T00:00:00.000Z" }
+      },
+      "expected": {
+        "unlabeled": { "status": "未标注", "missingData": true, "expired": false, "ttlDays": 90 },
+        "expired": { "status": "已过期", "missingData": false, "expired": true, "ttlDays": 90 }
+      }
+    }
+  ]
+}
