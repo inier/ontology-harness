@@ -4,6 +4,7 @@ import {
   REP01_PAGINATION,
   createBaseRecord,
   generateCode,
+  normalizeEvolution,
   type BaseRecord,
   type RecordContext,
 } from '@ontology-harness/contracts';
@@ -68,6 +69,7 @@ export function buildElement(
   takenCodes: Iterable<string>,
 ): OntologyElementDefinition {
   const base = createBaseRecord(ctx, 'elem');
+  const evolution = normalizeEvolution(input.evolution);
   return {
     ...base,
     definitionCode: input.definitionCode ?? uniqueCode('DEF', takenCodes),
@@ -80,6 +82,7 @@ export function buildElement(
     definitionContent: requireNonEmpty(input.definitionContent, '定义内容不能为空', 'definitionContent'),
     enabledStatus: input.enabledStatus ?? '启用',
     sortOrder: input.sortOrder,
+    ...(evolution === undefined ? {} : { evolution }),
   };
 }
 

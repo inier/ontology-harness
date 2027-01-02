@@ -11,4 +11,5 @@ export * from './abox-provenance.js';
 export * from './ontology-extraction-service.js';
 export * from './ontology-invalidation-service.js';
 export * from './ontology-graph-query-service.js';
+export * from './ontology-impact-query-adapter.js';
 export * from './export/index.js';

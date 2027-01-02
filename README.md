@@ -1,16 +1,26 @@
 # ontology-harness
 
-本体驱动 Harness 的 DSH 插件 monorepo。当前交付 **阶段三 Slice 5：技能管理域（D3）端到端链路**
-（技能来源登记/维护/启停、导入与版本追加、调用策略、启用/停用与 B-06 联动端口、R-02 下架校验、
-删除已下架技能、Q-03 / REP-03 查询与双格式导出、S11~S13 完整界面与 13 行动点），
-并经**唯一自定义 SkillProvider** `ontology-harness-skills` 向 DSH `ctx.skills` 供料，不新建第二套技能运行时。
+本体驱动 Harness 的 DSH 插件 monorepo。当前交付 **阶段三 Slice D1-E：本体演化治理与运行时制品**
+（元素演化标记 deprecated / supersededBy / aliases[] / changeSummary / effectiveRelease 与 EVO-01~03 校验、
+只从「已发布 + 可用」冻结快照确定性编译的 O-R-R-A 运行时制品与查询/导出、版本差异四类变更、
+跨域变更影响分析与重建/重新发布建议、S01~S03 之后的 5 个增补区与 5 个增补行动点、
+5 个增补 `ontology_*` 工具供 D2/D4 消费），**类型层冻结、实例层自由生长**的口径不变。
 
-已交付并在本仓库内保留：**Slice 3 + Slice 4 知识库域（D2）**
+本切片（**阶段三 Slice 7.5 / Eval，工单 10011**）追加能力问题评测与运行时调用链可观测增补：
+30 条能力问题覆盖八类场景、进程内装配真实 Host 服务与既有确定性 provider 的自动化评测运行器、
+调用链证据字段与可配置中文拒答策略（SUPP-EVAL-01~05）；D4 / D5 未实现能力登记为 `FAIL_GAP`
+并归属工单 10006 / 10007，**绝不伪造 PASS**。
+
+已交付并在本仓库内保留：**Slice 5 技能管理域（D3）**
+（技能来源登记/维护/启停、导入与版本追加、调用策略、启用/停用与 B-06 联动端口、R-02 下架校验、
+删除已下架技能、Q-03 / REP-03 查询与双格式导出、S11~S13 完整界面与 13 行动点，
+并经**唯一自定义 SkillProvider** `ontology-harness-skills` 向 DSH `ctx.skills` 供料，不新建第二套技能运行时）、
+**Slice 3 + Slice 4 知识库域（D2）**
 （知识库/数据源/文档维护、四种接入方式、多模态异步解析任务与文档状态机、分块与向量索引、
 普通 RAG 检索、Q-02 / REP-02 查询与导出；Slice 4 追加 D1 发布版本 Schema 驱动的 B-09/B-10 ABox
 对象与链接实例、图谱投影与增强检索、FUNC-29/FUNC-10 作废与 B-12/B-11 清理失效、
 Q-06 / REP-06 图谱查询与双表导出、S05~S10 完整界面）与 **Slice 2 本体建模域（D1）**。
-三个域各自独立成包（C-03），互不 import 内部实现。
+各域各自独立成包（C-03），互不 import 内部实现；D1-E 的跨域影响取数只经 contracts 端口 + 组合根注入。
 **Slice P：可运行平台基座**（锁定 DSH 运行时 + `ontology-harness` profile + 一键安装/启动/停止/冒烟）
 把插件组合成可浏览器访问的平台实例；Slice P 不新增业务功能，Slice 3~8 的域能力与回归都以本基座为统一启动入口。
 
@@ -19,8 +29,9 @@ Q-06 / REP-06 图谱查询与双表导出、S05~S10 完整界面）与 **Slice 2
 **不作为运行期依赖解析**。需求规格说明书中 yaml 未建模的差异以 `supplementRef` / `openItemRef`
 显式标注为增补口径（D1：OPEN-01~04；D2：§5.2.2 关键词/文件大小范围/分组汇总/导出/分页与空值位置，
 §5.2.6 链接类型与状态过滤/关键词 OR 双字段/顶部汇总/XLSX 双表与 CSV 单表；
-D3：§5.2.3 关键词 OR 双字段/C05 是否被有效绑定/C06 绑定应用/第 11 列绑定应用/顶部三汇总/导出与分页），
-不冒充 yaml 建模内容。
+D3：§5.2.3 关键词 OR 双字段/C05 是否被有效绑定/C06 绑定应用/第 11 列绑定应用/顶部三汇总/导出与分页；
+D1-E：SUPP-D1-EVO-01~04 运行时制品/演化标记/差异与影响/增补工具面），
+不冒充 yaml 建模内容。**yaml 七模型与 V9 文档编号一律不改**，增补口径只登记在 contracts 台账与 README。
 
 ## 目录结构
 
@@ -28,20 +39,24 @@ D3：§5.2.3 关键词 OR 双字段/C05 是否被有效绑定/C06 绑定应用/�
 packages/
   shared/contracts          跨包契约：枚举、默认字段、错误、行为台账、权限、报表口径与增补、
                             Client 界面/网关契约、B-06 跨域端口、抽取 Schema/模型查询/绑定查询端口、
-                            DSH 最小类型契约、领域事件
+                            DSH 最小类型契约、领域事件、演化治理与运行时制品契约（SUPP-D1-EVO-01~04）
   ontology/modeling         D1 Host 服务插件：模型/规则/仓储/应用服务/读接口/资产导出/权限守卫/
-                            工具/Client 网关/插件入口/smoke
-  client/ui-ontology        D1 Client 界面插件：MU 菜单与 S01~S04 完整屏幕规格、21 行动点控制器、纯 TS 渲染器
+                            工具/Client 网关/插件入口/smoke；D1-E 追加演化标记服务、EVO-01~03 规则、
+                            运行时制品编译与查询导出、版本差异、影响分析、5 个增补工具与增补网关
+  client/ui-ontology        D1 Client 界面插件：MU 菜单与 S01~S04 完整屏幕规格、21 行动点控制器、纯 TS 渲染器；
+                            D1-E 追加 5 个增补区（挂 S01~S03）、演化控制器与增补区渲染器
   client/client-kit         可复用一级导航贡献器：官方 slots/layout/locale/remoteAccess seam 接线、
                             hash 深链、规格驱动 React 渲染、面板状态存储与浏览器/测试双入口
   bundle/ontology-harness   D1 DSH 组合包：dsh.bundle + cordis.patch.yml，并承载 Host↔Client 真实链路集成与 UI 端到端演示
+                            （D1-E 演示链路覆盖 5 个增补行动点，并把运行时制品 JSON 导出落盘）
   knowledge/knowledge-base  D2 Host 服务插件：知识库/数据源/文档/分块/解析任务/ABox 实例/抽取与作废任务模型与状态机、
                             规则、仓储、应用服务、分块与索引、检索、REP-02/REP-06 查询与导出、
                             抽取/失效/图投影服务、外部适配器契约与本地实现、
-                            凭据加解密与脱敏、权限守卫、16 个 kb_* 工具、Client 网关、插件入口
+                            凭据加解密与脱敏、权限守卫、16 个 kb_* 工具、Client 网关、插件入口、
+                            D1-E 只读影响查询适配器（供 D1 影响分析取数，不反向依赖 D1）
   client/ui-knowledge       D2 Client 界面插件：MU menu-kb 与 S05~S10 完整屏幕规格、19 行动点控制器、纯 TS 渲染器
   bundle/knowledge-base     D2 DSH 组合包：dsh.bundle + cordis.patch.yml，并承载 Host↔Client 真实链路集成与知识库端到端演示
-                            （另依赖 D1 包，仅用于组合根装配抽取 Schema 端口，不挂载为插件）
+                            （另依赖 D1 包，仅用于组合根装配抽取 Schema 与影响查询端口，不挂载为插件）
   skill/management          D3 Host 服务插件：技能来源/技能/技能版本模型与状态机、REF-10 与 INV-11/12、
                             R-02 下架校验、DSH 技能文件格式与正文规范化、仓储、应用服务、
                             REP-03 查询与导出、ctx.skills 供料 provider 与目录失效信号、
@@ -49,6 +64,8 @@ packages/
   client/ui-skill           D3 Client 界面插件：MU menu-skill 与 S11~S13 完整屏幕规格、13 行动点控制器、纯 TS 渲染器
   bundle/skill-management   D3 DSH 组合包：dsh.bundle + cordis.patch.yml，并承载 Host↔Client 真实链路集成与技能管理端到端演示
                             （含按 rc.2 口径实现的 ctx.skills 宿主替身，仅用于契约级验证）
+  testing/evals             Slice 7.5 能力问题评测包：30 条用例/八类场景、进程内装配真实 Host 服务与确定性 provider、
+                            调用链证据核对、可配置拒答策略回归、JSON/Markdown 报告与缺口清单（SUPP-EVAL-01~05）
 platform/                   平台装配层：运行时版本锁定、profile 安装、启动/停止/冒烟脚本与其单元测试
 yaml/                       七模型 YAML（语义来源，只读）
 ```
@@ -74,9 +91,10 @@ pnpm test             # 各包 vitest run + 平台装配层 vitest run
 pnpm test:platform    # 只跑 platform/tests（不触网、不依赖真实 DSH）
 pnpm test:coverage    # 根聚合覆盖率（行/分支/函数/语句阈值 80%，含 platform）
 pnpm smoke            # 编译后运行 D1 Host 端到端 smoke（19 步真实断言，失败返回非零退出码）
-pnpm demo:ui          # 编译后运行 D1 UI 端到端演示（21 行动点，产出 HTML/日志/JSON 报告/CSV+XLSX）
+pnpm demo:ui          # 编译后运行 D1 UI 端到端演示（21 行动点 + 5 增补行动点，产出 HTML/日志/JSON 报告/CSV+XLSX/运行时制品 JSON）
 pnpm demo:kb          # 编译后运行 D2 知识库端到端演示（19 行动点、两套插件配置，产出两份 HTML/日志/JSON 报告/REP-02+REP-06 导出）
 pnpm demo:skill       # 编译后运行 D3 技能管理端到端演示（13 行动点、两套端口组合，产出两份 HTML/日志/JSON 报告/REP-03 导出）
+pnpm eval:capability  # 编译后运行 30 条能力问题评测，产出 eval-report.json / eval-report.md / eval-gaps.md 到 artifacts/output/evidence/
 pnpm platform:install # 安装锁定版 DSH 运行时并组装 ontology-harness profile
 pnpm platform:start   # 后台启动 Web 平台，打印可访问地址（含 token）
 pnpm platform:stop    # 停止平台并有界等待端口释放
@@ -88,6 +106,9 @@ pnpm platform:nav -- --evidence <真机快照 JSON>   # 一级导航生命周期
 `platform/tests` 全部走依赖注入，不触网、不依赖真实 DSH 安装。
 `smoke`、`demo:ui`、`demo:kb` 与 `demo:skill` 加载 `dist`，故必须先 build（脚本已内置 `pnpm -r build`）；
 `platform:start` 同样加载 `dist` 与 `lib/client.js`，故必须先 `pnpm build`。
+`pnpm eval:capability`（等价于 `node packages/testing/evals/scripts/eval.mjs`）直接执行构建产物 `lib/types`，
+同样必须先 `pnpm build`，脚本不重跑构建；传参用 `node packages/testing/evals/scripts/eval.mjs --out <目录> --case <编号>`，
+详见 [`packages/testing/evals/README.md`](packages/testing/evals/README.md)。
 
 `demo:ui` / `demo:kb` / `demo:skill` 可指定产物目录，便于把证据落到工单产物区：
 
@@ -119,6 +140,60 @@ pnpm platform:stop
   阈值 `levels.default=2` 对应 0.4.0-rc.2 附带 cordis `~4.3.0` 的 INFO（旧版 `4.0.5-alpha.2` 的 INFO 是 1，
   沿用旧值会滤掉全部 info 回执）。该覆盖层只属平台基座，不进业务组合包。
 - 完整环境变量、装载机制、8 项断言口径与故障排查表见 [`platform/README.md`](platform/README.md)。
+
+## 本切片范围（Slice 7.5 / Eval：能力问题评测与调用链可观测，SUPP-EVAL-01~05）
+
+| 能力 | 需求 / 增补编号 | 落地位置 |
+| --- | --- | --- |
+| 30 条能力问题评测集，覆盖八类场景（正常业务路径、语义歧义/别名、本体版本差异、知识缺失/拒答、越权动作、规则冲突、图存储降级、长链路跨域） | SUPP-EVAL-03 / 04 | `packages/testing/evals/src/cases.ts`、`src/fixtures.ts` |
+| 逐条含问题、期望对象/口径/动作或拒答、禁止项、预期证据字段、来源、期望状态与缺口归属 | SUPP-EVAL-03 | `EvalCase`（`cases.ts`） |
+| 自动化评测运行器：进程内装配真实 Host 服务（OntologyApi / KnowledgeApi / SkillApi）与仓库既有确定性 provider，逐条 PASS/FAIL/FAIL_GAP | SUPP-EVAL-03 / 04 | `src/harness.ts`、`src/runner.ts` |
+| JSON + Markdown 报告与缺口清单落到 `artifacts/output/evidence/`；逐条含状态、实际输出/动作、调用链摘要、失败原因、证据路径；总体含正确率、拒答正确率、越权拦截率、调用链追溯率 | SUPP-EVAL-03 | `src/runner.ts`、`src/cli.ts`、`scripts/eval.mjs` |
+| 运行时调用链可观测：appVersionId、ontologyReleaseId/编译摘要、对象类型/规则/动作、KB 来源文档/分块、技能/工具、降级与拒答原因；D2 检索/ABox 保留溯源字段 | SUPP-EVAL-02 | `contracts/src/runtime-trace.ts`、三域工具适配层、`KnowledgeSearchService` |
+| 拒答/越权策略可配置并测试：无依据/绑定失效/越权动作返回明确中文原因并记录（「宁可不答，绝不错答」） | SUPP-EVAL-01 | `contracts/src/answer-policy.ts`、`packages/testing/evals/tests/harness-options.test.ts` |
+| 评测发现的工具层缺口按最小改动补齐：`ontology_element_save` 透传 `evolution` | SUPP-EVAL-05 | `ontology/modeling/src/api/tools.ts`、`evolution-tools.ts`、`tests/tool-element-evolution.test.ts` |
+
+按用例期望当前实现应为 **27 PASS / 0 FAIL / 3 FAIL_GAP**（以自测步实跑报告为准）：
+CQ-20（越权动作，D4 会话未授权操作）与 CQ-29（D4 会话端到端 `appVersionId`）归属工单 **10006**，
+CQ-30（D5 组合包停用/卸载自动撤销）归属工单 **10007**；三条用例以可执行探针检查行为台账与工具装配，
+缺口未闭合前不降低断言、不跳过、不伪造 PASS。评测在进程内装配真实 Host 服务与仓库既有确定性 provider，
+替身与未使用真实依赖（外部 LLM、真实图库、真机 DSH 运行时、D4/D5 主体）逐条登记；报告不写入评测生成时间戳，
+但业务编码由既有生成器按进程时钟生成并原样记录，逐字节比对需排除业务编码。运行方式、指标口径、字段台账、
+缺口清单与「如何新增能力问题」见 [`packages/testing/evals/README.md`](packages/testing/evals/README.md)。
+
+## 本切片范围（Slice D1-E：本体演化治理与运行时制品）
+
+| 能力 | 需求 / 增补编号 | 落地位置 |
+| --- | --- | --- |
+| 元素演化标记维护（deprecated / supersededBy / aliases[] / changeSummary / effectiveRelease） | SUPP-D1-EVO-02 | `OntologyEvolutionService.saveEvolution` + `normalizeEvolution` |
+| 省略 evolution 保留既有标记、空对象清除标记；整表保存不抹标记 | SUPP-D1-EVO-02 | `OntologyEvolutionService`、`OntologyModelService.saveElements` |
+| EVO-01 替代元素必须同模型同类型且非自身 | SUPP-D1-EVO-02 | `rules/evolution-invariants.ts` `checkEvo01` |
+| EVO-02 替代关系不得成环（自环由 EVO-01 拒绝） | SUPP-D1-EVO-02 | `checkEvo02`（`details.cycle` 给出闭环路径） |
+| EVO-03 别名不得与自身标识、其他元素标识或其他别名重复 | SUPP-D1-EVO-02 | `checkEvo03` |
+| 运行时制品只从「已发布 + 可用」冻结快照确定性编译 | SUPP-D1-EVO-01 | `services/ontology-artifact-compiler.ts` `compileRuntimeArtifact` |
+| O-R-R-A 全要素 + 抽取 Schema + 操作/工具规格 + 权限映射 + 结构版本/内容摘要/血缘 | SUPP-D1-EVO-01 | `RuntimeArtifact*` 契约 + `ONTOLOGY_RUNTIME_RULES` |
+| 制品查询与规范化 JSON 导出（重复导出字节一致、出口校验摘要） | SUPP-D1-EVO-01 / 04 | `OntologyArtifactService`、`assertArtifactDigest` |
+| 版本差异四类变更（新增/修改/废弃/重命名）与差异摘要 | SUPP-D1-EVO-03 | `services/ontology-diff-service.ts` |
+| 重命名判定：被移除元素由别名或 supersededBy 承接，且只承接一次 | SUPP-D1-EVO-03 | `diffElementDefinitions` |
+| 变更影响分析（知识库 / 非目标版本实例 / Agent 应用绑定）与重建、重新发布建议 | SUPP-D1-EVO-03 | `services/ontology-impact-service.ts` |
+| 知识库域只读影响取数（有效实例计数、按发布版本分组、未标注归固定标识） | SUPP-D1-EVO-03 | `knowledge-base/src/services/ontology-impact-query-adapter.ts` |
+| 跨域端口未装配时显式标注不可用，不伪造计数 | SUPP-D1-EVO-03 | `EmptyKnowledgeOntologyImpactQueryPort`、`EmptyAgentAppOntologyBindingQueryPort` |
+| D2/D4 消费入口：5 个增补 `ontology_*` 工具（缺省不注册） | SUPP-D1-EVO-04 | `api/evolution-tools.ts` + `plugin.ts` `evolutionTools` |
+| S01~S03 之后 5 个增补区与 5 个增补行动点（宿主 21 行动点与 layout 不改） | SUPP-D1-EVO-01~04 | `client/ui-ontology/src/screens/evolution-supplement.ts`、`controllers/evolution.ts`、`render/supplement-html.ts` |
+| 组合根装配与端到端演示（制品导出落盘、增补行动点单独计数） | 工单验收 | `bundle/ontology-harness/cordis.patch.yml`、`src/ui-demo.ts`、`bundle/knowledge-base/tests/ontology-impact-integration.test.ts` |
+
+### 类型层冻结、实例层自由生长
+
+- 制品与差异**只读发布版本的冻结快照**（`versionSnapshot`）：草稿改动不影响已发布制品与差异结论；
+  发布状态（可用/已停用/已归档）不进内容摘要，故下线不改变历史制品字节。
+- 制品**只能从「可用」版本编译**：草稿模型、已停用、已归档版本一律 `ARTIFACT_RELEASE_UNAVAILABLE`，
+  跨模型版本 `PRECONDITION_FAILED`；差异与影响分析允许比对已停用/已归档版本（历史分析口径）。
+- 实例层（D2 ABox）不被类型层演化阻断：影响分析只给建议与理由，**不自动迁移、不自动重新发布**。
+
+### 本切片非目标
+
+不做纠错记忆与新鲜度看板（工单 10012）；不做自动大规模数据迁移；不改 yaml 七模型与 V9 文档编号；
+不实现 D4 Agent 应用域（只交付绑定查询端口契约 + 空实现）；不复制 jonex / DSH 代码，不改 DSH 核心。
 
 ## Slice UI-G：一级导航贡献（本体建模 / 知识库）
 
@@ -212,6 +287,8 @@ Client 浏览器产物依赖 Host 侧 Typert 生成物 `lib/typert.remote-client
 不做 D3/D4/D5 业务页面；不改 DSH 核心或绕过导航机制；不接真实外部 LLM / 图数据库；
 不扩展工单范围外的业务能力。
 
+## 本切片范围（Slice 5：技能管理域 D3）
+
 | 能力 | yaml 行为 / 需求编号 | 落地位置 |
 | --- | --- | --- |
 | 登记/维护技能来源（名称长度与重名、REF-11 路径非空、维护不改状态） | FUNC-12 | `SkillSourceService` |
@@ -242,7 +319,7 @@ Client 浏览器产物依赖 Host 侧 Typert 生成物 `lib/typert.remote-client
 | 技能文件 `<name>/SKILL.md` / `<name>.md` | `defaultInstructionPath` + `parseSkillDocument` / `renderSkillDocument` | 目录形式为缺省；单文件形式经 Host `instructionPath` 指定（Client 导入表单不透传该字段） |
 | 四种调用策略 | `modelInvocable` / `userInvocable` 双布尔 | 「模型与用户均可调用 / 仅模型调用 / 仅用户调用 / 均不可调用」逐条映射，并同步 frontmatter 开关 |
 
-### 本切片非目标（后续切片）
+### Slice 5 非目标（后续切片）
 
 不重建 DSH 技能运行时；D1/D2/D4/D5 主实现不动（B-06 真实绑定失效属 Slice 6，本切片只交付**端口契约 + 默认事件实现 + 可注入演示桩**）；
 真实 DSH 全量装载与浏览器渲染验收（Slice 8）、账号/多租户/审批流均不在本切片；不复制 code-paas / jonex / DSH 核心代码。
@@ -328,6 +405,29 @@ Slice P 只新增装配层与插件装载适配，业务能力沿用下表（Sli
 D2 知识库、D3 技能、D4 Agent 应用内部实现、D5 插件管理扩展、真实 DSH 全量装载验收（Slice 8）、
 账号/多租户/审批流、真实 LLM 与图数据库均不在本切片。B-06 只交付**端口契约 + 默认事件实现 + 可注入桩**，
 不实现 Agent 应用本体。
+
+## 回溯矩阵（Slice D1-E：语义 ↔ 需求/增补 ↔ 代码 ↔ 测试）
+
+| 语义项 | 需求 / 增补编号 | 契约 | 实现 | 测试 |
+| --- | --- | --- | --- | --- |
+| 增补台账四条与溯源 | 工单 10010 | `contracts/src/ontology-evolution.ts` `SUPP_D1_EVO_LEDGER` | 同上 | `contracts/tests/ontology-evolution.test.ts` |
+| 演化标记规范化（去空格/别名去重升序/空值不落库） | SUPP-D1-EVO-02 | `normalizeEvolution` | `OntologyEvolutionService` | `contracts/tests/ontology-evolution.test.ts`、`modeling/tests/evolution-invariants.test.ts` |
+| EVO-01/02/03 校验与失败不落库 | SUPP-D1-EVO-02 | `ERROR_CODES.EVOLUTION_*` | `modeling/src/rules/evolution-invariants.ts` | `modeling/tests/evolution-invariants.test.ts` |
+| 制品结构版本与内容摘要规范化 | SUPP-D1-EVO-01 | `ONTOLOGY_RUNTIME_ARTIFACT_SCHEMA_VERSION`、`runtimeArtifactDigestPayload` | `ontology-artifact-compiler.ts` | `contracts/tests/ontology-evolution.test.ts`、`modeling/tests/runtime-artifact.test.ts` |
+| O-R-R-A 全要素与规则/工具/权限投影 | SUPP-D1-EVO-01 | `RuntimeArtifact*`、`ONTOLOGY_RUNTIME_RULES` | 同上 | `modeling/tests/runtime-artifact.test.ts` |
+| 只从可用版本编译 + 出口摘要校验 | SUPP-D1-EVO-01 | `ERROR_CODES.ARTIFACT_RELEASE_UNAVAILABLE`、`ARTIFACT_DIGEST_MISMATCH` | `ontology-artifact-service.ts` | 同上 |
+| 跨域制品只读端口与降级 | SUPP-D1-EVO-01 | `OntologyRuntimeArtifactPort`、`UnavailableOntologyRuntimeArtifactPort` | `ontology-runtime-artifact-adapter.ts` | 同上 |
+| 四类变更与重命名承接 | SUPP-D1-EVO-03 | `ONTOLOGY_CHANGE_TYPES`、`OntologyReleaseDiffView` | `ontology-diff-service.ts` | `modeling/tests/evolution-diff-impact.test.ts` |
+| 影响分析与建议口径 | SUPP-D1-EVO-03 | `OntologyImpactView`、`ONTOLOGY_IMPACT_*` | `ontology-impact-service.ts` | 同上 |
+| 知识库只读影响取数与组合根装配 | SUPP-D1-EVO-03 | `KnowledgeOntologyImpactQueryPort` | `knowledge-base/src/services/ontology-impact-query-adapter.ts` | `bundle/knowledge-base/tests/ontology-impact-integration.test.ts` |
+| 5 个增补工具与增补网关 | SUPP-D1-EVO-04 | `ONTOLOGY_EVOLUTION_TOOLS`、`OntologyEvolutionClientGateway` | `api/evolution-tools.ts`、`api/evolution-client-gateway.ts` | `modeling/tests/evolution-tools.test.ts` |
+| 增补区规格与离线渲染 | SUPP-D1-EVO-01~04 | `ClientScreenSupplement` | `screens/evolution-supplement.ts`、`render/supplement-html.ts` | `client/ui-ontology/tests/ui-evolution-supplement.test.ts` |
+| 增补行动点控制器与权限门禁 | SUPP-D1-EVO-01~04 | `ONTOLOGY_EVOLUTION_ACTIONS` | `controllers/evolution.ts` | 同上 |
+| 组合包装配与端到端演示 | 工单验收 | `dsh.bundle` | `cordis.patch.yml`、`src/ui-demo.ts` | `bundle/ontology-harness/tests/evolution-integration.test.ts` |
+
+增补行动点 **5 个**（`actOntoEvolutionSave` / `actOntoArtifactView` / `actOntoArtifactExport` /
+`actOntoReleaseDiff` / `actOntoImpactAnalyze`），与既有 21 个 yaml 行动点**分开计数**：
+`ui-demo` 的 `coveredActionIds` 仍为 21，`supplementCoveredActionIds` 为 5。
 
 ## 回溯矩阵（Slice 5 / D3：语义 ↔ yaml/需求 ↔ 代码 ↔ 测试）
 
@@ -502,13 +602,14 @@ D3 追加约定（与上述一致，仅登记差异）：
 ## DSH 接入
 
 - Host 插件 `packages/ontology/modeling`：`apply(ctx)` 通过 `ctx.provide('ontology', api)` 贡献应用服务，
-  通过 `ctx.tools.register(tool)` 注册 7 个 `ontology_*` 工具，领域事件经 `ctx.emit(eventName, payload)` 转发
+  通过 `ctx.tools.register(tool)` 注册 7 个 `ontology_*` 工具（组合包补丁置 `evolutionTools: true` 时
+  追加 5 个增补工具，共 12 个；缺省不扩面），领域事件经 `ctx.emit(eventName, payload)` 转发
   （无 `ctx.emit` 时退化为内存事件汇，仍可观测）。模块导出 `name` / `inject=['tools']` / `apply` / `default`，
   包根 barrel 也重导出 `default`，供 cordis 行按包名解析。`ctx.tools` 缺失时**显式抛错**，不静默跳过工具注册。
   工具经 `api/tool-adapter.ts` 补齐上游必需的 `output.{schema,render}` 与 `execute(args, exec)`；
   `dsh.plugin` 是本项目自有台账字段，**上游不存在该字段**，Host 挂载靠 `cordis.patch.yml` 的 insert 行。
 - Client 插件 `packages/client/ui-ontology`：`dsh.client` 声明 `platform="web"`（上游必填）、`entry=./dist/client.js`、
-  菜单与 4 个屏幕；浏览器入口取 `exports["./client"].default = ./lib/client.js`，由 `scripts/build-client.mjs`
+  菜单与 4 个屏幕（D1-E 另贡献 5 个增补区，挂 S01~S03，宿主屏幕规格与 21 行动点不改）；浏览器入口取 `exports["./client"].default = ./lib/client.js`，由 `scripts/build-client.mjs`
   用 esbuild 打成自包含 CJS 并套上 `window.__ModuleLoader__.load({id, factory})` 工厂外壳。
   `apply(ctx)` 贡献 `ontology-ui` 清单。本切片交付完整屏幕规格（元素/表格列/对话框/分页/汇总）、21 行动点控制器
   与纯 TS 离线 HTML 渲染器；界面通过 `OntologyClientGateway` 访问 Host，本仓库内由
@@ -562,6 +663,10 @@ Host 7 个 `ontology_*` 工具注册回执与 Client combo 产物均取回成功
 本胶囊运行时不满足，故 D3 的装载与 `ctx.skills` 供料证据全部来自契约级替身，如实登记为 **BLOCKED（真实运行时）**。
 平台冒烟因此新增第 8 项 `skill-provider`：工具注册成功不代表供料成功（`inject` 少了 `'skills'` 时 provider 注册会静默失效），
 必须单独核对 Host 的 `registered skill provider: ontology-harness-skills` 回执。
+**Slice D1-E 的 5 个增补工具同样尚未在真实 DSH 运行时中装载**：`evolutionTools: true` 只改了组合包补丁行。
+自测步已执行并通过 `pnpm -r build`（10 包 Done）、`pnpm test`（116 文件 / 1841 用例）与
+`pnpm demo:ui`（107/107 步骤，宿主行动点 21/21 + 增补行动点 5/5）；
+真实 DSH 的 12 工具注册回执与增补区浏览器渲染仍属 Slice 8。
 接入时需由宿主把 `provide / tools.register / emit` 与 Client 网关适配到既有 seam。
 真实浏览器渲染与全量业务装载验收仍属 Slice 8。`demo:ui` / `demo:kb` / `demo:skill` 验证的是
 「Client 控制器 → 进程内真实 Host 服务 → 仓储 / `ctx.skills` 供料」的完整业务链路，不等同于真实 DSH 前端渲染验收。
@@ -612,6 +717,31 @@ yaml REP-06 的 C01~C06、11 结果列、排序与分页口径保持不变，增
 | 顶部汇总三指标 | 技能总数 / 已启用技能数 / 被有效绑定技能数 | 基于**过滤后全量**结果集，与分页无关 | `REP03_SUMMARY_METRICS` |
 | XLSX / CSV 导出 | 导出过滤后全量（忽略分页） | 列序与中文表头取自契约；CSV 带 BOM + CRLF，XLSX 为合法 ZIP/OOXML；文件名取报表口径 | `REP03_EXPORT_FORMATS`、`REP03_EXPORT_SOURCE_REF` |
 | 每页条数可选 | 默认 20，可选 20/50/100 | 界面与 Host 同一可选集 | `REP03_PAGE_SIZE_OPTIONS` |
+
+## Slice D1-E 增补口径（SUPP-D1-EVO-01~04，yaml 七模型未建模）
+
+| 编号 | 增补项 | 口径 | 溯源标记 |
+| --- | --- | --- | --- |
+| SUPP-D1-EVO-01 | 运行时制品 | 只从「已发布 + 可用」版本的冻结快照编译；含 O-R-R-A 全要素、抽取 Schema、操作/工具规格、权限映射、结构版本、内容摘要与血缘；摘要不含可变的发布状态 | `SUPP_D1_EVO_LEDGER`、`ONTOLOGY_RUNTIME_ARTIFACT_SCHEMA_VERSION` |
+| SUPP-D1-EVO-02 | 演化标记与 EVO 规则 | 五个标记字段随元素定义保存并冻结进快照；省略保留、空对象清除；EVO-01/02/03 在落库前校验，失败整次保存回滚 | `ONTOLOGY_CHANGE_TYPES`、`ERROR_CODES.EVOLUTION_REF_INVALID` / `EVOLUTION_CYCLE` / `EVOLUTION_ALIAS_INVALID` |
+| SUPP-D1-EVO-03 | 版本差异与影响分析 | 四类变更（新增/修改/废弃/重命名）；影响分析经跨域只读端口取知识库、实例与绑定，未装配段显式标注不可用；只给建议不自动迁移 | `ONTOLOGY_IMPACT_KNOWLEDGE_UNAVAILABLE_REASON`、`ONTOLOGY_IMPACT_AGENT_APP_UNAVAILABLE_REASON`、`ONTOLOGY_IMPACT_UNLABELED_RELEASE_ID` |
+| SUPP-D1-EVO-04 | 增补工具面与制品导出 | 5 个 `ontology_*` 工具缺省不注册，组合包补丁置 `evolutionTools: true` 后共 12 个；制品导出为规范化 JSON 文本，不计入既有 REP-01 CSV/XLSX 清单 | `ONTOLOGY_EVOLUTION_TOOLS`、`ONTOLOGY_EVOLUTION_ACTIONS` |
+
+四条增补的 `sourceRef` 均指向工单 10010。制品内嵌规则中 REF-01 / INV-01 / INV-16 / INV-17 / INV-04 / R-06
+逐条溯源 `yaml/`；EVO-01~03 标注 `origin='增补'` + `supplementRef='SUPP-D1-EVO-02'`，不冒充 yaml 建模内容。
+
+## Slice 7.5 增补口径（SUPP-EVAL-01~05，yaml 七模型未建模）
+
+| 编号 | 增补项 | 口径 | 溯源标记 |
+| --- | --- | --- | --- |
+| SUPP-EVAL-01 | 可配置拒答策略与中文拒答原因 | 六类拒答原因（无依据/溯源不完整/绑定失效/越权/无可用发布版本/能力未装配）各配逐字中文文案；策略可配置 `requireProvenance` / `minCompleteness` / `allowDegradedGraph` / `refusalReasons`；判定为纯函数不改状态；缺省关闭时既有返回逐字不变 | `REFUSAL_REASONS`、`DEFAULT_ANSWER_POLICY`、`evaluateAnswerability` |
+| SUPP-EVAL-02 | 运行时调用链证据字段与可选记录端口 | 每次工具调用记录工具/行为/角色/权限判定/成败与 11 类证据字段（ontologyReleaseId、schemaDigest、artifactDigest、appVersionId、sourceDocId、sourceChunkId、skillId、skillVersionNo、objectTypeKeys、ruleIds、actionKeys）及降级/拒答原因；取不到的进 `unavailableFields` 如实标注；端口缺省不装配，既有返回逐字不变 | `RUNTIME_TRACE_EVIDENCE_FIELDS`、`RUNTIME_TRACE_FIELD_LEDGER`、`RUNTIME_TRACE_PORT_KEY` |
+| SUPP-EVAL-03 | 能力问题评测集与自动化运行器 | 30 条能力问题覆盖八类场景，进程内装配真实 Host 服务逐条执行，输出 JSON 与 Markdown 逐条明细报告到 `artifacts/output/evidence/`；报告不写入评测生成时间戳，状态与指标口径确定，业务编码按既有生成器原样记录 | `packages/testing/evals`、`capability-eval/v1` |
+| SUPP-EVAL-04 | 未实现能力如实登记缺口并判 FAIL | D4 会话 `appVersionId`、D5 组合包能力撤销等未落地能力以可执行探针判 `FAIL_GAP`，登记 `gapOwner` 前置工单，不降低断言、不跳过用例、不以替代实现冒充 | `EVAL_CASES` CQ-20/29/30、`gapOwner` |
+| SUPP-EVAL-05 | 评测发现的工具层缺口按最小改动补齐 | `ontology_element_save` 工具层原先丢弃 `ElementInput.evolution`，已与 `evolution_save` 共用同一解析口径并透传；未给 `evolution` 时保留原标记，既有调用方返回值逐字不变 | `parseEvolution`（`modeling/src/api/tools.ts`） |
+
+五条增补的 `sourceRef` 均指向工单 10011；yaml 七模型与 V9 文档编号一律未改。
+`appVersionId` 属 D4 会话能力，当前恒缺失并如实登记 `unavailableFields`，不以模型编码或发布编码冒充。
 
 ## Slice 1 差异闭环（OPEN-01~04）
 
@@ -701,3 +831,26 @@ Slice 5 / D3 追加：
     真实技能目录落盘与 DSH filesystem provider 的协同属后续切片。
 24. **Slice 5 的编译、测试、增量覆盖率与装载冒烟尚未执行**：编码步只做文件编辑与 commit，
     结论以自测步证据为准，未通过前不宣称已验证。
+25. **YAML 往返不携带演化标记**：`exportYaml` / `importYaml` 仍按 yaml 七模型字段往返，
+    演化标记只存于仓储与发布快照，导出再导入会丢失标记；如需 YAML 承载须先改 yaml（本切片不改）。
+26. **制品只能从「可用」版本编译**：版本下线后历史制品不可再编译（差异与影响分析仍可比对），
+    需长期留存的制品应在版本可用时导出落盘；`ui-demo` 已把导出文件写入输出目录。
+27. **D4 应用绑定段恒为空**：`EmptyAgentAppOntologyBindingQueryPort` 使应用绑定影响段显式标注不可用、
+    计数为 0，这是 D4 未落地的显式降级；Slice 6 注入真实端口后才有应用侧建议。
+28. **Slice D1-E 的编译、测试与增量覆盖率已在自测步执行并通过**：`pnpm -r build` 10 包 Done、
+    `pnpm test` 116 文件 / 1841 用例全绿、`pnpm demo:ui` 107/107，增量行 99.87% / 分支 95.88%
+    （口径与逐文件明细见交付目录 `evidence/coverage-report.md`）；
+    **真实 DSH 运行时的 12 工具装载冒烟仍未执行**，属 Slice 8。
+
+Slice 7.5 / Eval 追加：
+
+29. **Slice 7.5 的编译、测试、增量覆盖率与评测实跑尚未执行**：编码步只做文件编辑与 commit，
+    结论以自测步证据为准；`pnpm build && pnpm eval:capability` 预期 27 PASS / 0 FAIL / 3 FAIL_GAP，
+    未实跑前不宣称已验证。
+30. **评测边界**：进程内装配真实 Host 服务与仓库既有确定性 provider，替身与未使用真实依赖逐条登记；
+    不引入真实外部 LLM、真实图数据库与真机 DSH 运行时（rc.2 需 Node ≥24.22.3，本胶囊 v22.23.5 不满足）。
+    D4（工单 10006）/ D5（工单 10007）未实现能力对应 CQ-20/29/30 登记为 `FAIL_GAP`，**绝不伪造 PASS**。
+31. **调用链可观测口径**：`appVersionId` 当前恒缺失并进 `unavailableFields`；报告不写入评测生成时间戳，
+    但发布/文档/分块/技能等业务编码由既有生成器按进程时钟生成并原样记录，逐字节比对需排除业务编码。
+32. **SUPP-EVAL-05 工具层修复**：`ontology_element_save` 现透传 `evolution`（与 `evolution_save` 同解析口径），
+    未给时保留原标记；YAML 往返仍不携带演化标记（同第 25 条），导出再导入仍会丢失标记。

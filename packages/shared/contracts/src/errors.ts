@@ -58,6 +58,17 @@ export const ERROR_CODES = {
   SKILL_DESCRIPTION_TOO_LONG: 'SKILL_DESCRIPTION_TOO_LONG',
   /** 技能包内容不符合 DSH 技能格式（<name>/SKILL.md 或 <name>.md 的 frontmatter + 正文） */
   INVALID_SKILL_FORMAT: 'INVALID_SKILL_FORMAT',
+  /* ===== SUPP-D1-EVO 本体演化治理与运行时制品 ===== */
+  /** EVO-01：supersededBy 指向不存在/跨模型/跨类型/自身的元素 */
+  EVOLUTION_REF_INVALID: 'EVOLUTION_REF_INVALID',
+  /** EVO-02：替代关系成环 */
+  EVOLUTION_CYCLE: 'EVOLUTION_CYCLE',
+  /** EVO-03：别名为空、与自身标识相同或与其他元素标识/别名冲突 */
+  EVOLUTION_ALIAS_INVALID: 'EVOLUTION_ALIAS_INVALID',
+  /** 制品只能从「已发布且可用」版本编译：草稿或不可用版本拒绝 */
+  ARTIFACT_RELEASE_UNAVAILABLE: 'ARTIFACT_RELEASE_UNAVAILABLE',
+  /** 制品内容与摘要不一致（冻结快照被篡改或编译口径漂移） */
+  ARTIFACT_DIGEST_MISMATCH: 'ARTIFACT_DIGEST_MISMATCH',
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

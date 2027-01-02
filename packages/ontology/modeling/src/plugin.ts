@@ -7,7 +7,8 @@ import {
   type OntologyReleaseInvalidatedEvent,
 } from '@ontology-harness/contracts';
 import type { ActorContext } from './dtos/index.js';
-import { OntologyApi } from './api/ontology-api.js';
+import { OntologyApi, type OntologyImpactPorts } from './api/ontology-api.js';
+import { createOntologyEvolutionTools } from './api/evolution-tools.js';
 import { OntologyRemoteController } from './api/remote.js';
 import { createOntologyTools } from './api/tools.js';
 import { DEFAULT_DATA_FILE, createJsonFileStore } from './repository/json-file-store.js';
@@ -37,6 +38,13 @@ export interface OntologyPluginConfig {
   events?: DomainEventSink;
   /** B-06 跨域端口：D4 落地后注入实现，缺省只发既有事件 */
   agentAppPort?: AgentAppBindingPort;
+  /** SUPP-D1-EVO-03 影响分析跨域只读端口，由组合根注入；缺省为空实现（对应段显式标注不可用） */
+  impactPorts?: OntologyImpactPorts;
+  /**
+   * SUPP-D1-EVO-04 是否注册 5 个增补 ontology_* 工具。
+   * 缺省 false：既有注册面保持 7 个工具；组合包补丁行显式开启后为 12 个。
+   */
+  evolutionTools?: boolean;
 }
 
 function eventSinkOf(ctx: CordisContextLike, configured?: DomainEventSink): DomainEventSink {
@@ -66,7 +74,12 @@ export function createOntologyPlugin(config: OntologyPluginConfig = {}): HostPlu
         ...((runtimeConfig ?? {}) as OntologyPluginConfig),
       };
       const store = options.store ?? createJsonFileStore(options.dataFile ?? DEFAULT_DATA_FILE);
-      const api = new OntologyApi(store, eventSinkOf(ctx, options.events), options.agentAppPort);
+      const api = new OntologyApi(
+        store,
+        eventSinkOf(ctx, options.events),
+        options.agentAppPort,
+        options.impactPorts,
+      );
       ctx.provide(ONTOLOGY_SERVICE_KEY, api);
       const pluginHost = ctx as unknown as { plugin?: (plugin: unknown, config?: unknown) => unknown };
       pluginHost.plugin?.(OntologyRemoteController, { api });
@@ -78,7 +91,11 @@ export function createOntologyPlugin(config: OntologyPluginConfig = {}): HostPlu
       }
       const actor = options.actor ?? DEFAULT_PLUGIN_ACTOR;
       const registered: string[] = [];
-      for (const tool of createOntologyTools(api, actor)) {
+      const tools =
+        options.evolutionTools === true
+          ? [...createOntologyTools(api, actor), ...createOntologyEvolutionTools(api, actor)]
+          : createOntologyTools(api, actor);
+      for (const tool of tools) {
         registry.register(tool);
         registered.push(tool.name);
       }

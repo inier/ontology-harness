@@ -1,7 +1,10 @@
 import {
+  DEFAULT_ANSWER_POLICY,
   DOC_TYPES,
   DomainError,
   ERROR_CODES,
+  evaluateAnswerability,
+  type AnswerPolicyConfig,
   type KbSearchHitView,
   type KbSearchView,
   summarizeEvidencePack,
@@ -25,6 +28,8 @@ export class KnowledgeSearchService {
     private readonly store: KnowledgeStore,
     private readonly retrievalProvider: RetrievalProvider,
     private readonly graphProvider: GraphRetrievalProvider,
+    /** SUPP-EVAL-01：缺省用默认策略，既有调用方无需改动 */
+    private readonly answerPolicy: AnswerPolicyConfig = DEFAULT_ANSWER_POLICY,
   ) {}
 
   search(input: KbSearchInput): KbSearchView {
@@ -93,6 +98,12 @@ export class KnowledgeSearchService {
         ),
       });
     }
+    // SUPP-EVAL-01：只在零命中时给中文拒答原因；命中项的溯源完整性仍由 evidence 如实透出，
+    // 不在检索出口改判，避免改变既有普通 RAG / 图谱增强的业务语义。
+    const decision = evaluateAnswerability(
+      { hitCount: views.length, degraded, degradeReason },
+      this.answerPolicy,
+    );
     return {
       kbCode: kb.kbCode,
       keyword,
@@ -101,6 +112,7 @@ export class KnowledgeSearchService {
       retrievalMode: mode,
       degraded,
       degradeReason,
+      ...(decision.refusal === undefined ? {} : { refusal: decision.refusal }),
     };
   }
 

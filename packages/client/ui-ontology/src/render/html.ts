@@ -8,9 +8,11 @@ import {
   type ClientElementContribution,
   type ClientGridColumn,
   type ClientScreenSpec,
+  type ClientScreenSupplement,
   type OptionSetRef,
 } from '@ontology-harness/contracts';
 import { actionIdOfElement, isLocalElement } from '../screens/action-bindings.js';
+import { renderSupplementHtml } from './supplement-html.js';
 
 /**
  * 纯 TS 自包含 HTML 渲染器（零第三方依赖、不依赖 DOM 类型）：
@@ -22,6 +24,8 @@ import { actionIdOfElement, isLocalElement } from '../screens/action-bindings.js
 export interface ScreenRenderState {
   readonly permissions: readonly string[];
   readonly rows?: readonly Readonly<Record<string, unknown>>[];
+  /** 增补区多表格取数：按 grid elementId 提供行集（宿主屏幕不消费该字段） */
+  readonly gridRows?: Readonly<Record<string, readonly Readonly<Record<string, unknown>>[]>>;
   readonly total?: number;
   readonly page?: number;
   readonly pageSize?: number;
@@ -348,6 +352,8 @@ tr[data-selected="true"]{background:#ecf5ff}
 .metric-value{font-size:20px;font-weight:600}
 .dialog{border:1px solid #dcdfe6;border-radius:6px;padding:12px;margin-top:12px;background:#fcfcfd}
 .supplement{font-size:11px;color:#b88230}
+.screen-supplement{background:#fffdf7;border:1px dashed #e6c88a;border-radius:6px;padding:12px;margin:-16px 0 24px}
+.screen-supplement>header{display:flex;gap:8px;align-items:center;border-bottom:1px dashed #f0e2c0;padding-bottom:6px;margin-bottom:10px}
 .message{padding:8px 12px;border-radius:4px;background:#f0f9eb;border:1px solid #e1f3d8;margin-bottom:12px}
 .layout-source{white-space:pre;font-family:ui-monospace,Consolas,monospace;font-size:11px;color:#909399;background:#fafafa;border:1px dashed #ebeef5;padding:8px;overflow:auto}
 details.layout{margin-top:12px}`;
@@ -370,9 +376,19 @@ export function renderWorkspaceHtml(
   specs: readonly ClientScreenSpec[],
   states: Readonly<Record<string, ScreenRenderState>>,
   title = '本体驱动 Harness 管理台 · 本体建模域',
+  supplements: readonly ClientScreenSupplement[] = [],
 ): string {
   const bodies = specs
-    .map((spec) => renderScreenHtml(spec, states[spec.screenId] ?? { permissions: [] }))
+    .map(
+      (spec) =>
+        renderScreenHtml(spec, states[spec.screenId] ?? { permissions: [] }) +
+        supplements
+          .filter((supplement) => supplement.hostScreenId === spec.screenId)
+          .map((supplement) =>
+            renderSupplementHtml(supplement, states[supplement.supplementId] ?? { permissions: [] }),
+          )
+          .join(''),
+    )
     .join('');
   return `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"/><title>${escapeHtml(title)}</title><style>${STYLE}</style></head><body><h1>${escapeHtml(title)}</h1>${bodies}</body></html>`;
 }

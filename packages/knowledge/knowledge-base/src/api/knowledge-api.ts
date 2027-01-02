@@ -2,6 +2,7 @@ import {
   DomainError,
   ERROR_CODES,
   type AgentAppBindingQueryPort,
+  type AnswerPolicyConfig,
   type DocExportView,
   type DocQueryView,
   type DocumentDetailView,
@@ -92,6 +93,8 @@ export interface KnowledgeApiDependencies {
   /** REP-06 J02 模型名称只读端口；缺省落 null */
   readonly modelQueryPort?: OntologyModelQueryPort;
   readonly events?: KnowledgeDomainEventSink;
+  /** SUPP-EVAL-01：检索拒答策略；缺省用 DEFAULT_ANSWER_POLICY，既有装配不变 */
+  readonly answerPolicy?: AnswerPolicyConfig;
 }
 
 /**
@@ -400,7 +403,12 @@ export class KnowledgeApi {
   /** FUNC-11 */
   searchKnowledge(actor: ActorContext, input: KbSearchInput): KbSearchView {
     assertPermission(actor, 'FUNC-11');
-    return new KnowledgeSearchService(this.store, this.deps.retrievalProvider, this.deps.graphProvider).search(input);
+    return new KnowledgeSearchService(
+      this.store,
+      this.deps.retrievalProvider,
+      this.deps.graphProvider,
+      this.deps.answerPolicy,
+    ).search(input);
   }
 
   /** UI 支撑读接口：S05 grdList / S06 pslKb / S09 pslKb（PERM-FUNC-06） */

@@ -9,16 +9,23 @@ import {
   type ExportYamlView,
   type ImportYamlView,
   type OntologyModelView,
+  type OntologyImpactView,
+  type OntologyReleaseDiffView,
+  type OntologyRuntimeArtifactView,
   type OntologyValidationView,
   type PublishModelView,
+  type RuntimeArtifactExportView,
 } from '@ontology-harness/contracts';
 import {
   OntologyApi,
   createMemoryStore,
   createOntologyClientGateway,
+  createOntologyEvolutionClientGateway,
   type ActorContext,
 } from '@ontology-harness/ontology-modeling';
 import {
+  ONTOLOGY_EVOLUTION_SUPPLEMENTS,
+  createEvolutionSupplementController,
   createOntologyUiController,
   renderWorkspaceHtml,
   type ElementRow,
@@ -42,6 +49,10 @@ export interface UiDemoReport {
   failedCount: number;
   exitCode: number;
   coveredActionIds: string[];
+  /** SUPP-D1-EVO 增补行动点覆盖（与既有 21 个 yaml 行动点分开计数） */
+  supplementCoveredActionIds: string[];
+  /** 运行时制品导出文件路径（不计入既有 CSV/XLSX 导出清单） */
+  artifactExportPath: string;
   htmlPath: string;
   logPath: string;
   reportPath: string;
@@ -309,6 +320,162 @@ export async function runUiDemo(outDir: string): Promise<UiDemoReport> {
 
   // ---- 权限拒绝：Host 读接口本身受守卫，无权限角色装载界面即被拒绝 ----
   const flowMessages = { ...lastMessage };
+
+  // ---- SUPP-D1-EVO 增补链路：演化标记 → 发布 → 运行时制品 → 版本差异 → 影响分析 ----
+  // 增补行动点单独计数：既有 21 个 yaml 行动点的覆盖口径与断言不受影响。
+  const supplementCovered = new Set<string>();
+  const evolution = createEvolutionSupplementController(
+    createOntologyEvolutionClientGateway(new OntologyApi(store), actor),
+  );
+  const sup = (
+    name: string,
+    supplementId: string,
+    actionId: string,
+    form: Readonly<Record<string, unknown>> = {},
+    expect: Expectation = { ok: true },
+  ): UiActionResult => {
+    const result = evolution.invoke(actionId, form);
+    const passed = expect.ok
+      ? result.ok
+      : !result.ok &&
+        result.code === expect.code &&
+        (expect.message === undefined || result.message === expect.message);
+    supplementCovered.add(result.actionId);
+    steps.push({
+      name,
+      screenId: supplementId,
+      actionId: result.actionId,
+      ok: result.ok,
+      passed,
+      message: result.message,
+      code: result.code,
+    });
+    log(`${passed ? 'PASS' : 'FAIL'} ${name} :: ${result.message}`);
+    return result;
+  };
+
+  await act('EVO 打开新增对话框', S01, 'actOntoModelAdd');
+  ui.modelList.setDialogValue('modelName', '演化治理本体');
+  ui.modelList.setDialogValue('businessDomain', '供应链');
+  const evoModelCode = ((await act('EVO 保存演化演示模型', S01, 'actOntoModelSave')).data as OntologyModelView).modelCode;
+  await ui.elementEdit.load(evoModelCode);
+  for (const [index, row] of DEMO_ELEMENTS.entries()) {
+    ui.elementEdit.addRow();
+    ui.elementEdit.updateRow(index, row);
+  }
+  await act('EVO 保存元素定义', S02, 'actElementSave');
+  await act('EVO 校验六项全通过', S02, 'actElementValidate');
+  const evoV1 = ((await act('EVO 发布 v1.0', S02, 'actElementPublish', { releaseVersionNo: 'v1.0', releaseNote: '演化基线' })).data as PublishModelView).release;
+
+  evolution.selectModel(evoModelCode);
+  evolution.selectElement('属性类型', 'supplierName');
+  sup('EVO 维护别名与变更说明', 'supOntoEvolution', 'actOntoEvolutionSave', {
+    aliases: '供应商名号;供应商称谓',
+    changeSummary: '补充别名口径',
+    effectiveRelease: 'v1.0',
+  });
+  sup('EVO EVO-01 替代元素不存在拒绝', 'supOntoEvolution', 'actOntoEvolutionSave', { supersededBy: 'NoSuchElement' }, {
+    ok: false,
+    code: ERROR_CODES.EVOLUTION_REF_INVALID,
+    message: '替代元素标识必须指向同一模型下同一元素类型的既有元素，且不能指向自身',
+  });
+  sup('EVO EVO-03 别名占用其他元素标识拒绝', 'supOntoEvolution', 'actOntoEvolutionSave', { aliases: 'Material' }, {
+    ok: false,
+    code: ERROR_CODES.EVOLUTION_ALIAS_INVALID,
+    message: '别名不能与自身元素标识、其他元素标识或其他元素的别名重复',
+  });
+  evolution.selectElement('对象类型', 'Material');
+  sup('EVO 登记 Material 替代关系', 'supOntoEvolution', 'actOntoEvolutionSave', { supersededBy: 'Supplier' });
+  evolution.selectElement('对象类型', 'Supplier');
+  sup('EVO EVO-02 替代关系成环拒绝', 'supOntoEvolution', 'actOntoEvolutionSave', { supersededBy: 'Material' }, {
+    ok: false,
+    code: ERROR_CODES.EVOLUTION_CYCLE,
+    message: '元素替代关系不得成环',
+  });
+  evolution.selectElement('对象类型', 'Material');
+  const cleared = sup('EVO 空对象清除演化标记', 'supOntoEvolution', 'actOntoEvolutionSave', {});
+  local('EVO 清除后标记不再出现', 'supOntoEvolution', 'grdEvolutionMarks', (cleared.data as { evolution?: unknown }).evolution === undefined, `evolution=${JSON.stringify((cleared.data as { evolution?: unknown }).evolution ?? null)}`);
+
+  await ui.elementEdit.load(evoModelCode);
+  const rowsBefore = ui.elementEdit.state().rows;
+  const labelIndex = rowsBefore.findIndex((row) => row.elementKey === 'supplierLabel');
+  ui.elementEdit.deleteRow(labelIndex);
+  const addedIndex = ui.elementEdit.state().rows.length;
+  ui.elementEdit.addRow();
+  ui.elementEdit.updateRow(addedIndex, {
+    elementType: '函数',
+    elementKey: 'vendorLabel',
+    elementName: '供应商标签（新标识）',
+    parentDefKey: '',
+    relatedDefKey: 'supplierName',
+    definitionContent: '承接 supplierLabel 的函数',
+    enabledStatus: '启用',
+  });
+  ui.elementEdit.addRow();
+  ui.elementEdit.updateRow(addedIndex + 1, {
+    elementType: '属性类型',
+    elementKey: 'materialSpec',
+    elementName: '物料规格',
+    parentDefKey: 'Material',
+    relatedDefKey: '',
+    definitionContent: '新增物料规格属性',
+    enabledStatus: '启用',
+  });
+  await act('EVO 保存重命名与新增元素', S02, 'actElementSave');
+  evolution.selectElement('函数', 'vendorLabel');
+  sup('EVO 新标识承接旧标识别名', 'supOntoEvolution', 'actOntoEvolutionSave', {
+    aliases: 'supplierLabel',
+    changeSummary: '函数标识重命名为 vendorLabel',
+    effectiveRelease: 'v2.0',
+  });
+  evolution.selectElement('接口', 'ISupplier');
+  sup('EVO 标记接口废弃', 'supOntoEvolution', 'actOntoEvolutionSave', {
+    deprecated: true,
+    changeSummary: '接口废弃，改由操作类型直接承接',
+    effectiveRelease: 'v2.0',
+  });
+  local('EVO 整表保存不抹掉演化标记', 'supOntoEvolution', 'grdEvolutionMarks', evolution.state().marks.some((row) => row.elementKey === 'supplierName' && row.aliases.length > 0), `marks=${evolution.state().marks.length}`);
+  await act('EVO 变更后重新校验', S02, 'actElementValidate');
+  const evoV2 = ((await act('EVO 发布 v2.0', S02, 'actElementPublish', { releaseVersionNo: 'v2.0', releaseNote: '演化后发布' })).data as PublishModelView).release;
+
+  evolution.selectRelease(evoV2.releaseCode);
+  const artifactView = sup('EVO 查看运行时制品', 'supOntoArtifact', 'actOntoArtifactView').data as OntologyRuntimeArtifactView;
+  local('EVO 制品含 O-R-R-A 全要素与规则', 'supOntoArtifact', 'grdArtifactElements', artifactView.elementCounts.objectTypes === 2 && (artifactView.elementCounts.rules ?? 0) > 0 && (artifactView.elementCounts.permissionMappings ?? 0) > 0, `objectTypes=${artifactView.elementCounts.objectTypes} rules=${artifactView.elementCounts.rules}`);
+  local('EVO 制品标注废弃元素', 'supOntoArtifact', 'grdArtifactElements', artifactView.deprecatedElementKeys.includes('接口::ISupplier'), `deprecated=${artifactView.deprecatedElementKeys.join(',') || '无'}`);
+  const artifactExport = sup('EVO 导出运行时制品', 'supOntoArtifactExport', 'actOntoArtifactExport').data as RuntimeArtifactExportView;
+  const artifactAgain = sup('EVO 重复导出制品', 'supOntoArtifactExport', 'actOntoArtifactExport').data as RuntimeArtifactExportView;
+  local('EVO 同一冻结快照重复导出字节一致', 'supOntoArtifactExport', 'txtaExportContent', artifactAgain.content === artifactExport.content && artifactAgain.artifactDigest === artifactExport.artifactDigest, `digest=${artifactExport.artifactDigest.slice(0, 12)}`);
+  sup('EVO 按指定版本查看制品（v1.0 仍可用）', 'supOntoArtifact', 'actOntoArtifactView', { releaseCode: evoV1.releaseCode });
+  await ui.releaseList.filterByModel(evoModelCode);
+  ui.releaseList.select(evoV1.releaseCode);
+  await act('EVO 下线 v1.0', S03, 'actReleaseOffline');
+  sup('EVO 已停用版本拒绝编译制品', 'supOntoArtifact', 'actOntoArtifactView', { releaseCode: evoV1.releaseCode }, {
+    ok: false,
+    code: ERROR_CODES.ARTIFACT_RELEASE_UNAVAILABLE,
+    message: '只能从已发布且可用的本体版本编译运行时制品',
+  });
+  await ui.releaseList.filterByModel(undefined);
+
+  evolution.selectReleasePair(evoV1.releaseCode, evoV2.releaseCode);
+  const diff = sup('EVO 版本差异比对', 'supOntoReleaseDiff', 'actOntoReleaseDiff').data as OntologyReleaseDiffView;
+  local('EVO 差异覆盖四类变更', 'supOntoReleaseDiff', 'grdChanges', diff.counts['新增'] >= 1 && diff.counts['修改'] >= 1 && diff.counts['废弃'] >= 1 && diff.counts['重命名'] >= 1 && diff.changes.some((change) => change.changeType === '重命名' && change.previousElementKey === 'supplierLabel' && change.elementKey === 'vendorLabel'), `counts=${JSON.stringify(diff.counts)}`);
+  local('EVO 差异含演化字段修改', 'supOntoReleaseDiff', 'grdChanges', diff.changes.some((change) => change.changedFields.some((field) => field.startsWith('evolution.'))), `changes=${diff.changes.length}`);
+  sup('EVO 同一版本比对拒绝', 'supOntoReleaseDiff', 'actOntoReleaseDiff', { fromReleaseCode: evoV2.releaseCode, toReleaseCode: evoV2.releaseCode }, {
+    ok: false,
+    code: ERROR_CODES.INVALID_QUERY_PARAM,
+    message: '差异比对的两个发布版本不能相同',
+  });
+
+  const impact = sup('EVO 变更影响分析（跨域端口未装配）', 'supOntoImpact', 'actOntoImpactAnalyze', {
+    fromReleaseCode: evoV1.releaseCode,
+    toReleaseCode: evoV2.releaseCode,
+  }).data as OntologyImpactView;
+  local('EVO 未装配端口显式标注不可用', 'supOntoImpact', 'txtaImpactUnavailable', !impact.knowledgeSectionAvailable && !impact.agentAppSectionAvailable && impact.unavailableReasons.length === 2, `unavailable=${impact.unavailableReasons.join('；')}`);
+  local('EVO 未装配端口不伪造计数', 'supOntoImpact', 'grdImpactKnowledge', impact.knowledgeBases.length === 0 && impact.instanceUsage.length === 0 && impact.agentApps.length === 0, `kb=${impact.knowledgeBases.length} usage=${impact.instanceUsage.length} apps=${impact.agentApps.length}`);
+  const supplementActionIds = ONTOLOGY_EVOLUTION_SUPPLEMENTS.flatMap((item) => item.actions.map((action) => action.actionId));
+  const supplementMissing = supplementActionIds.filter((actionId) => !supplementCovered.has(actionId));
+  local('SUPP-D1-EVO 5 个增补行动点全覆盖', 'all', 'supplementActions', supplementMissing.length === 0 && supplementActionIds.length === 5, `covered=${supplementCovered.size}/${supplementActionIds.length} missing=${supplementMissing.join(',') || '无'}`);
+
   const deniedGateway = createOntologyClientGateway(new OntologyApi(store), { actorId: 'ui-demo-denied', roles: [] });
   let loadDenied = '';
   try {
@@ -405,7 +572,12 @@ export async function runUiDemo(outDir: string): Promise<UiDemoReport> {
       message: flowMessages[S04],
     },
   };
-  const html = renderWorkspaceHtml(ui.screens, states);
+  const html = renderWorkspaceHtml(
+    ui.screens,
+    { ...states, ...evolution.renderStates() },
+    '本体驱动 Harness 管理台 · 本体建模域',
+    ONTOLOGY_EVOLUTION_SUPPLEMENTS,
+  );
   const declaredIds = ui.screens.flatMap((screen) => [
     ...screen.elements.map((element) => element.id),
     ...screen.actions.map((action) => action.actionId),
@@ -417,6 +589,15 @@ export async function runUiDemo(outDir: string): Promise<UiDemoReport> {
   const logPath = join(outDir, 'ui-demo.log');
   const reportPath = join(outDir, 'ui-demo-report.json');
   writeFileSync(htmlPath, html, 'utf8');
+  const artifactExportPath = join(outDir, artifactExport.fileName);
+  writeFileSync(artifactExportPath, artifactExport.content, 'utf8');
+  const supplementIds = ONTOLOGY_EVOLUTION_SUPPLEMENTS.flatMap((item) => [
+    item.supplementId,
+    ...item.elements.map((element) => element.id),
+    ...item.actions.map((action) => action.actionId),
+  ]);
+  const supplementMissingInHtml = supplementIds.filter((id) => !html.includes(id));
+  local('渲染产物含全部增补区元素与行动点', 'all', 'supplementRender', supplementMissingInHtml.length === 0, `missing=${supplementMissingInHtml.join(',') || '无'}`);
   const exportPaths = [csv, xlsx].map((view) => {
     const path = join(outDir, view.fileName);
     writeFileSync(path, view.content);
@@ -436,6 +617,8 @@ export async function runUiDemo(outDir: string): Promise<UiDemoReport> {
     failedCount,
     exitCode,
     coveredActionIds: [...covered],
+    supplementCoveredActionIds: [...supplementCovered],
+    artifactExportPath,
     htmlPath,
     logPath,
     reportPath,

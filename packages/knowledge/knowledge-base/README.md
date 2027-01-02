@@ -48,6 +48,7 @@ src/
   rules/        REF-04~09、INV-07/08/09/10/18/19/20、R-01/R-05/R-07 判定
   repository/   仓储接口 + 内存实现 + JSON 文件实现（事务快照回滚）
   services/     知识库/数据源/文档/分块/查询/检索/读服务 + 抽取/失效/图投影/图谱查询 + 导出写盘器
+                + D1 影响分析只读端口适配器（Slice D1-E）
   workers/      B-07 解析、B-09/B-10 抽取、B-12 作废清理三个异步任务执行器
   integrations/ 凭据加解密与脱敏、解析/索引/检索/出站拉取适配器、规则抽取、本地图存储、图谱增强降级
   contracts/    provider 扩展点接口（本包内定义，宿主可替换实现）
@@ -55,8 +56,9 @@ src/
   plugin.ts     DSH Host 插件入口
 ```
 
-跨域端口（`OntologyExtractionSchemaPort`、`OntologyModelQueryPort`、`AgentAppBindingQueryPort`）
-定义在 `@ontology-harness/contracts`，本包只消费接口，不 import D1/D4 实现。
+跨域端口（`OntologyExtractionSchemaPort`、`OntologyModelQueryPort`、`AgentAppBindingQueryPort`、
+`KnowledgeOntologyImpactQueryPort`）定义在 `@ontology-harness/contracts`，本包只消费或实现接口，
+不 import D1/D4 实现。
 
 ## 状态机
 
@@ -350,6 +352,20 @@ REP-02 / REP-06 导出的 `content` 是 `Uint8Array`，非普通原型同样被�
 （字节值与顺序逐字不变，不引入编码约定或新字段）；同进程 `handler` 与 `client-gateway` 仍返回
 `Uint8Array`，公共签名未变。契约用例一律经 `execute` 断言（`tests/tool-output-contract.test.ts`）。
 
+## D1 影响分析只读端口适配器（Slice D1-E / SUPP-D1-EVO-03）
+
+`KnowledgeOntologyImpactQueryAdapter` 实现契约包的 `KnowledgeOntologyImpactQueryPort`（`available=true`），
+供 D1 变更影响分析取数，**只读**：不触碰抽取/检索/状态机，也不回填实例的发布版本标注。
+
+| 方法 | 口径 |
+| --- | --- |
+| `listKnowledgeBasesByModel(modelCode)` | 按 `ontologyModelCode` 过滤知识库，`ontologyEnabled` 由 `启用` 判真；对象/链接计数只算**有效**实例（失效已被 B-11 作废，不构成类型层占用），按 `kbCode` 升序 |
+| `listInstanceReleaseUsage(modelCode)` | 对象按 `modelCode` 归属、链接按知识库归属分组到 `ontologyReleaseId`；未标注归入 `ONTOLOGY_IMPACT_UNLABELED_RELEASE_ID`；`schemaDigest` 取该组首个非空值，全缺则省略该键 |
+
+只读 `flag=0` 记录（逻辑删除记录不参与计数）。装配在组合包
+`@ontology-harness/knowledge-base-bundle` 的组合根完成，两个 Host 包之间不产生直接依赖（C-03）；
+D1 侧未装配时该段显式标注不可用、计数为 0，不伪造数据。
+
 ## 非目标（后续切片）
 
 - B-06（LJ-07）应用能力绑定落库属 D4 / Slice 6：本包只经 `KnowledgeBaseBindingPort` 发事件并返回零计数，
@@ -383,6 +399,7 @@ REP-02 / REP-06 导出的 `content` 是 `Uint8Array`，非普通原型同样被�
 | S-02 先落任务终态再发布事件 | 发布失败只写 `eventPublishFailure` | ABox 已提交，发布失败不应把成功任务误标失败并触发无意义重抽 |
 | S-03 尾换行只统一本切片文件 | 全仓既有文件同样缺尾换行 | 工单边界限定不修改无关文件，避免整仓风格改动混入业务 diff |
 | S-04 只提取组合装配重复段 | 560 行线性演示台账不拆 | 台账是逐步可读的验收证据，拆分收益低于回归风险 |
+| D1-E 影响端口只读且只算有效实例 | 不回填 `ontologyReleaseId`，失效实例不计数 | 回填等于伪造抽取事实；失效实例已被 B-11 作废，不构成对类型层的占用 |
 
 ## 验证状态
 
@@ -412,3 +429,8 @@ REP-02 / REP-06 导出的 `content` 是 `Uint8Array`，非普通原型同样被�
 旧数据缺失显式标记）、`graph-query-service.test.ts` 与 `api-slice4.test.ts`（增补列与导出表头、
 真实抽取溯源一致性）、`abox-rules.test.ts`（S-01 无损往返）。
 真实浏览器 + agent loop 的端到端闭环仍由 E2E 角色验收。
+
+**Slice D1-E 新增的影响查询适配器已在自测步通过编译与测试**：用例位于组合包
+`@ontology-harness/knowledge-base-bundle` 的 `tests/ontology-impact-integration.test.ts`
+（真实适配器 + 真实 `OntologyApi` 组合根装配、有效/失效与逻辑删除过滤、未标注分组、跨模型隔离、
+无变更时「无需处理」、链接摘要回退、未装配端口降级），自测步全绿（证据见交付目录 `evidence/`）。
