@@ -28,6 +28,15 @@ export default defineConfig({
       '@ontology-harness/ui-knowledge': fileURLToPath(
         new URL('./packages/client/ui-knowledge/src/index.ts', import.meta.url),
       ),
+      '@ontology-harness/governance-observability': fileURLToPath(
+        new URL('./packages/governance/observability/src/index.ts', import.meta.url),
+      ),
+      '@ontology-harness/ui-governance': fileURLToPath(
+        new URL('./packages/client/ui-governance/src/index.ts', import.meta.url),
+      ),
+      '@ontology-harness/governance-observability-bundle': fileURLToPath(
+        new URL('./packages/bundle/governance-observability/src/index.ts', import.meta.url),
+      ),
       '@ontology-harness/skill-management': fileURLToPath(
         new URL('./packages/skill/management/src/index.ts', import.meta.url),
       ),
@@ -48,6 +57,7 @@ export default defineConfig({
         // 两域同构的 Client 打包脚本与两个组合包的可运行入口都纳入取数，避免只测一侧造成口径不对称
         'packages/client/ui-ontology/scripts/build-client.mjs',
         'packages/client/ui-knowledge/scripts/build-client.mjs',
+        'packages/client/ui-governance/scripts/build-client.mjs',
         'packages/bundle/knowledge-base/scripts/e2e.mjs',
         'packages/bundle/ontology-harness/scripts/ui-demo.mjs',
         'platform/lib/**/*.mjs',

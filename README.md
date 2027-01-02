@@ -1,16 +1,22 @@
 # ontology-harness
 
-本体驱动 Harness 的 DSH 插件 monorepo。当前交付 **阶段三 Slice 5：技能管理域（D3）端到端链路**
+本体驱动 Harness 的 DSH 插件 monorepo。既有交付 **阶段三 Slice 5：技能管理域（D3）端到端链路**
 （技能来源登记/维护/启停、导入与版本追加、调用策略、启用/停用与 B-06 联动端口、R-02 下架校验、
 删除已下架技能、Q-03 / REP-03 查询与双格式导出、S11~S13 完整界面与 13 行动点），
 并经**唯一自定义 SkillProvider** `ontology-harness-skills` 向 DSH `ctx.skills` 供料，不新建第二套技能运行时。
+
+**本次新增交付（Slice 9 后续增强，工单 10012）：治理观测域**——六项可重算治理指标聚合（本体规模、置信度分布、
+知识保鲜、拦截统计、待处理缺口、版本漂移）、知识保鲜字段/扫描/校验/刷新任务、纠错记忆台账与确定性检索复用、
+REP-SUPP-S9 三张增补报表（`REP-SUPP-S9-01/02/03`，CSV/XLSX 双格式导出）、治理观测 Host 插件（6 个 `gov_*` 工具）、
+Client 三屏（`ui-governance`，一级导航 `governance` order 60）与 DSH 组合包 `bundle/governance-observability`；
+新增行为/权限增补台账 GOV-01~04 与 PERM-GOV-01~04，D1/D2 经共享契约端口衔接，不改既有 yaml 编号。
 
 已交付并在本仓库内保留：**Slice 3 + Slice 4 知识库域（D2）**
 （知识库/数据源/文档维护、四种接入方式、多模态异步解析任务与文档状态机、分块与向量索引、
 普通 RAG 检索、Q-02 / REP-02 查询与导出；Slice 4 追加 D1 发布版本 Schema 驱动的 B-09/B-10 ABox
 对象与链接实例、图谱投影与增强检索、FUNC-29/FUNC-10 作废与 B-12/B-11 清理失效、
 Q-06 / REP-06 图谱查询与双表导出、S05~S10 完整界面）与 **Slice 2 本体建模域（D1）**。
-三个域各自独立成包（C-03），互不 import 内部实现。
+各域各自独立成包（C-03），互不 import 内部实现；治理观测域的 D1/D2 适配器由组合根注入共享端口。
 **Slice P：可运行平台基座**（锁定 DSH 运行时 + `ontology-harness` profile + 一键安装/启动/停止/冒烟）
 把插件组合成可浏览器访问的平台实例；Slice P 不新增业务功能，Slice 3~8 的域能力与回归都以本基座为统一启动入口。
 
@@ -38,7 +44,8 @@ packages/
   knowledge/knowledge-base  D2 Host 服务插件：知识库/数据源/文档/分块/解析任务/ABox 实例/抽取与作废任务模型与状态机、
                             规则、仓储、应用服务、分块与索引、检索、REP-02/REP-06 查询与导出、
                             抽取/失效/图投影服务、外部适配器契约与本地实现、
-                            凭据加解密与脱敏、权限守卫、16 个 kb_* 工具、Client 网关、插件入口
+                            知识保鲜（GOV-01/GOV-02）模型、服务与刷新 worker、凭据加解密与脱敏、
+                            权限守卫、21 个 kb_* 工具、Client 网关、插件入口
   client/ui-knowledge       D2 Client 界面插件：MU menu-kb 与 S05~S10 完整屏幕规格、19 行动点控制器、纯 TS 渲染器
   bundle/knowledge-base     D2 DSH 组合包：dsh.bundle + cordis.patch.yml，并承载 Host↔Client 真实链路集成与知识库端到端演示
                             （另依赖 D1 包，仅用于组合根装配抽取 Schema 端口，不挂载为插件）
@@ -49,11 +56,18 @@ packages/
   client/ui-skill           D3 Client 界面插件：MU menu-skill 与 S11~S13 完整屏幕规格、13 行动点控制器、纯 TS 渲染器
   bundle/skill-management   D3 DSH 组合包：dsh.bundle + cordis.patch.yml，并承载 Host↔Client 真实链路集成与技能管理端到端演示
                             （含按 rc.2 口径实现的 ctx.skills 宿主替身，仅用于契约级验证）
+  governance/observability  D5 治理观测域 Host 服务插件：六项可重算治理指标聚合、知识保鲜端口编排、
+                            纠错记忆台账与确定性检索复用、REP-SUPP-S9 查询与 CSV/XLSX 导出、
+                            6 个 gov_* 工具、Client 网关与 Typert Remote 门面、插件入口
+  client/ui-governance      D5 Client 界面插件：一级导航 governance（order 60）、治理总览/知识保鲜/纠错记忆三屏、
+                            14 行动点控制器与纯 TS 渲染器
+  bundle/governance-observability D5 DSH 组合包：dsh.bundle + cordis.patch.yml，挂载治理观测 Host/Client 两行，
+                            组合根注入 D1 本体只读适配器与 D2 保鲜适配器，承载同进程集成测试
 platform/                   平台装配层：运行时版本锁定、profile 安装、启动/停止/冒烟脚本与其单元测试
 yaml/                       七模型 YAML（语义来源，只读）
 ```
 
-D1 / D2 / D3 之间不互相 import 内部实现，只共用 `shared/contracts`（C-03）。
+各域（D1 / D2 / D3 / 治理观测）之间不互相 import 内部实现，只共用 `shared/contracts`（C-03）。
 
 运行期还会生成两个**不入库**目录：`platform/.runtime/`（npm 模式隔离安装的 DSH）与
 `.dsh-home/`（项目自包含 DSH home：profile、日志、运行状态、冒烟报告）。
@@ -68,7 +82,7 @@ Node 22/23/25 与低于 24.22.3 的 24.x 会直接报错退出（升级办法见
 
 ```bash
 pnpm install          # 安装工作区依赖
-pnpm build            # tsc -b 逐包编译 + 生成三个 Client 浏览器产物 lib/client.js（ui-ontology / ui-knowledge / ui-skill）
+pnpm build            # tsc -b 逐包编译 + 生成四个 Client 浏览器产物 lib/client.js（ui-ontology / ui-knowledge / ui-skill / ui-governance）
 pnpm typecheck        # 类型检查（只做 tsc -b）
 pnpm test             # 各包 vitest run + 平台装配层 vitest run
 pnpm test:platform    # 只跑 platform/tests（不触网、不依赖真实 DSH）
@@ -97,11 +111,11 @@ pnpm --filter @ontology-harness/knowledge-base-bundle demo:kb <输出目录>
 pnpm --filter @ontology-harness/skill-management-bundle demo:skill <输出目录>
 ```
 
-## 平台启动（Slice 3~8 统一基线）
+## 平台启动（Slice 3~9 统一基线）
 
 ```bash
 pnpm install && pnpm build     # 先产出 dist 与 Client 浏览器产物 lib/client.js
-pnpm platform:install          # 装 DSH 运行时 + 建 profile + link 十个包（D1+D2+D3）+ 装 logger exporter + 落盘组合树
+pnpm platform:install          # 装 DSH 运行时 + 建 profile + link 14 个包（D1+D2+D3+治理观测）+ 装 logger exporter + 落盘组合树
 pnpm platform:start            # 打印 dsh web: http://127.0.0.1:3080/?token=...
 pnpm platform:smoke            # 8 项装载断言，全部 PASS 才算平台可用
 pnpm platform:stop
@@ -120,10 +134,10 @@ pnpm platform:stop
   沿用旧值会滤掉全部 info 回执）。该覆盖层只属平台基座，不进业务组合包。
 - 完整环境变量、装载机制、8 项断言口径与故障排查表见 [`platform/README.md`](platform/README.md)。
 
-## Slice UI-G：一级导航贡献（本体建模 / 知识库）
+## Slice UI-G：一级导航贡献（本体建模 / 知识库 / 治理观测）
 
-在真实 DSH Web 平台左侧主导航（新会话 / 插件 / 自动化任务 / 工作区）中，把 **本体建模**（S01~S04）与
-**知识库**（S05~S10）作为与「插件」「自动化任务」同级的一级入口贡献进去。
+在真实 DSH Web 平台左侧主导航（新会话 / 插件 / 自动化任务 / 工作区）中，把 **本体建模**（S01~S04）、
+**知识库**（S05~S10）与 **治理观测**（治理总览 / 知识保鲜 / 纠错记忆）作为与「插件」「自动化任务」同级的一级入口贡献进去。
 **只走 DSH 0.4.0-rc.2 官方插件安装/启用 + 菜单/界面贡献机制**：装上并启用即自动出现，
 停用或卸载即自动撤收（含路由与选中态回落）。不改 DSH 核心、不复制 DSH 源码、
 不在外部脚本里硬编码侧边栏或操作 DOM。
@@ -136,7 +150,7 @@ pnpm platform:stop
 | `ctx.slots.register({name:'main', key, locale}, Page)` | 整页贡献 | `key` 必须与 panellist 行的 `id` **同一个值**，壳层据此把导航行与整页配对 |
 | `ctx.layout.selectPanel(id)` / `selectPanel(null)` | hash 深链与二级屏切换 | 面板未注册时上游会抛错，故注册在 `remoteAccess.whenAccess` 内、依赖就绪后才接线 |
 | `ctx.locale.register(ns, dictionaries)` + `bind(ns)` | 中文标签与提示 | 导航标签走 `label: () => t(key)`，不写死字符串 |
-| `ctx.remote.$mount(contribution)` + `ctx.remote.<ns>.<method>()` | Host `ontology` / `knowledgeBase` 服务 | Typert Remote 主通道，返回 `RemoteResult`，按 `result.ok` 分支而非 try/catch |
+| `ctx.remote.$mount(contribution)` + `ctx.remote.<ns>.<method>()` | Host `ontology` / `knowledgeBase` / `governanceObservability` 服务 | Typert Remote 主通道，返回 `RemoteResult`，按 `result.ok` 分支而非 try/catch |
 | `ctx.effect(() => disposer, label)` | 撤收链 | 作用域销毁即注销；`retainMainPanels` 在面板消失时把 `activePanelId` 复位为 null |
 
 上游**没有**导航分组 API、没有 per-registration `visible`、没有面板级 RBAC、没有官方 UI URL 路由。
@@ -151,8 +165,9 @@ pnpm platform:stop
 | 自动化任务 | `schedules` | 10 | 上游 `@deepseek-ai/dsh-client-ui-schedule` |
 | 本体建模 | `ontology` | 30 | `@ontology-harness/ui-ontology` |
 | 知识库 | `knowledge` | 40 | `@ontology-harness/ui-knowledge` |
+| 治理观测 | `governance` | 60 | `@ontology-harness/ui-governance` |
 
-不改上游既有 order；30/40 之间留白供 D3/D4/D5 后续插入。台账落在
+不改上游既有 order；40/60 之间留白供后续切片插入。台账落在
 `platform/runtime-version.json` 的 `expectedNavEntries` / `builtinNavIds` / `navPanels`，验收脚本直接读它。
 「新会话」是壳层硬编码按钮、「工作区」是 `sidebar.workspaces` 单例槽，两者不是 panellist 行，
 验收时单独校验其存在，防止「整体替换导航列」被误判为通过。
@@ -190,14 +205,14 @@ const dispose = await mountPanel(ctx, spec, {
 ### 角色与权限
 
 本体建模对应 M5 `ROLE-01`（本体建模师），知识库对应 `ROLE-02`（知识库管理员），
-Q-06 图谱查询为双角色可见。权限判定仍由各域既有权限守卫在**行动点**上执行，
+Q-06 图谱查询为双角色可见；治理观测走增补台账 `PERM-GOV-01..04`（`ROLE-01/02/03/04` 按 `SUPPLEMENT_ROLE_GRANTS` 授权）。权限判定仍由各域既有权限守卫在**行动点**上执行，
 界面按 `permissionRef` 计算按钮可用性并给出中文受限提示；入口本身不做面板级隐藏（上游无此能力）。
 
 ### 生命周期验收
 
 `pnpm platform:nav -- --evidence <真机快照 JSON>` 对六个阶段逐条判定：
-安装前缺席 → 启用后四行齐备 → 点击选中态唯一 → 带 hash 刷新直达 → 停用后撤收并回落会话页 → 再启用恢复。
-每域 11 条断言，**缺任一采集阶段即判失败**。断言是纯函数（`platform/lib/nav-verify.mjs`），
+安装前缺席 → 启用后五行齐备 → 点击选中态唯一 → 带 hash 刷新直达 → 停用后撤收并回落会话页 → 再启用恢复。
+每域 11 条断言（三个域共 33 条），**缺任一采集阶段即判失败**。断言是纯函数（`platform/lib/nav-verify.mjs`），
 真机采集与截图在自测步完成，脚本自身不开浏览器、不造快照。口径与采集配方见
 [`platform/README.md`](platform/README.md#一级导航生命周期验收)。
 
@@ -246,6 +261,37 @@ Client 浏览器产物依赖 Host 侧 Typert 生成物 `lib/typert.remote-client
 
 不重建 DSH 技能运行时；D1/D2/D4/D5 主实现不动（B-06 真实绑定失效属 Slice 6，本切片只交付**端口契约 + 默认事件实现 + 可注入演示桩**）；
 真实 DSH 全量装载与浏览器渲染验收（Slice 8）、账号/多租户/审批流均不在本切片；不复制 code-paas / jonex / DSH 核心代码。
+
+## Slice 9 后续增强：治理观测域（工单 10012）
+
+在既有 D1/D2/D3 与平台基座之上新增治理观测域，经共享契约端口组合，不改既有 yaml 编号与域实现：
+
+| 能力 | 行为 / 需求编号 | 落地位置 |
+| --- | --- | --- |
+| 六项可重算治理指标聚合（本体规模/置信度分布/知识保鲜/拦截统计/待处理缺口/版本漂移） | GOV-01 | `governance/observability` 指标服务 + `GovernanceOntologyReadPort`/`KnowledgeFreshnessReadPort` 等共享端口 |
+| 知识保鲜字段、权威时间口径与状态判定（缺失字段保持「未标注」，不进 staleRatio 分母） | GOV-01/GOV-02 | `contracts/src/knowledge-freshness.ts` + `knowledge-base` 保鲜模型/服务 |
+| 保鲜扫描、人工校验、失鲜标记、刷新任务入队与执行（复用 FUNC-08 重解析与 B-09 重抽取） | GOV-02 | `KnowledgeFreshnessService` + `RefreshWorker` + 5 个 `kb_freshness_*` 工具 |
+| 纠错记忆台账（纠错/拒答/反馈 × 待复核/生效/停用）与确定性分词检索复用 | GOV-03 | `CorrectionMemoryService` + `CorrectionMemoryReusePort` |
+| REP-SUPP-S9 三张增补报表（治理总览/知识保鲜清单/纠错记忆台账）与 CSV/XLSX 双格式导出 | GOV-04 | `report-rep-s9.ts` + 导出服务 + `gov_report_export` |
+| 治理观测 Host 插件：`governanceObservability` 服务、6 个 `gov_*` 工具、Typert Remote 门面 | GOV-01~04 | `packages/governance/observability` |
+| 治理观测 Client 三屏与 14 行动点、一级导航 order 60 | MU / UI 增补 | `packages/client/ui-governance` |
+| DSH 组合包与 D1/D2 适配器组合根、跨进程 JSON 文件仓储重载 | 工单验收 | `packages/bundle/governance-observability` |
+
+### 指标降级口径（诚实记 0，不伪造）
+
+| 依赖端口缺省 | 降级内容 | 标注 |
+| --- | --- | --- |
+| D1 本体只读端口未装配 | 本体规模与校验缺口按 0 | `implementedInSlice=false` + `degradationReason` |
+| D2 知识保鲜端口未装配 | 保鲜/置信度/漂移指标按 0；`REP-SUPP-S9-02` 导出报 `PRECONDITION_FAILED` | 同上，`notes` 同步说明 |
+| D4 应用绑定/拒答策略端口未装配（当前缺省） | 受影响应用数与拒答次数按 0 | 对应子项 `implementedInSlice=false` + 中文降级说明 |
+
+拦截统计中的权限拒绝次数由治理权限守卫真实累计；知识保鲜脚本与刷新任务不接 MQ/定时器，
+由宿主经 `kb_freshness_*` 工具或刷新 worker 显式驱动。纠错记忆默认 JSON 文件仓储
+`data/governance-observability.json`，写操作在事务快照回滚内原子落盘。
+
+### 非目标
+
+不引入复杂 ML/训练平台；不重做 D1~D5；不改 DSH 核心与 yaml 既有编号；不实现真实外部向量库/图数据库部署。
 
 ## Slice 3 + Slice 4 范围（知识库域 D2，已交付）
 
@@ -517,9 +563,10 @@ D3 追加约定（与上述一致，仅登记差异）：
   补丁为 DSH 操作数组语法（`- insert:` + `{id, name, config?}`），行内不写 `runtime/entry`。
   上游 `parseDshBundle` **只读 `patch`**，`id`/`plugins` 是本项目台账。
 - Host 插件 `packages/knowledge/knowledge-base`：`dsh.plugin` 声明 `entry=./dist/plugin.js`、`provides=["knowledgeBase"]`
-  与 16 个 `kb_*` 工具（`kb_save`、`kb_toggle`、`kb_void`、`kb_data_source_save`、`kb_data_source_sync`、
+  与 21 个 `kb_*` 工具（`kb_save`、`kb_toggle`、`kb_void`、`kb_data_source_save`、`kb_data_source_sync`、
   `kb_document_upload`、`kb_document_push`、`kb_document_parse`、`kb_parse_task_run`、`kb_document_void`、
-  `kb_extraction_task_run`、`kb_void_task_run`、`kb_document_query`、`kb_graph_query`、`kb_graph_export`、`kb_search`）。
+  `kb_extraction_task_run`、`kb_void_task_run`、`kb_document_query`、`kb_graph_query`、`kb_graph_export`、`kb_search`、
+  `kb_freshness_status`、`kb_freshness_scan`、`kb_freshness_verify`、`kb_freshness_refresh`、`kb_freshness_task_run`）。
   `apply(ctx, config?)` 把补丁 `config` 与构造期选项合并后 `ctx.provide('knowledgeBase', api)`，
   解析/索引/出站/检索/图谱 provider、抽取 Schema 与抽取 provider、图存储、绑定查询与模型查询端口、
   凭据密钥与分块参数均可注入替换；
@@ -548,6 +595,18 @@ D3 追加约定（与上述一致，仅登记差异）：
   Host 行 `config.dataFile=data/skill-management.json`，不改动 DSH 核心配置（C-01）。
   组合包另提供按 rc.2 口径实现的 `ctx.skills` **宿主替身**（`src/demo-host.ts`）用于契约级验证，
   以及**显式标注的 D4 演示桩端口**（不落库绑定、不改应用状态、不实现 R-04），只用于演示与集成测试。
+- Host 插件 `packages/governance/observability`：`dsh.plugin` 声明 `entry=./lib/index.js`、
+  `provides=["governanceObservability"]` 与 6 个 `gov_*` 工具（`gov_dashboard_query`、`gov_freshness_list`、
+  `gov_report_export`、`gov_correction_save`、`gov_correction_query`、`gov_correction_reuse`）。
+  `apply(ctx, config?)` 合并补丁 `config` 与构造期选项后 `ctx.provide('governanceObservability', api)` 并注册
+  Typert Remote 门面 `GovernanceRemoteController`；D1/D2 只经共享端口 `GovernanceOntologyReadPort` /
+  `KnowledgeFreshnessReadPort` 注入，D4 端口缺省用不可用实现诚实降级。
+- Client 插件 `packages/client/ui-governance`：`dsh.client` 声明 `platform="web"`、`entry=./lib/client.js`、
+  菜单 `menu-governance`（3 叶子）与三屏；`ontologyHarness.client` 登记同源清单。14 行动点经
+  `GovernanceClientGateway` / Remote 命名空间 `governanceObservability` 访问 Host，权限走 `PERM-GOV-01..04`。
+- 组合包 `packages/bundle/governance-observability`：`dsh.bundle` + `cordis.patch.yml` 一次 `insert` 挂载
+  Host 行 `governance-observability`（`config.dataFile=data/governance-observability.json`）与 Client 行 `ui-governance`；
+  另依赖 D1/D2 包仅用于组合根注入适配器与同进程集成测试，不产生域包之间的直接依赖（C-03）。
 
 **DSH 运行时验证口径**：仓库不引入 `@deepseek-ai/dsh` 运行期硬依赖（仅 optional peerDependency），
 插件只依赖 `packages/shared/contracts/src/dsh-contracts.ts` 中的最小结构化契约，契约形状已按上游源码逐条对齐
@@ -557,7 +616,8 @@ D3 追加约定（与上述一致，仅登记差异）：
 启动 stderr 为空（无 `skippedBundles`、无 `failed to import` / `entry did not activate`），
 Host 7 个 `ontology_*` 工具注册回执与 Client combo 产物均取回成功；证据见交付目录 `evidence/`。
 **D2 知识库插件的 Slice 3 基线已在隔离 profile（D1+D2 并存）装载冒烟 10/10**（证据口径见该包 README「验证状态」）；
-**Slice 4 的 16 工具装载冒烟尚未执行**，与编译/测试/增量覆盖率一并在自测步统一执行，真实全量业务装载验收属 Slice 8。
+**Slice 4 的 16 工具装载冒烟尚未执行**，与编译/测试/增量覆盖率一并在自测步统一执行，真实全量业务装载验收属 Slice 8；
+当前知识库已扩展为 21 个 `kb_*` 工具（新增 5 个知识保鲜工具）。
 **D3 技能管理插件同样尚未在真实 DSH 运行时中装载**：`@deepseek-ai/dsh@0.4.0-rc.2` 要求 Node `^24.22.3 || >=26.13.1`，
 本胶囊运行时不满足，故 D3 的装载与 `ctx.skills` 供料证据全部来自契约级替身，如实登记为 **BLOCKED（真实运行时）**。
 平台冒烟因此新增第 8 项 `skill-provider`：工具注册成功不代表供料成功（`inject` 少了 `'skills'` 时 provider 注册会静默失效），
@@ -565,6 +625,8 @@ Host 7 个 `ontology_*` 工具注册回执与 Client combo 产物均取回成功
 接入时需由宿主把 `provide / tools.register / emit` 与 Client 网关适配到既有 seam。
 真实浏览器渲染与全量业务装载验收仍属 Slice 8。`demo:ui` / `demo:kb` / `demo:skill` 验证的是
 「Client 控制器 → 进程内真实 Host 服务 → 仓储 / `ctx.skills` 供料」的完整业务链路，不等同于真实 DSH 前端渲染验收。
+**治理观测域（Slice 9 后续增强）** 的组合包集成测试覆盖真实 D1/D2 适配器、JSON 文件仓储跨进程重载与三张报表导出；
+真实 DSH 运行时装载与浏览器验收同受 Node engines 限制，结论以自测步证据为准，未通过前不宣称已验证。
 
 ## Slice 3 增补口径（需求 §5.2.2，yaml REP-02 未建模）
 

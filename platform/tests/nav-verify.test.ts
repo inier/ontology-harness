@@ -20,7 +20,11 @@ function row(id: string, order: number, label: string, ariaCurrent?: string) {
 }
 
 const builtinRows = [row('plugins', 0, '插件'), row('schedules', 10, '自动化任务')];
-const ownRows = [row('ontology', 30, '本体建模'), row('knowledge', 40, '知识库')];
+const ownRows = [
+  row('ontology', 30, '本体建模'),
+  row('knowledge', 40, '知识库'),
+  row('governance', 60, '治理观测'),
+];
 const fixtures = { newSession: true, workspaces: true };
 
 function snapshot(rows: unknown[], extra: Record<string, unknown> = {}) {
@@ -55,7 +59,7 @@ describe('导航快照归一', () => {
 });
 
 describe('verifyNavPresent', () => {
-  it('四个入口齐备、标签与 order 与台账一致时通过', () => {
+  it('五个入口齐备、标签与 order 与台账一致时通过', () => {
     const result = verifyNavPresent(snapshot([...builtinRows, ...ownRows]));
     expect(result.ok).toBe(true);
     expect(result.detail).toContain('本体建模');
@@ -69,33 +73,49 @@ describe('verifyNavPresent', () => {
   });
 
   it('标签不符时判失败', () => {
-    const wrong = [row('plugins', 0, '插件'), row('schedules', 10, '自动化任务'), row('ontology', 30, '本体'), row('knowledge', 40, '知识库')];
+    const wrong = [
+      row('plugins', 0, '插件'),
+      row('schedules', 10, '自动化任务'),
+      row('ontology', 30, '本体'),
+      row('knowledge', 40, '知识库'),
+      row('governance', 60, '治理观测'),
+    ];
     const result = verifyNavPresent(snapshot(wrong));
     expect(result.ok).toBe(false);
     expect(result.detail).toContain('期望「本体建模」');
   });
 
   it('order 非升序时判失败', () => {
-    const scrambled = [...builtinRows, row('ontology', 5, '本体建模'), row('knowledge', 40, '知识库')];
+    const scrambled = [...builtinRows, row('ontology', 5, '本体建模'), row('knowledge', 40, '知识库'), row('governance', 60, '治理观测')];
     const result = verifyNavPresent(snapshot(scrambled));
     expect(result.ok).toBe(false);
     expect(result.detail).toContain('非升序');
   });
 
   it('行的数组顺序不影响判定，按台账 id 取 order', () => {
-    const reordered = [row('knowledge', 40, '知识库'), row('ontology', 30, '本体建模'), ...builtinRows];
+    const reordered = [
+      row('governance', 60, '治理观测'),
+      row('knowledge', 40, '知识库'),
+      row('ontology', 30, '本体建模'),
+      ...builtinRows,
+    ];
     expect(verifyNavPresent(snapshot(reordered)).ok).toBe(true);
   });
 
   it('order 与台账不符时判失败', () => {
-    const shifted = [...builtinRows, row('ontology', 31, '本体建模'), row('knowledge', 40, '知识库')];
+    const shifted = [...builtinRows, row('ontology', 31, '本体建模'), row('knowledge', 40, '知识库'), row('governance', 60, '治理观测')];
     const result = verifyNavPresent(snapshot(shifted));
     expect(result.ok).toBe(false);
     expect(result.detail).toContain('期望 30');
   });
 
   it('缺 order 字段时按 undefined 判不符，不静默放行', () => {
-    const noOrder = [...builtinRows, { id: 'ontology', label: '本体建模' }, { id: 'knowledge', label: '知识库' }];
+    const noOrder = [
+      ...builtinRows,
+      { id: 'ontology', label: '本体建模' },
+      { id: 'knowledge', label: '知识库' },
+      row('governance', 60, '治理观测'),
+    ];
     expect(verifyNavPresent(snapshot(noOrder)).ok).toBe(false);
   });
 });
@@ -286,14 +306,14 @@ describe('verifyNavLifecycle', () => {
   const stages = {
     beforeInstall: snapshot(builtinRows),
     afterEnable: snapshot([...builtinRows, ...ownRows], { console: [], network: [] }),
-    selected: snapshot([...builtinRows, row('ontology', 30, '本体建模', 'page'), row('knowledge', 40, '知识库')], {
+    selected: snapshot([...builtinRows, row('ontology', 30, '本体建模', 'page'), row('knowledge', 40, '知识库'), row('governance', 60, '治理观测')], {
       activePanelId: 'ontology',
       panel,
       hash: '#/ontology/frmOntologyModelList',
       console: [],
       network: [],
     }),
-    directAccess: snapshot([...builtinRows, row('ontology', 30, '本体建模', 'page'), row('knowledge', 40, '知识库')], {
+    directAccess: snapshot([...builtinRows, row('ontology', 30, '本体建模', 'page'), row('knowledge', 40, '知识库'), row('governance', 60, '治理观测')], {
       activePanelId: 'ontology',
       panel,
       hash: '#/ontology/frmOntologyModelList',

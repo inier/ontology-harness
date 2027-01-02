@@ -13,22 +13,26 @@
   "bundlePackages": [
     "@ontology-harness/ontology-harness-bundle",
     "@ontology-harness/knowledge-base-bundle",
-    "@ontology-harness/skill-management-bundle"
+    "@ontology-harness/skill-management-bundle",
+    "@ontology-harness/governance-observability-bundle"
   ],
   "clientPackages": [
     "@ontology-harness/ui-ontology",
     "@ontology-harness/ui-knowledge",
-    "@ontology-harness/ui-skill"
+    "@ontology-harness/ui-skill",
+    "@ontology-harness/ui-governance"
   ],
   "hostRowIds": [
     "ontology-modeling",
     "knowledge-base",
-    "skill-management"
+    "skill-management",
+    "governance-observability"
   ],
   "clientRowIds": [
     "ui-ontology",
     "ui-knowledge",
-    "ui-skill"
+    "ui-skill",
+    "ui-governance"
   ],
   "linkedPackages": [
     "packages/bundle/ontology-harness",
@@ -41,7 +45,10 @@
     "packages/client/ui-knowledge",
     "packages/bundle/skill-management",
     "packages/skill/management",
-    "packages/client/ui-skill"
+    "packages/client/ui-skill",
+    "packages/bundle/governance-observability",
+    "packages/governance/observability",
+    "packages/client/ui-governance"
   ],
   "observabilityPackages": [
     "@deepseek-ai/cordis-plugin-logger-console@1.3.0"
@@ -70,6 +77,11 @@
     "kb_graph_query",
     "kb_graph_export",
     "kb_search",
+    "kb_freshness_status",
+    "kb_freshness_scan",
+    "kb_freshness_verify",
+    "kb_freshness_refresh",
+    "kb_freshness_task_run",
     "skill_source_save",
     "skill_source_toggle",
     "skill_import",
@@ -78,7 +90,13 @@
     "skill_remove",
     "skill_delete",
     "skill_catalog_query",
-    "skill_catalog_export"
+    "skill_catalog_export",
+    "gov_dashboard_query",
+    "gov_freshness_list",
+    "gov_report_export",
+    "gov_correction_save",
+    "gov_correction_query",
+    "gov_correction_reuse"
   ],
   "expectedSkillProviders": [
     "ontology-harness-skills"
@@ -111,6 +129,12 @@
       "label": "知识库",
       "order": 40,
       "owner": "@ontology-harness/ui-knowledge"
+    },
+    {
+      "id": "governance",
+      "label": "治理观测",
+      "order": 60,
+      "owner": "@ontology-harness/ui-governance"
     }
   ],
   "navPanels": [
@@ -141,6 +165,20 @@
         "pagination"
       ],
       "menuLeaves": 6
+    },
+    {
+      "panelId": "governance",
+      "ownIds": [
+        "governance"
+      ],
+      "screenId": "frmGovernanceDashboard",
+      "hashPrefix": "/governance",
+      "regions": [
+        "toolbar",
+        "grid",
+        "pagination"
+      ],
+      "menuLeaves": 3
     }
   ],
   "compatibility": {

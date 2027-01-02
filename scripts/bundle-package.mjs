@@ -10,6 +10,7 @@ function ensureTypertArtifacts() {
   const required = [
     'packages/ontology/modeling/lib/typert.remote-client.js',
     'packages/knowledge/knowledge-base/lib/typert.remote-client.js',
+    'packages/governance/observability/lib/typert.remote-client.js',
   ];
   if (required.some((file) => !existsSync(path.join(root, file)))) {
     execFileSync(process.execPath, [path.join(root, 'scripts/generate-typert.mjs')], {

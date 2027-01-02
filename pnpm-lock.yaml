@@ -27,6 +27,24 @@ importers:
         specifier: ^3.2.4
         version: 3.2.7(@types/node@22.20.8)(supports-color@7.2.0)
 
+  packages/bundle/governance-observability:
+    dependencies:
+      '@ontology-harness/contracts':
+        specifier: workspace:*
+        version: link:../../shared/contracts
+      '@ontology-harness/governance-observability':
+        specifier: workspace:*
+        version: link:../../governance/observability
+      '@ontology-harness/knowledge-base':
+        specifier: workspace:*
+        version: link:../../knowledge/knowledge-base
+      '@ontology-harness/ontology-modeling':
+        specifier: workspace:*
+        version: link:../../ontology/modeling
+      '@ontology-harness/ui-governance':
+        specifier: workspace:*
+        version: link:../../client/ui-governance
+
   packages/bundle/knowledge-base:
     dependencies:
       '@ontology-harness/contracts':
@@ -85,6 +103,19 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
 
+  packages/client/ui-governance:
+    dependencies:
+      '@ontology-harness/client-kit':
+        specifier: workspace:*
+        version: link:../client-kit
+      '@ontology-harness/contracts':
+        specifier: workspace:*
+        version: link:../../shared/contracts
+    devDependencies:
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+
   packages/client/ui-knowledge:
     dependencies:
       '@ontology-harness/client-kit':
@@ -120,6 +151,25 @@ importers:
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
+
+  packages/governance/observability:
+    dependencies:
+      '@ontology-harness/contracts':
+        specifier: workspace:*
+        version: link:../../shared/contracts
+      zod:
+        specifier: 4.6.6
+        version: 4.6.6
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: ~4.3.0
+        version: 4.3.0
+      '@deepseek-ai/dsh-error':
+        specifier: 0.4.0-rc.2
+        version: 0.4.0-rc.2(@deepseek-ai/cordis@4.3.0)
+      '@deepseek-ai/dsh-typert-protocol':
+        specifier: 0.4.0-rc.2
+        version: 0.4.0-rc.2(@deepseek-ai/cordis@4.3.0)(@deepseek-ai/dsh-error@0.4.0-rc.2(@deepseek-ai/cordis@4.3.0))
 
   packages/knowledge/knowledge-base:
     dependencies:

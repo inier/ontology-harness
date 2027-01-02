@@ -15,7 +15,12 @@ function row(id: string, order: number, label: string, ariaCurrent?: string) {
 }
 
 const builtinRows = [row('plugins', 0, '插件'), row('schedules', 10, '自动化任务')];
-const allRows = [...builtinRows, row('ontology', 30, '本体建模'), row('knowledge', 40, '知识库')];
+const allRows = [
+  ...builtinRows,
+  row('ontology', 30, '本体建模'),
+  row('knowledge', 40, '知识库'),
+  row('governance', 60, '治理观测'),
+];
 const shellFixtures = { newSession: true, workspaces: true };
 
 function stagesFor({ panelId, screenId, hashPrefix, regions }: {
@@ -147,13 +152,14 @@ describe('platform:nav-lifecycle 入参与取数', () => {
 });
 
 describe('platform:nav-lifecycle 判定与退出码', () => {
-  it('两个域六阶段齐备时逐条 PASS 并返回 0', async () => {
+  it('三个域六阶段齐备时逐条 PASS 并返回 0', async () => {
     const h = harness();
     await expect(main(h.options)).resolves.toBe(0);
     const report = h.lines.filter((line) => line.startsWith('PASS'));
-    expect(report).toHaveLength(22);
+    expect(report).toHaveLength(33);
     expect(report.some((line) => line.includes('nav-present:ontology'))).toBe(true);
     expect(report.some((line) => line.includes('nav-revoked:knowledge'))).toBe(true);
+    expect(report.some((line) => line.includes('nav-present:governance'))).toBe(true);
     expect(h.lines.some((line) => line.startsWith('FAIL'))).toBe(false);
   });
 
@@ -166,10 +172,10 @@ describe('platform:nav-lifecycle 判定与退出码', () => {
     expect(h.lines.join('\n')).toContain('缺少 knowledge 域的阶段采集');
   });
 
-  it('快照整体为空对象时两个域都判失败', async () => {
+  it('快照整体为空对象时三个域都判失败', async () => {
     const h = harness({ text: 'null' });
     await expect(main(h.options)).resolves.toBe(1);
-    expect(h.lines.filter((line) => line.startsWith('FAIL'))).toHaveLength(2);
+    expect(h.lines.filter((line) => line.startsWith('FAIL'))).toHaveLength(3);
   });
 
   it('阶段缺失时透出具体缺哪个阶段', async () => {
@@ -212,7 +218,7 @@ describe('platform:nav-lifecycle 报告落盘与脱敏', () => {
     const parsed = JSON.parse(h.written[target]);
     expect(parsed.ok).toBe(true);
     expect(parsed.source).toBe('evidence/nav.json');
-    expect(parsed.checks).toHaveLength(22);
+    expect(parsed.checks).toHaveLength(33);
   });
 
   it('--report 覆盖输出路径', async () => {
