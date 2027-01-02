@@ -118,5 +118,5 @@ export function createOntologyEvolutionTools(api: OntologyApi, actor: ActorConte
     parameters: PARAMETERS[tool.toolName] ?? { type: 'object', properties: {}, required: [] },
     handler: (input) => (handlers[tool.toolName] as (input: Record<string, unknown>) => unknown)(input),
   }));
-  return specs.map(adaptOntologyTool);
+  return specs.map((spec) => adaptOntologyTool(spec));
 }

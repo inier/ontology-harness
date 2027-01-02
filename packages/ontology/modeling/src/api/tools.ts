@@ -315,5 +315,5 @@ export function createOntologyTools(api: OntologyApi, actor: ActorContext): Tool
         }),
     },
   ];
-  return specs.map(adaptOntologyTool);
+  return specs.map((spec) => adaptOntologyTool(spec));
 }
