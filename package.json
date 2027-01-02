@@ -19,6 +19,7 @@
     "demo:ui": "pnpm -r build && pnpm --filter @ontology-harness/ontology-harness-bundle demo:ui",
     "demo:kb": "pnpm -r build && pnpm --filter @ontology-harness/knowledge-base-bundle demo:kb",
     "demo:skill": "pnpm -r build && pnpm --filter @ontology-harness/skill-management-bundle demo:skill",
+    "eval:capability": "node packages/testing/evals/scripts/eval.mjs",
     "platform:install": "node platform/install.mjs",
     "platform:start": "node platform/start.mjs",
     "platform:stop": "node platform/stop.mjs",

@@ -6,6 +6,11 @@
 跨域变更影响分析与重建/重新发布建议、S01~S03 之后的 5 个增补区与 5 个增补行动点、
 5 个增补 `ontology_*` 工具供 D2/D4 消费），**类型层冻结、实例层自由生长**的口径不变。
 
+本切片（**阶段三 Slice 7.5 / Eval，工单 10011**）追加能力问题评测与运行时调用链可观测增补：
+30 条能力问题覆盖八类场景、进程内装配真实 Host 服务与既有确定性 provider 的自动化评测运行器、
+调用链证据字段与可配置中文拒答策略（SUPP-EVAL-01~05）；D4 / D5 未实现能力登记为 `FAIL_GAP`
+并归属工单 10006 / 10007，**绝不伪造 PASS**。
+
 已交付并在本仓库内保留：**Slice 5 技能管理域（D3）**
 （技能来源登记/维护/启停、导入与版本追加、调用策略、启用/停用与 B-06 联动端口、R-02 下架校验、
 删除已下架技能、Q-03 / REP-03 查询与双格式导出、S11~S13 完整界面与 13 行动点，
@@ -59,6 +64,8 @@ packages/
   client/ui-skill           D3 Client 界面插件：MU menu-skill 与 S11~S13 完整屏幕规格、13 行动点控制器、纯 TS 渲染器
   bundle/skill-management   D3 DSH 组合包：dsh.bundle + cordis.patch.yml，并承载 Host↔Client 真实链路集成与技能管理端到端演示
                             （含按 rc.2 口径实现的 ctx.skills 宿主替身，仅用于契约级验证）
+  testing/evals             Slice 7.5 能力问题评测包：30 条用例/八类场景、进程内装配真实 Host 服务与确定性 provider、
+                            调用链证据核对、可配置拒答策略回归、JSON/Markdown 报告与缺口清单（SUPP-EVAL-01~05）
 platform/                   平台装配层：运行时版本锁定、profile 安装、启动/停止/冒烟脚本与其单元测试
 yaml/                       七模型 YAML（语义来源，只读）
 ```
@@ -87,6 +94,7 @@ pnpm smoke            # 编译后运行 D1 Host 端到端 smoke（19 步真实�
 pnpm demo:ui          # 编译后运行 D1 UI 端到端演示（21 行动点 + 5 增补行动点，产出 HTML/日志/JSON 报告/CSV+XLSX/运行时制品 JSON）
 pnpm demo:kb          # 编译后运行 D2 知识库端到端演示（19 行动点、两套插件配置，产出两份 HTML/日志/JSON 报告/REP-02+REP-06 导出）
 pnpm demo:skill       # 编译后运行 D3 技能管理端到端演示（13 行动点、两套端口组合，产出两份 HTML/日志/JSON 报告/REP-03 导出）
+pnpm eval:capability  # 编译后运行 30 条能力问题评测，产出 eval-report.json / eval-report.md / eval-gaps.md 到 artifacts/output/evidence/
 pnpm platform:install # 安装锁定版 DSH 运行时并组装 ontology-harness profile
 pnpm platform:start   # 后台启动 Web 平台，打印可访问地址（含 token）
 pnpm platform:stop    # 停止平台并有界等待端口释放
@@ -98,6 +106,9 @@ pnpm platform:nav -- --evidence <真机快照 JSON>   # 一级导航生命周期
 `platform/tests` 全部走依赖注入，不触网、不依赖真实 DSH 安装。
 `smoke`、`demo:ui`、`demo:kb` 与 `demo:skill` 加载 `dist`，故必须先 build（脚本已内置 `pnpm -r build`）；
 `platform:start` 同样加载 `dist` 与 `lib/client.js`，故必须先 `pnpm build`。
+`pnpm eval:capability`（等价于 `node packages/testing/evals/scripts/eval.mjs`）直接执行构建产物 `lib/types`，
+同样必须先 `pnpm build`，脚本不重跑构建；传参用 `node packages/testing/evals/scripts/eval.mjs --out <目录> --case <编号>`，
+详见 [`packages/testing/evals/README.md`](packages/testing/evals/README.md)。
 
 `demo:ui` / `demo:kb` / `demo:skill` 可指定产物目录，便于把证据落到工单产物区：
 
@@ -129,6 +140,26 @@ pnpm platform:stop
   阈值 `levels.default=2` 对应 0.4.0-rc.2 附带 cordis `~4.3.0` 的 INFO（旧版 `4.0.5-alpha.2` 的 INFO 是 1，
   沿用旧值会滤掉全部 info 回执）。该覆盖层只属平台基座，不进业务组合包。
 - 完整环境变量、装载机制、8 项断言口径与故障排查表见 [`platform/README.md`](platform/README.md)。
+
+## 本切片范围（Slice 7.5 / Eval：能力问题评测与调用链可观测，SUPP-EVAL-01~05）
+
+| 能力 | 需求 / 增补编号 | 落地位置 |
+| --- | --- | --- |
+| 30 条能力问题评测集，覆盖八类场景（正常业务路径、语义歧义/别名、本体版本差异、知识缺失/拒答、越权动作、规则冲突、图存储降级、长链路跨域） | SUPP-EVAL-03 / 04 | `packages/testing/evals/src/cases.ts`、`src/fixtures.ts` |
+| 逐条含问题、期望对象/口径/动作或拒答、禁止项、预期证据字段、来源、期望状态与缺口归属 | SUPP-EVAL-03 | `EvalCase`（`cases.ts`） |
+| 自动化评测运行器：进程内装配真实 Host 服务（OntologyApi / KnowledgeApi / SkillApi）与仓库既有确定性 provider，逐条 PASS/FAIL/FAIL_GAP | SUPP-EVAL-03 / 04 | `src/harness.ts`、`src/runner.ts` |
+| JSON + Markdown 报告与缺口清单落到 `artifacts/output/evidence/`；逐条含状态、实际输出/动作、调用链摘要、失败原因、证据路径；总体含正确率、拒答正确率、越权拦截率、调用链追溯率 | SUPP-EVAL-03 | `src/runner.ts`、`src/cli.ts`、`scripts/eval.mjs` |
+| 运行时调用链可观测：appVersionId、ontologyReleaseId/编译摘要、对象类型/规则/动作、KB 来源文档/分块、技能/工具、降级与拒答原因；D2 检索/ABox 保留溯源字段 | SUPP-EVAL-02 | `contracts/src/runtime-trace.ts`、三域工具适配层、`KnowledgeSearchService` |
+| 拒答/越权策略可配置并测试：无依据/绑定失效/越权动作返回明确中文原因并记录（「宁可不答，绝不错答」） | SUPP-EVAL-01 | `contracts/src/answer-policy.ts`、`packages/testing/evals/tests/harness-options.test.ts` |
+| 评测发现的工具层缺口按最小改动补齐：`ontology_element_save` 透传 `evolution` | SUPP-EVAL-05 | `ontology/modeling/src/api/tools.ts`、`evolution-tools.ts`、`tests/tool-element-evolution.test.ts` |
+
+按用例期望当前实现应为 **27 PASS / 0 FAIL / 3 FAIL_GAP**（以自测步实跑报告为准）：
+CQ-20（越权动作，D4 会话未授权操作）与 CQ-29（D4 会话端到端 `appVersionId`）归属工单 **10006**，
+CQ-30（D5 组合包停用/卸载自动撤销）归属工单 **10007**；三条用例以可执行探针检查行为台账与工具装配，
+缺口未闭合前不降低断言、不跳过、不伪造 PASS。评测在进程内装配真实 Host 服务与仓库既有确定性 provider，
+替身与未使用真实依赖（外部 LLM、真实图库、真机 DSH 运行时、D4/D5 主体）逐条登记；报告不写入评测生成时间戳，
+但业务编码由既有生成器按进程时钟生成并原样记录，逐字节比对需排除业务编码。运行方式、指标口径、字段台账、
+缺口清单与「如何新增能力问题」见 [`packages/testing/evals/README.md`](packages/testing/evals/README.md)。
 
 ## 本切片范围（Slice D1-E：本体演化治理与运行时制品）
 
@@ -699,6 +730,19 @@ yaml REP-06 的 C01~C06、11 结果列、排序与分页口径保持不变，增
 四条增补的 `sourceRef` 均指向工单 10010。制品内嵌规则中 REF-01 / INV-01 / INV-16 / INV-17 / INV-04 / R-06
 逐条溯源 `yaml/`；EVO-01~03 标注 `origin='增补'` + `supplementRef='SUPP-D1-EVO-02'`，不冒充 yaml 建模内容。
 
+## Slice 7.5 增补口径（SUPP-EVAL-01~05，yaml 七模型未建模）
+
+| 编号 | 增补项 | 口径 | 溯源标记 |
+| --- | --- | --- | --- |
+| SUPP-EVAL-01 | 可配置拒答策略与中文拒答原因 | 六类拒答原因（无依据/溯源不完整/绑定失效/越权/无可用发布版本/能力未装配）各配逐字中文文案；策略可配置 `requireProvenance` / `minCompleteness` / `allowDegradedGraph` / `refusalReasons`；判定为纯函数不改状态；缺省关闭时既有返回逐字不变 | `REFUSAL_REASONS`、`DEFAULT_ANSWER_POLICY`、`evaluateAnswerability` |
+| SUPP-EVAL-02 | 运行时调用链证据字段与可选记录端口 | 每次工具调用记录工具/行为/角色/权限判定/成败与 11 类证据字段（ontologyReleaseId、schemaDigest、artifactDigest、appVersionId、sourceDocId、sourceChunkId、skillId、skillVersionNo、objectTypeKeys、ruleIds、actionKeys）及降级/拒答原因；取不到的进 `unavailableFields` 如实标注；端口缺省不装配，既有返回逐字不变 | `RUNTIME_TRACE_EVIDENCE_FIELDS`、`RUNTIME_TRACE_FIELD_LEDGER`、`RUNTIME_TRACE_PORT_KEY` |
+| SUPP-EVAL-03 | 能力问题评测集与自动化运行器 | 30 条能力问题覆盖八类场景，进程内装配真实 Host 服务逐条执行，输出 JSON 与 Markdown 逐条明细报告到 `artifacts/output/evidence/`；报告不写入评测生成时间戳，状态与指标口径确定，业务编码按既有生成器原样记录 | `packages/testing/evals`、`capability-eval/v1` |
+| SUPP-EVAL-04 | 未实现能力如实登记缺口并判 FAIL | D4 会话 `appVersionId`、D5 组合包能力撤销等未落地能力以可执行探针判 `FAIL_GAP`，登记 `gapOwner` 前置工单，不降低断言、不跳过用例、不以替代实现冒充 | `EVAL_CASES` CQ-20/29/30、`gapOwner` |
+| SUPP-EVAL-05 | 评测发现的工具层缺口按最小改动补齐 | `ontology_element_save` 工具层原先丢弃 `ElementInput.evolution`，已与 `evolution_save` 共用同一解析口径并透传；未给 `evolution` 时保留原标记，既有调用方返回值逐字不变 | `parseEvolution`（`modeling/src/api/tools.ts`） |
+
+五条增补的 `sourceRef` 均指向工单 10011；yaml 七模型与 V9 文档编号一律未改。
+`appVersionId` 属 D4 会话能力，当前恒缺失并如实登记 `unavailableFields`，不以模型编码或发布编码冒充。
+
 ## Slice 1 差异闭环（OPEN-01~04）
 
 Slice 1 遗留的四项需求 §5.2.1 与 yaml REP-01 差异，本切片按「yaml 建模口径保持不变 + 增补口径显式溯源」全部实现：
@@ -797,3 +841,16 @@ Slice 5 / D3 追加：
     `pnpm test` 116 文件 / 1841 用例全绿、`pnpm demo:ui` 107/107，增量行 99.87% / 分支 95.88%
     （口径与逐文件明细见交付目录 `evidence/coverage-report.md`）；
     **真实 DSH 运行时的 12 工具装载冒烟仍未执行**，属 Slice 8。
+
+Slice 7.5 / Eval 追加：
+
+29. **Slice 7.5 的编译、测试、增量覆盖率与评测实跑尚未执行**：编码步只做文件编辑与 commit，
+    结论以自测步证据为准；`pnpm build && pnpm eval:capability` 预期 27 PASS / 0 FAIL / 3 FAIL_GAP，
+    未实跑前不宣称已验证。
+30. **评测边界**：进程内装配真实 Host 服务与仓库既有确定性 provider，替身与未使用真实依赖逐条登记；
+    不引入真实外部 LLM、真实图数据库与真机 DSH 运行时（rc.2 需 Node ≥24.22.3，本胶囊 v22.23.5 不满足）。
+    D4（工单 10006）/ D5（工单 10007）未实现能力对应 CQ-20/29/30 登记为 `FAIL_GAP`，**绝不伪造 PASS**。
+31. **调用链可观测口径**：`appVersionId` 当前恒缺失并进 `unavailableFields`；报告不写入评测生成时间戳，
+    但发布/文档/分块/技能等业务编码由既有生成器按进程时钟生成并原样记录，逐字节比对需排除业务编码。
+32. **SUPP-EVAL-05 工具层修复**：`ontology_element_save` 现透传 `evolution`（与 `evolution_save` 同解析口径），
+    未给时保留原标记；YAML 往返仍不携带演化标记（同第 25 条），导出再导入仍会丢失标记。

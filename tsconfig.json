@@ -11,6 +11,7 @@
     { "path": "packages/bundle/knowledge-base" },
     { "path": "packages/skill/management" },
     { "path": "packages/client/ui-skill" },
-    { "path": "packages/bundle/skill-management" }
+    { "path": "packages/bundle/skill-management" },
+    { "path": "packages/testing/evals" }
   ]
 }
