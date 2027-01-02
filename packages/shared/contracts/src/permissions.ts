@@ -61,6 +61,14 @@ export const PERMISSIONS: readonly PermissionDefinition[] = [
   { permissionId: 'PERM-Q-03', targetType: 'BEHAVIOR', targetRef: 'Q-03', dataScope: 'ALL' },
   // B-06 由 ROLE-AUTO-03 应用装配器执行，D4 落地；本域只发事件并调用写侧端口
   { permissionId: 'PERM-B-06', targetType: 'BEHAVIOR', targetRef: 'B-06', dataScope: 'ALL' },
+  /* ===== D5 插件扩展域 ===== */
+  { permissionId: 'PERM-FUNC-23', targetType: 'BEHAVIOR', targetRef: 'FUNC-23', dataScope: 'ALL' },
+  { permissionId: 'PERM-FUNC-24', targetType: 'BEHAVIOR', targetRef: 'FUNC-24', dataScope: 'ALL' },
+  { permissionId: 'PERM-FUNC-25', targetType: 'BEHAVIOR', targetRef: 'FUNC-25', dataScope: 'ALL' },
+  { permissionId: 'PERM-FUNC-26', targetType: 'BEHAVIOR', targetRef: 'FUNC-26', dataScope: 'ALL' },
+  { permissionId: 'PERM-Q-05', targetType: 'BEHAVIOR', targetRef: 'Q-05', dataScope: 'ALL' },
+  // B-08 由 ROLE-AUTO-04 插件装载器（DSH Cordis 运行时）执行，行为 requiredPermissions 为空
+  { permissionId: 'PERM-B-08', targetType: 'BEHAVIOR', targetRef: 'B-08', dataScope: 'ALL' },
 ];
 
 export const ROLES: readonly RoleDefinition[] = [
@@ -129,6 +137,17 @@ export const ROLES: readonly RoleDefinition[] = [
     roleId: 'ROLE-AUTO-03',
     name: '应用装配器',
     permissions: ['PERM-B-06'],
+  },
+  /* ===== D5 插件扩展域 ===== */
+  {
+    roleId: 'ROLE-05',
+    name: '平台管理员',
+    permissions: ['PERM-FUNC-23', 'PERM-FUNC-24', 'PERM-FUNC-25', 'PERM-FUNC-26', 'PERM-Q-05'],
+  },
+  {
+    roleId: 'ROLE-AUTO-04',
+    name: '插件装载器（DSH Cordis 运行时）',
+    permissions: ['PERM-B-08'],
   },
 ];
 

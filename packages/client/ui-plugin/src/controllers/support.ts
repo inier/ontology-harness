@@ -1,0 +1,127 @@
+import {
+  DomainError,
+  ERROR_CODES,
+  findBehavior,
+  isDomainError,
+  type ClientActionContribution,
+  type PluginClientGateway,
+} from '@ontology-harness/contracts';
+
+export interface UiActionResult<T = unknown> {
+  readonly actionId: string;
+  readonly ok: boolean;
+  readonly message: string;
+  readonly code?: string;
+  readonly data?: T;
+}
+
+export function uiPrecondition(message: string, details: Record<string, unknown> = {}): DomainError {
+  return new DomainError(ERROR_CODES.REQUIRED_FIELD_MISSING, message, details);
+}
+
+export function requireSelection(value: string | undefined, message: string): string {
+  if (value === undefined || value.trim().length === 0) {
+    throw uiPrecondition(message);
+  }
+  return value;
+}
+
+export function requireText(
+  form: Readonly<Record<string, unknown>>,
+  field: string,
+  message: string,
+): string {
+  const value = form[field];
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    throw uiPrecondition(message, { field });
+  }
+  return value;
+}
+
+export function optionalText(
+  form: Readonly<Record<string, unknown>>,
+  field: string,
+): string | undefined {
+  const value = form[field];
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'string') {
+    throw uiPrecondition(`「${field}」必须是文本`, { field });
+  }
+  return value.trim().length === 0 ? undefined : value;
+}
+
+/** 枚举条件：单值与多值都接受，空字符串/空数组按「不限」处理（REP-05 skipWhenParameterEmpty） */
+export function enumArray<T extends string>(
+  value: unknown,
+  allowed: readonly T[],
+  label: string,
+): readonly T[] | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  const list = Array.isArray(value) ? value : [value];
+  if (list.length === 0) return undefined;
+  for (const item of list) {
+    if (typeof item !== 'string' || !allowed.includes(item as T)) {
+      throw uiPrecondition(`${label}取值不在模型枚举范围内`, { value: item });
+    }
+  }
+  return list as readonly T[];
+}
+
+/** 权限门禁：与 Host 守卫同文案（行为名逐字取自 yaml/m2 行为台账） */
+export function assertActionPermission(
+  gateway: PluginClientGateway,
+  action: ClientActionContribution,
+): void {
+  const granted = new Set(gateway.actor.permissions);
+  const missing = action.permissionRef.filter((permission) => !granted.has(permission));
+  if (missing.length === 0) return;
+  const behavior = findBehavior(action.behaviorRef);
+  throw new DomainError(
+    ERROR_CODES.PERMISSION_DENIED,
+    `缺少执行「${behavior?.name ?? action.behaviorRef}」所需的权限`,
+    {
+      behaviorRef: action.behaviorRef,
+      actionId: action.actionId,
+      missingPermissions: missing,
+    },
+  );
+}
+
+export function failureOf(actionId: string, error: unknown): UiActionResult {
+  if (isDomainError(error)) {
+    return { actionId, ok: false, code: error.code, message: error.message };
+  }
+  return {
+    actionId,
+    ok: false,
+    code: ERROR_CODES.PRECONDITION_FAILED,
+    message: error instanceof Error ? error.message : String(error),
+  };
+}
+
+function actionOf(
+  actions: readonly ClientActionContribution[],
+  actionId: string,
+): ClientActionContribution {
+  const found = actions.find((action) => action.actionId === actionId);
+  if (!found) {
+    throw new DomainError(ERROR_CODES.NOT_FOUND, '操作点不存在于当前界面', { actionId });
+  }
+  return found;
+}
+
+export function runAction(
+  gateway: PluginClientGateway,
+  actions: readonly ClientActionContribution[],
+  actionId: string,
+  work: () => { message: string; data?: unknown },
+): UiActionResult {
+  try {
+    const action = actionOf(actions, actionId);
+    assertActionPermission(gateway, action);
+    const { message, data } = work();
+    return { actionId, ok: true, message, data };
+  } catch (error) {
+    return failureOf(actionId, error);
+  }
+}

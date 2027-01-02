@@ -23,6 +23,7 @@ const CLIENTS = RUNTIME_VERSION.clientPackages;
 const CLIENT = CLIENTS[0];
 const CLIENT_KB = CLIENTS[1];
 const CLIENT_SKILL = CLIENTS[2];
+const CLIENT_PLUGIN = CLIENTS[3];
 const boot = {
   rev: 'rev-1',
   entries: [
@@ -45,6 +46,7 @@ const toolLine = [
   `ontology-modeling: registered tools: ${RUNTIME_VERSION.expectedTools.filter((name) => name.startsWith('ontology_')).join(', ')}`,
   `knowledge-base: registered tools: ${RUNTIME_VERSION.expectedTools.filter((name) => name.startsWith('kb_')).join(', ')}`,
   `skill-management: registered tools: ${RUNTIME_VERSION.expectedTools.filter((name) => name.startsWith('skill_')).join(', ')}`,
+  `plugin-extension: registered tools: ${RUNTIME_VERSION.expectedTools.filter((name) => name.startsWith('plugin_')).join(', ')}`,
 ].join('\n');
 const providerLine = RUNTIME_VERSION.expectedSkillProviders
   .map((name) => `skill-management: registered skill provider: ${name}`)
@@ -117,7 +119,7 @@ describe('单项断言', () => {
     expect(verifyIndexPage({ status: 200, html: 'not html' }).ok).toBe(false);
   });
 
-  it('启动图必须含全部 Client 包（D1+D2+D3）', () => {
+  it('启动图必须含全部 Client 包（D1+D2+D3+D5）', () => {
     expect(verifyBootGraph(boot).ok).toBe(true);
     expect(verifyBootGraph(undefined).detail).toContain('__DSH_BOOT__');
     const without = { entries: [{ id: 'other' }] };
@@ -127,6 +129,7 @@ describe('单项断言', () => {
     expect(onlyOntology.ok).toBe(false);
     expect(onlyOntology.detail).toContain(CLIENT_KB);
     expect(onlyOntology.detail).toContain(CLIENT_SKILL);
+    expect(onlyOntology.detail).toContain(CLIENT_PLUGIN);
   });
 
   it('combo 产物必须可取回且按加载器契约注册', () => {
@@ -196,17 +199,19 @@ describe('单项断言', () => {
     }
   });
 
-  it('工具清单缺项即失败（ontology_* / kb_* / skill_* 都要齐）', () => {
+  it('工具清单缺项即失败（ontology_* / kb_* / skill_* / plugin_* 都要齐）', () => {
     expect(verifyToolRegistration(toolLine).ok).toBe(true);
     const partial = verifyToolRegistration('ontology_model_save');
     expect(partial.ok).toBe(false);
     expect(partial.detail).toContain('ontology_asset_query');
     expect(partial.detail).toContain('kb_search');
     expect(partial.detail).toContain('skill_catalog_export');
+    expect(partial.detail).toContain('plugin_status_export');
     const ontologyOnly = verifyToolRegistration(toolLine.split('\n')[0]);
     expect(ontologyOnly.ok).toBe(false);
     expect(ontologyOnly.detail).toContain('kb_save');
     expect(ontologyOnly.detail).toContain('skill_import');
+    expect(ontologyOnly.detail).toContain('plugin_bundle_list');
     expect(verifyToolRegistration(toolLine).detail).toContain(String(RUNTIME_VERSION.expectedTools.length));
   });
 
@@ -220,7 +225,7 @@ describe('单项断言', () => {
     expect(verifySkillProvider('').ok).toBe(false);
   });
 
-  it('组合树必须含 D1+D2+D3 六条挂载行', () => {
+  it('组合树必须含 D1+D2+D3+D5 八条挂载行', () => {
     expect(verifyDumpConfig(dump).ok).toBe(true);
     expect(verifyDumpConfig('- id: ontology-modeling').detail).toContain('ui-ontology');
     const d1Only = verifyDumpConfig(['- id: ontology-modeling', '- id: ui-ontology'].join('\n'));
@@ -229,6 +234,8 @@ describe('单项断言', () => {
     expect(d1Only.detail).toContain('ui-knowledge');
     expect(d1Only.detail).toContain('skill-management');
     expect(d1Only.detail).toContain('ui-skill');
+    expect(d1Only.detail).toContain('plugin-extension');
+    expect(d1Only.detail).toContain('ui-plugin');
     const withoutSkill = verifyDumpConfig(
       [...RUNTIME_VERSION.hostRowIds, ...RUNTIME_VERSION.clientRowIds]
         .filter((row) => row !== 'skill-management' && row !== 'ui-skill')
@@ -237,6 +244,14 @@ describe('单项断言', () => {
     );
     expect(withoutSkill.ok).toBe(false);
     expect(withoutSkill.detail).toBe('组合树缺少挂载行：skill-management, ui-skill');
+    const withoutPlugin = verifyDumpConfig(
+      [...RUNTIME_VERSION.hostRowIds, ...RUNTIME_VERSION.clientRowIds]
+        .filter((row) => row !== 'plugin-extension' && row !== 'ui-plugin')
+        .map((row) => `- id: ${row}`)
+        .join('\n'),
+    );
+    expect(withoutPlugin.ok).toBe(false);
+    expect(withoutPlugin.detail).toBe('组合树缺少挂载行：plugin-extension, ui-plugin');
   });
 });
 
@@ -262,7 +277,7 @@ describe('smoke 编排', () => {
     ]);
   });
 
-  it('三个 Client 入口各自取回 combo 产物', async () => {
+  it('四个 Client 入口各自取回 combo 产物', async () => {
     const impl = fetcher(okRoutes);
     const report = await runSmoke({
       baseUrl: 'http://127.0.0.1:3080/',
@@ -278,6 +293,7 @@ describe('smoke 编排', () => {
       expect(comboUrls.some((url) => url.includes(id))).toBe(true);
     }
     expect(report.checks.find((item) => item.name === 'client-bundle')?.detail).toContain(CLIENT_KB);
+    expect(report.checks.find((item) => item.name === 'client-bundle')?.detail).toContain(CLIENT_PLUGIN);
   });
 
   it('任一 Client 产物不可取回即整体失败', async () => {

@@ -1,17 +1,50 @@
 {
   "files": [],
   "references": [
-    { "path": "packages/shared/contracts" },
-    { "path": "packages/client/client-kit" },
-    { "path": "packages/ontology/modeling" },
-    { "path": "packages/client/ui-ontology" },
-    { "path": "packages/bundle/ontology-harness" },
-    { "path": "packages/knowledge/knowledge-base" },
-    { "path": "packages/client/ui-knowledge" },
-    { "path": "packages/bundle/knowledge-base" },
-    { "path": "packages/skill/management" },
-    { "path": "packages/client/ui-skill" },
-    { "path": "packages/bundle/skill-management" },
-    { "path": "packages/testing/evals" }
+    {
+      "path": "packages/shared/contracts"
+    },
+    {
+      "path": "packages/client/client-kit"
+    },
+    {
+      "path": "packages/ontology/modeling"
+    },
+    {
+      "path": "packages/client/ui-ontology"
+    },
+    {
+      "path": "packages/bundle/ontology-harness"
+    },
+    {
+      "path": "packages/knowledge/knowledge-base"
+    },
+    {
+      "path": "packages/client/ui-knowledge"
+    },
+    {
+      "path": "packages/bundle/knowledge-base"
+    },
+    {
+      "path": "packages/skill/management"
+    },
+    {
+      "path": "packages/client/ui-skill"
+    },
+    {
+      "path": "packages/bundle/skill-management"
+    },
+    {
+      "path": "packages/plugin/extension"
+    },
+    {
+      "path": "packages/client/ui-plugin"
+    },
+    {
+      "path": "packages/bundle/plugin-extension"
+    },
+    {
+      "path": "packages/testing/evals"
+    }
   ]
 }

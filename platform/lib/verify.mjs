@@ -121,7 +121,7 @@ export function verifyToolRegistration(logText, expected = RUNTIME_VERSION.expec
   return check(
     'host-tools',
     missing.length === 0,
-    missing.length === 0 ? `${expected.length} 个 Host 工具（ontology_* / kb_* / skill_*）均已注册` : `日志缺少工具：${missing.join(', ')}`,
+    missing.length === 0 ? `${expected.length} 个 Host 工具（ontology_* / kb_* / skill_* / plugin_*）均已注册` : `日志缺少工具：${missing.join(', ')}`,
   );
 }
 

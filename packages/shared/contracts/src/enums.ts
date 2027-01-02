@@ -128,3 +128,34 @@ export type SkillSourceType = (typeof SKILL_SOURCE_TYPES)[number];
 export const SKILL_STATUS_DEFAULT: SkillStatus = '已登记';
 export const SKILL_SOURCE_STATUS_DEFAULT: EnabledStatus = '启用';
 export const SKILL_VERSION_CURRENT_DEFAULT = false;
+
+/* ===== D5 插件扩展域（AGG-PLUGIN-PACKAGE / AGG-PLUGIN-BUNDLE / AGG-PLUGIN-ACTIVATION），逐字取自 yaml/m1-object-model.yaml ===== */
+
+/** AGG-PLUGIN-PACKAGE.compatStatus */
+export const PLUGIN_COMPAT_STATUSES = ['兼容', '不兼容', '未知'] as const;
+export type PluginCompatStatus = (typeof PLUGIN_COMPAT_STATUSES)[number];
+
+/** AGG-PLUGIN-BUNDLE.installStatus / lifecycle */
+export const PLUGIN_INSTALL_STATUSES = ['已安装', '未安装', '安装失败'] as const;
+export type PluginInstallStatus = (typeof PLUGIN_INSTALL_STATUSES)[number];
+
+/** AGG-PLUGIN-BUNDLE.enableStatus */
+export const PLUGIN_BUNDLE_ENABLE_STATUSES = ['已启用', '未启用'] as const;
+export type PluginBundleEnableStatus = (typeof PLUGIN_BUNDLE_ENABLE_STATUSES)[number];
+
+/** AGG-PLUGIN-ACTIVATION.enabledStatus / lifecycle */
+export const PLUGIN_ENABLED_STATUSES = ['启用', '禁用', '未配置'] as const;
+export type PluginEnabledStatus = (typeof PLUGIN_ENABLED_STATUSES)[number];
+
+/** AGG-PLUGIN-ACTIVATION.configSource */
+export const PLUGIN_CONFIG_SOURCES = ['默认组合包', '用户覆盖'] as const;
+export type PluginConfigSource = (typeof PLUGIN_CONFIG_SOURCES)[number];
+
+/** AGG-PLUGIN-PACKAGE.lifecycle（投影） */
+export const PLUGIN_PACKAGE_LIFECYCLE = ['投影'] as const;
+
+export const PLUGIN_COMPAT_STATUS_DEFAULT: PluginCompatStatus = '未知';
+export const PLUGIN_INSTALL_STATUS_DEFAULT: PluginInstallStatus = '未安装';
+export const PLUGIN_BUNDLE_ENABLE_STATUS_DEFAULT: PluginBundleEnableStatus = '未启用';
+export const PLUGIN_ENABLED_STATUS_DEFAULT: PluginEnabledStatus = '未配置';
+export const PLUGIN_CONFIG_SOURCE_DEFAULT: PluginConfigSource = '默认组合包';

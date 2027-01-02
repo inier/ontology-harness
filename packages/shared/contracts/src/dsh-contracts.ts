@@ -55,6 +55,11 @@ export interface ToolDefinitionLike {
 
 export interface ToolRegistryLike {
   register(tool: ToolDefinitionLike): void;
+  /**
+   * 可选注销钩子：宿主支持时由插件作用域销毁回收已注册工具。
+   * 上游 ToolRuntime 未承诺同名方法，故保持可选，不破坏既有最小契约。
+   */
+  unregister?(tool: ToolDefinitionLike): void;
 }
 
 /** Cordis 日志服务中本插件用到的部分 */
@@ -64,6 +69,8 @@ export interface LoggerLike {
 
 export interface CordisContextLike {
   provide(name: string, service: unknown): void;
+  /** 可选服务移除钩子：宿主支持时由插件作用域销毁撤回 provide 的服务 */
+  removeService?(name: string): void;
   readonly tools?: ToolRegistryLike;
   readonly skills?: SkillRegistryLike;
   readonly logger?: LoggerLike;

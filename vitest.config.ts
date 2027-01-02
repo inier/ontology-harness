@@ -34,6 +34,12 @@ export default defineConfig({
       '@ontology-harness/ui-skill': fileURLToPath(
         new URL('./packages/client/ui-skill/src/index.ts', import.meta.url),
       ),
+      '@ontology-harness/plugin-extension': fileURLToPath(
+        new URL('./packages/plugin/extension/src/index.ts', import.meta.url),
+      ),
+      '@ontology-harness/ui-plugin': fileURLToPath(
+        new URL('./packages/client/ui-plugin/src/index.ts', import.meta.url),
+      ),
       '@ontology-harness/skill-management-bundle': fileURLToPath(
         new URL('./packages/bundle/skill-management/src/index.ts', import.meta.url),
       ),
@@ -56,6 +62,8 @@ export default defineConfig({
         'packages/client/ui-knowledge/scripts/build-client.mjs',
         'packages/bundle/knowledge-base/scripts/e2e.mjs',
         'packages/bundle/ontology-harness/scripts/ui-demo.mjs',
+        'packages/client/ui-plugin/scripts/build-client.mjs',
+        'packages/bundle/plugin-extension/scripts/e2e.mjs',
         'packages/testing/evals/scripts/eval.mjs',
         'platform/lib/**/*.mjs',
         'platform/*.mjs',
