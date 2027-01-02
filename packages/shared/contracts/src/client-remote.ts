@@ -1,9 +1,11 @@
 import type { ClientActorView, OntologyClientGateway } from './client-gateway.js';
 import type { KnowledgeClientGateway } from './knowledge-client-gateway.js';
+import type { GovernanceClientGateway } from './governance.js';
 
 /** Host 侧 Typert Remote 命名空间，与 cordis 行 id 无关，由 @Remote 门面的类名决定。 */
 export const ONTOLOGY_REMOTE_NAMESPACE = 'ontology';
 export const KNOWLEDGE_REMOTE_NAMESPACE = 'knowledgeBase';
+export const GOVERNANCE_REMOTE_NAMESPACE = 'governanceObservability';
 
 /**
  * 官方 RemoteResult 的本地最小契约（上游 `@deepseek-ai/dsh-api-remotes/client`）。
@@ -40,10 +42,16 @@ export interface KnowledgeRemoteNamespace extends RemoteMethodsOf<KnowledgeClien
   actor(): Promise<RemoteResultLike<ClientActorView>>;
 }
 
+export interface GovernanceRemoteNamespace extends RemoteMethodsOf<GovernanceClientGateway> {
+  actor(): Promise<RemoteResultLike<ClientActorView>>;
+}
+
 /** Client ctx.remote 的本地最小契约：只声明本仓两个命名空间与官方挂载/事件面。 */
 export interface ClientRemoteLike {
   readonly ontology: OntologyRemoteNamespace;
   readonly knowledgeBase: KnowledgeRemoteNamespace;
+  /** 治理观测命名空间：可选以兼容既有 fake/测试替身，装载治理插件后注入 */
+  readonly governanceObservability?: GovernanceRemoteNamespace;
   $mount(contribution: unknown): Promise<() => Promise<void>>;
   $on(event: string, listener: (payload: unknown) => void): () => void;
 }

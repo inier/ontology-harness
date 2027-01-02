@@ -28,3 +28,8 @@ export * from './skill-client-gateway.js';
 export * from './client-gateway-ports.js';
 export * from './client-remote.js';
 export * from './client-runtime.js';
+export * from './knowledge-freshness.js';
+export * from './correction-memory.js';
+export * from './governance.js';
+export * from './report-rep-s9.js';
+export * from './supplement-ledger.js';

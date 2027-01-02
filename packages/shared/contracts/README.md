@@ -31,6 +31,11 @@ yaml 未建模或口径不同的增补项单独标注 `sourceRef` / `openItemRef
 | `skill-events.ts` | `SKILL_DISABLED`（LJ-08）事件契约与 `InMemorySkillEventSink` | M2 B-06 + 需求 §4.1 LJ-08 |
 | `skill-binding-port.ts` | LJ-08 技能侧写端口 `SkillBindingPort`、默认实现 `EventOnlySkillBindingPort` | M2 B-06 / M3 R-04 |
 | `skill-binding-query-port.ts` | R-02 与 REP-03 统计只读端口 `SkillBindingQueryPort`、`SkillBindingView`、默认实现 `EmptySkillBindingQueryPort` | M3 R-02 + M7 REP-03 |
+| `knowledge-freshness.ts` | 知识保鲜字段 `KnowledgeFreshness`、状态 `新鲜/待刷新/已过期`（缺失字段展示「未标注」）、TTL 默认 90 天、`evaluateFreshness` / `freshMetadata` 判定口径 | 工单 10012 Slice 9 后续增强 §4.1 |
+| `correction-memory.ts` | 纠错记忆类型（纠错/拒答/反馈）、状态（待复核/生效/停用）、复用动作（采用纠错/触发拒答/无命中）、确定性分词 `tokenizeCorrectionQuestion` 与重叠分 `scoreCorrectionOverlap` | 工单 10012 Slice 9 后续增强 §4.2 |
+| `governance.ts` | 治理观测契约：六项指标定义、`GovernanceDashboardView` / 保鲜清单 / 纠错记忆 / 报表导出视图、`GovernanceClientGateway`、共享端口 `GovernanceOntologyReadPort` / `KnowledgeFreshnessReadPort` / `GovernanceAppBindingReadPort` / `GovernanceRefusalReadPort` / `CorrectionMemoryReusePort`、`GOVERNANCE_REMOTE_NAMESPACE` | 工单 10012 Slice 9 后续增强 |
+| `report-rep-s9.ts` | 增补报表 `REP-SUPP-S9-01/02/03` 的列序、中文表头、`sourceRef='工单 10012'`、分页与 CSV/XLSX MIME/扩展名；不覆盖 yaml REP-01~REP-06 编号 | 工单 10012 |
+| `supplement-ledger.ts` | Slice 9 增补权限 `PERM-GOV-01..04`、角色授权、行为 `GOV-01..04` 与并集解析 `permissionsOfRolesWithSupplements` / `findAnyBehavior`（既有台账保持逐字不变） | 工单 10012 Slice 9 后续增强 §4.5 |
 
 ## REP-01 需求增补口径（Slice 1 OPEN-01~04 闭环）
 
@@ -144,6 +149,20 @@ yaml REP-03 的 C01~C04、10 列结果列与中文表头、J01/J02 关联、`bin
 
 本项目只注册**一个**自定义 provider `ontology-harness-skills`（`ONTOLOGY_SKILL_PROVIDER_NAME`），
 不重建第二套技能运行时；技能文件仍遵循 DSH 格式 `<name>/SKILL.md` 或 `<name>.md`。
+
+## 治理观测增补契约（Slice 9 后续增强）
+
+新增契约模块独立追加，不改既有 yaml 编号、既有 `PERMISSIONS` / `ROLES` / `BEHAVIORS` 与既有报表口径：
+
+| 契约项 | 口径 |
+| --- | --- |
+| 保鲜状态机与时间口径 | `freshnessDisplayStatus` 缺失保鲜字段返回「未标注」（不伪造为新鲜/已过期）；`evaluateFreshness` 优先 `lastVerifiedAt`，缺失回退 `lastIndexTime` / `updatedAt` 并在 `verifiedAtCaliber` 标注；TTL 缺省 `DEFAULT_FRESHNESS_TTL_DAYS=90` |
+| 纠错记忆复用 | `tokenizeCorrectionQuestion` 小写化并按空白与中英文标点切词去重；`scoreCorrectionOverlap` 计算问句词元重叠分，仅「生效」记忆可命中，纠错→采用纠错、拒答→触发拒答，无命中返回 `无命中` |
+| 六项指标 | `GOV-01`：本体规模、置信度分布、知识保鲜（`staleRatio` 分母不含未标注）、拦截统计、待处理缺口、版本漂移；每项含 `implementedInSlice` 与可选 `degradationReason` |
+| 共享端口边界 | 治理域只消费 contracts 端口，不 import D1/D2/D4 内部实现；D1/D2 适配器分别位于 `ontology-modeling` / `knowledge-base`，由组合包组合根注入 |
+| 报表与导出 | `REP-SUPP-S9-01` 治理总览、`02` 知识保鲜清单、`03` 纠错记忆台账；分页默认 20 / 最大 100；CSV 带 UTF-8 BOM，XLSX 为最小 OOXML |
+| 权限与行为增补 | `SUPPLEMENT_BEHAVIORS`：GOV-01 查询、GOV-02 命令、GOV-03 命令、GOV-04 查询，`implementedInSlice=true`；`SUPPLEMENT_ROLE_GRANTS`：ROLE-01（GOV-01/02/04）、ROLE-02（全部）、ROLE-03（GOV-01/04）、ROLE-04（GOV-01/03/04） |
+| Remote 命名空间 | `GOVERNANCE_REMOTE_NAMESPACE='governanceObservability'`；`ClientRemoteLike.governanceObservability` 为可选以兼容既有测试替身；`GovernanceClientGatewayPort` / `AsyncGovernanceClientGateway` 与既有域同构 |
 
 ## 边界
 

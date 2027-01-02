@@ -1,4 +1,5 @@
 import type { KnowledgeClientGateway } from './knowledge-client-gateway.js';
+import type { GovernanceClientGateway } from './governance.js';
 import type { OntologyClientGateway } from './client-gateway.js';
 
 /** 传输无关的返回值：进程内适配器同步返回，浏览器 Remote 适配器返回 Promise。 */
@@ -26,4 +27,12 @@ export type KnowledgeClientGatewayPort = {
 
 export type AsyncKnowledgeClientGateway = {
   [K in keyof KnowledgeClientGateway]: Promisify<KnowledgeClientGateway[K]>;
+};
+
+export type GovernanceClientGatewayPort = {
+  [K in keyof GovernanceClientGateway]: Awaitify<GovernanceClientGateway[K]>;
+};
+
+export type AsyncGovernanceClientGateway = {
+  [K in keyof GovernanceClientGateway]: Promisify<GovernanceClientGateway[K]>;
 };
