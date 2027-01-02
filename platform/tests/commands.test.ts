@@ -77,7 +77,7 @@ describe('platform:install', () => {
     expect(h.lines.join('\n')).toContain('平台安装完成');
   });
 
-  it('link 清单覆盖 D1+D2+D3 的组合包 / Host / Client，exporter 按锁定版本单独安装', async () => {
+  it('link 清单覆盖 D1+D2+D3+D5 的组合包 / Host / Client，exporter 按锁定版本单独安装', async () => {
     const h = harness();
     await expect(installMain(h.options)).resolves.toBe(0);
     const specs = h.calls.filter((args) => args.includes('add')).map((args) => args[args.length - 1]);

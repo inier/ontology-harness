@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "本体驱动 Harness：DSH 插件 monorepo + 可运行平台基座（阶段三 Slice 5 技能管理域 D3 核心链路）",
+  "description": "本体驱动 Harness：DSH 插件 monorepo + 可运行平台基座（阶段三 Slice 7 插件扩展域 D5 与功能块组合包装配）",
   "engines": {
     "node": "^22.19.0 || >=24.0.0"
   },
@@ -23,7 +23,8 @@
     "platform:start": "node platform/start.mjs",
     "platform:stop": "node platform/stop.mjs",
     "platform:smoke": "node platform/smoke.mjs",
-    "platform:nav": "node platform/nav-lifecycle.mjs"
+    "platform:nav": "node platform/nav-lifecycle.mjs",
+    "demo:plugin": "pnpm -r build && pnpm --filter @ontology-harness/plugin-extension-bundle demo:plugin"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

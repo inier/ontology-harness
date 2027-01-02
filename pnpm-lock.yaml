@@ -54,6 +54,18 @@ importers:
         specifier: workspace:*
         version: link:../../client/ui-ontology
 
+  packages/bundle/plugin-extension:
+    dependencies:
+      '@ontology-harness/contracts':
+        specifier: workspace:*
+        version: link:../../shared/contracts
+      '@ontology-harness/plugin-extension':
+        specifier: workspace:*
+        version: link:../../plugin/extension
+      '@ontology-harness/ui-plugin':
+        specifier: workspace:*
+        version: link:../../client/ui-plugin
+
   packages/bundle/skill-management:
     dependencies:
       '@ontology-harness/contracts':
@@ -111,6 +123,16 @@ importers:
         specifier: ^0.28.2
         version: 0.28.2
 
+  packages/client/ui-plugin:
+    dependencies:
+      '@ontology-harness/contracts':
+        specifier: workspace:*
+        version: link:../../shared/contracts
+    devDependencies:
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+
   packages/client/ui-skill:
     dependencies:
       '@ontology-harness/contracts':
@@ -158,6 +180,12 @@ importers:
       '@deepseek-ai/dsh-typert-protocol':
         specifier: 0.4.0-rc.2
         version: 0.4.0-rc.2(@deepseek-ai/cordis@4.3.0)(@deepseek-ai/dsh-error@0.4.0-rc.2(@deepseek-ai/cordis@4.3.0))
+
+  packages/plugin/extension:
+    dependencies:
+      '@ontology-harness/contracts':
+        specifier: workspace:*
+        version: link:../../shared/contracts
 
   packages/shared/contracts: {}
 

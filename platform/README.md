@@ -14,10 +14,10 @@
 | Node（运行时） | `^24.22.3 || >=26.13.1`（**24.x 与 26.x 各有下限，Node 22/23/25 不受支持**，脚本启动即断言） |
 | 默认端口 | `3080`（沿用上游 web 模板） |
 | profile | `ontology-harness`（模板 `web`，含 `@deepseek-ai/dsh-web-app`） |
-| 组合包 | `@ontology-harness/ontology-harness-bundle`（D1）、`@ontology-harness/knowledge-base-bundle`（D2）、`@ontology-harness/skill-management-bundle`（D3） |
-| Client 入口 | `@ontology-harness/ui-ontology`、`@ontology-harness/ui-knowledge`、`@ontology-harness/ui-skill` |
-| link 装入包 | 10 个：D1 四包 + D2 三包 + D3 三包（见 `linkedPackages`） |
-| Host 工具 | 32 个：7 个 `ontology_*` + 16 个 `kb_*` + 9 个 `skill_*`（见 `expectedTools`） |
+| 组合包 | `@ontology-harness/ontology-harness-bundle`（D1）、`@ontology-harness/knowledge-base-bundle`（D2）、`@ontology-harness/skill-management-bundle`（D3）、`@ontology-harness/plugin-extension-bundle`（D5） |
+| Client 入口 | `@ontology-harness/ui-ontology`、`@ontology-harness/ui-knowledge`、`@ontology-harness/ui-skill`、`@ontology-harness/ui-plugin`（D5） |
+| link 装入包 | 14 个：D1 四包 + D2 三包 + D3 三包 + D5 三包（`packages/bundle/plugin-extension` / `packages/plugin/extension` / `packages/client/ui-plugin`，见 `linkedPackages`） |
+| Host 工具 | 40 个：7 个 `ontology_*` + 16 个 `kb_*` + 9 个 `skill_*` + 8 个 `plugin_*`（见 `expectedTools`） |
 | 自定义 SkillProvider | `ontology-harness-skills`（唯一，rank 350，见 `expectedSkillProviders`） |
 | 可观测性 exporter | `@deepseek-ai/cordis-plugin-logger-console@1.3.0`（peer `@deepseek-ai/cordis ~4.3.0`，与 0.4.0-rc.2 的依赖区间一致） |
 
@@ -45,8 +45,9 @@ DSH 运行时的 `^24.22.3 || >=26.13.1` 由 `lib/env.mjs` 的 `assertSupportedN
   `semver.satisfies(runtimeVersion, range, { includePrerelease: true })`（`:51-52`）。
   `engines.dsh` 优先且独占（`:56-60`）、只检查 `@deepseek-ai/dsh` 与 `dsh-*` peer（`:62-72`）、
   精确版本豁免（`:96-101`，存于 profile 的 `compatibility.json`）都是 0.2 已有机制。
-  本项目 Host/Client 包的 optional peer `"*"` 与无 peer/engines 的组合包都满足 `0.4.0-rc.2`，
-  **manifest 无需改动，也不需要为 rc 版本加 engines 或用 `dsh plugin allow-version` 豁免**。
+  D1~D3 的 Host/Client 包 optional peer `"*"` 与无 peer/engines 的组合包都满足 `0.4.0-rc.2`；
+  D5 的 `plugin-extension` / `ui-plugin` 显式声明 `engines.dsh: ">=0.4.0-rc.2 <0.5.0"`，0.4.0-rc.2 落在区间内，
+  **无需为 rc 版本放宽 engines 或用 `dsh plugin allow-version` 豁免**。
 - **`dsh.bundle`**：`patch` 语义不变（字符串或有序数组，`profile.ts:41-47`）；0.4 新增**可选**
   `platforms`（省略即允许所有平台，`bundle-platform.ts:28-36`）与 `listedByDefault`（`types.ts:71-78`）。
   本项目不声明 `platforms`；`id`/`plugins` 仍是本项目台账，上游不读。
@@ -78,7 +79,7 @@ DSH 运行时的 `^24.22.3 || >=26.13.1` 由 `lib/env.mjs` 的 `assertSupportedN
 ## 五个命令
 
 ```bash
-pnpm platform:install   # 安装运行时 + 创建 profile + link 装入 7 个包 + 装 exporter + 落盘组合树
+pnpm platform:install   # 安装运行时 + 创建 profile + link 装入 14 个包 + 装 exporter + 落盘组合树
 pnpm platform:start     # 后台启动，打印可访问 URL（含 token）
 pnpm platform:stop      # SIGTERM 停止并有界等待端口释放
 pnpm platform:smoke     # 真实 HTTP + 日志断言，输出 PASS/FAIL 与脱敏报告
@@ -116,15 +117,15 @@ Windows Git Bash 与 PowerShell 行为一致。
 
 1. `dsh --profile ontology-harness --from-default-profile web --dump-config` 从随附 web 模板创建 profile
    （已存在则保留，不覆盖已装插件）。
-2. 对 `linkedPackages` 的 10 个包各执行 `dsh plugin --profile ontology-harness add link:<绝对路径>`
-   （D1：组合包 / contracts / ontology-modeling / ui-ontology；D2：组合包 / knowledge-base / ui-knowledge；
-   D3：组合包 / skill-management / ui-skill）。
+2. 对 `linkedPackages` 的 14 个包各执行 `dsh plugin --profile ontology-harness add link:<绝对路径>`
+   （D1：组合包 / contracts / client-kit / ontology-modeling / ui-ontology；D2：组合包 / knowledge-base / ui-knowledge；
+   D3：组合包 / skill-management / ui-skill；D5：组合包 / plugin-extension / ui-plugin）。
    上游把参数原样转发给 profile 目录里的 pnpm；`install-spec` 只接受**绝对路径**的 `link:`/`file:`，
    相对路径与 `workspace:*` 会被拒。`link:` 的 symlink realpath 落回本仓库 `node_modules`，
    包间 `workspace:*` 互依仍可解析——这是官方开发态安装方式。
-3. 三个组合包名进入 `dsh.profile.bundles`；真实挂载来自各自 `cordis.patch.yml` 的两条 insert 行
+3. 四个组合包名进入 `dsh.profile.bundles`；真实挂载来自各自 `cordis.patch.yml` 的两条 insert 行
    （D1：`ontology-modeling` / `ui-ontology`；D2：`knowledge-base` / `ui-knowledge`；
-   D3：`skill-management` / `ui-skill`），共六行。
+   D3：`skill-management` / `ui-skill`；D5：`plugin-extension` / `ui-plugin`），共八行。
    上游 `dsh.bundle` **只读 `patch`**，`id`/`plugins` 是本项目台账；`dsh.plugin` 字段在上游根本不存在。
 4. 追加安装 `@deepseek-ai/cordis-plugin-logger-console@1.3.0`。它不带 `dsh.bundle`，
    上游按普通依赖装入（会打印 `installed as a plain dependency, not a profile layer`，属预期）。
@@ -145,7 +146,7 @@ Windows Git Bash 与 PowerShell 行为一致。
 否则 app 会报 `error: unknown option '--patch'`。
 
 **前置**：`link:` 指向包的 `dist/`（Host）与 `lib/client.js`（Client），所以安装前先 `pnpm -r build`
-（根 `pnpm build` 也会构建三个 Client 浏览器产物）。
+（根 `pnpm build` 也会构建四个 Client 浏览器产物）。
 
 ## 启动 / 停止 / 健康检查
 
@@ -164,13 +165,13 @@ Windows Git Bash 与 PowerShell 行为一致。
 | 断言 | 依据 |
 | --- | --- |
 | `http-index` | `GET /?token=...` → 303 + `set-cookie` → 带 cookie 重取 `./` 得 200 HTML |
-| `client-composed` | 页面内嵌 `globalThis["__DSH_BOOT__"]` 启动图含全部三个 Client 包（`ui-ontology` / `ui-knowledge` / `ui-skill`） |
-| `client-bundle` | 三个 Client 入口各自的 combo 地址都可取回，且含 `__ModuleLoader__` / 对应包名 / `loader.load(`；任一失败即整体失败 |
+| `client-composed` | 页面内嵌 `globalThis["__DSH_BOOT__"]` 启动图含全部四个 Client 包（`ui-ontology` / `ui-knowledge` / `ui-skill` / `ui-plugin`） |
+| `client-bundle` | 四个 Client 入口各自的 combo 地址都可取回，且含 `__ModuleLoader__` / 对应包名 / `loader.load(`；任一失败即整体失败 |
 | `no-skipped-bundles` | stderr 无 `dsh: skipping profile bundle "..."` |
 | `no-plugin-errors` | 日志无 `failed to import` / `N entry did not activate` / `invalid plugin` / `disabled expression failed` / `is incompatible with dsh`，也无同时含 plugin 与 error/failed 的行 |
-| `host-tools` | 日志含全部 32 个工具名（7 个 `ontology_*` + 16 个 `kb_*` + 9 个 `skill_*`，插件 apply 内 `ctx.logger.info` 输出，经覆盖层的 console exporter 落 stdout） |
+| `host-tools` | 日志含全部 40 个工具名（7 个 `ontology_*` + 16 个 `kb_*` + 9 个 `skill_*` + 8 个 `plugin_*`，插件 apply 内 `ctx.logger.info` 输出，经覆盖层的 console exporter 落 stdout） |
 | `skill-provider` | 日志含 `registered skill provider: ontology-harness-skills` 回执。工具齐备**不代表** `ctx.skills` 供料成功：`inject` 少了 `'skills'` 时 provider 注册会静默失效，故单列一项 |
-| `cordis-rows` | 组合树含 `ontology-modeling` / `ui-ontology` / `knowledge-base` / `ui-knowledge` / `skill-management` / `ui-skill` 六行 |
+| `cordis-rows` | 组合树含 `ontology-modeling` / `ui-ontology` / `knowledge-base` / `ui-knowledge` / `skill-management` / `ui-skill` / `plugin-extension` / `ui-plugin` 八行 |
 
 ## 故障排查
 
@@ -184,13 +185,13 @@ Windows Git Bash 与 PowerShell 行为一致。
 | `等待就绪超时` | 看 `web-stderr.log`；常见是 profile 缺 web 模板或插件装载失败 |
 | `skipping profile bundle` | 看 reason：多为版本/peer 不满足或包未装进 profile |
 | `is incompatible with dsh` | 上游版本兼容告警（0.2/0.4 同文案）：核对插件 peer/`engines.dsh` 与运行时版本；**不要用 `dsh plugin allow-version` 豁免掩盖**，应修 manifest 或换运行时版本 |
-| `client-composed` FAIL | 检查 Client 包 `dsh.client.platform=web` 是否缺失（上游必填），以及三个 Client 包是否都已 link 装入 |
-| `client-bundle` FAIL | 检查 `exports["./client"].default` 与 `lib/client.js` 是否已构建（三个 Client 包都要） |
+| `client-composed` FAIL | 检查 Client 包 `dsh.client.platform=web` 是否缺失（上游必填），以及四个 Client 包是否都已 link 装入 |
+| `client-bundle` FAIL | 检查 `exports["./client"].default` 与 `lib/client.js` 是否已构建（四个 Client 包都要） |
 | `http-index` 401 | 上游是 cookie 鉴权：`?token=` 只铸 cookie 并 303，`fetch` 默认跟随重定向会丢掉 `Set-Cookie`，必须 `redirect:'manual'` 两步握手 |
 | `failed to import` / `entry did not activate` | 包根 barrel 缺 `export { default }`：`export *` 不转 default，`unwrapExports` 拿到命名空间对象后 `registry.plugin` 抛 `invalid plugin`，entry 无 fiber |
 | `unknown option '--patch'` | `--patch` 被排到了 app 参数之后，见上文 launcher 旗标顺序 |
 | `host-tools` FAIL | 先确认覆盖层已叠加（组合树含 `logger-console` 行）且 `levels.default=2`（0.4 的 INFO）；再检查 Host 是否声明 `inject=['tools']`，缺 `ctx.tools` 会显式抛错而非静默跳过 |
-| `cordis-rows` FAIL | 检查两个 `cordis.patch.yml` 各两条 insert 行与 profile 的 `dsh.profile.bundles` |
+| `cordis-rows` FAIL | 检查四个组合包 `cordis.patch.yml` 各两条 insert 行与 profile 的 `dsh.profile.bundles` |
 | `nav-present` FAIL | 入口没出现：先看 `client-composed` / `client-bundle`，再确认浏览器 ctx 拿到了 `slots`/`layout` seam（Node 台账 ctx 没有这些 seam，插件会只走 `ctx.provide` 不做界面注册） |
 | `nav-absent` FAIL（原有行丢失） | 疑似把导航列整体替换了。一级入口只能经 `ctx.slots.inject('sidebar.panellist', …)` 追加，不得改写壳层导航 DOM |
 | `nav-selection` FAIL | 选中态由壳层给出：整列只应有一行 `aria-current=page`。自己给按钮加选中样式会造成两行同时选中 |
@@ -219,7 +220,7 @@ pnpm platform:nav -- --evidence artifacts/output/evidence/nav-snapshots.json \
 | `navPanels` | 每个域的 `panelId` / `ownIds` / 首个二级屏 `screenId` / `hashPrefix` / 布局分区 / 菜单叶子数 |
 
 order 分配：`plugins=0`、`schedules=10`（上游既有）、`ontology=30`、`knowledge=40`（本项目）。
-留出 10 的间隔供后续 D3/D4/D5 插入，不改上游既有 order。
+留出 10 的间隔供后续 D3/D4/D5 插入，不改上游既有 order。D5 的 `menu-plugin` / `PLUGIN_PANEL_ORDER=60` 已在 `ui-plugin` 声明，页内导航接线与真实 DSH 装载留给 Slice 8，本台账暂不扩展 `expectedNavEntries` / `navPanels`。
 「新会话」是壳层硬编码按钮、「工作区」是 `sidebar.workspaces` 单例槽，两者都不是 panellist 行，
 因此落进快照的 `shellFixtures` 布尔位单独校验，不混进 `panelRows`。
 
@@ -282,7 +283,7 @@ pnpm test:platform          # 等价于 vitest run platform/tests
 `--patch` 旗标顺序、状态读写与陈旧 pid、token 脱敏、cookie 握手（铸出/未铸出/产物携带 cookie）、
 smoke 每条断言的通过与失败分支、上游真实 `failed to import` stderr 的回归、启动图缺条目等。
 本次升级新增：0.4 engines 边界（24.22.3 / 26.13.1 下限与 22/23/25 拒绝）、
-D1+D2+D3 十包 link 清单与六条挂载行、32 个工具齐备、三个 Client 入口各自取产物与任一失败即整体失败、
+D1+D2+D3+D5 十四包 link 清单与八条挂载行、40 个工具齐备、四个 Client 入口各自取产物与任一失败即整体失败、
 `skill-provider` 回执缺失（工具齐备但 `ctx.skills` 供料静默失效）时仍判失败、
 不兼容告警文案（`is incompatible with dsh`）的漏判回归、0.4 浏览器端 `web boot:` required/warning 四种写法、
 覆盖层阈值按 cordis `~4.3.0` 的 INFO=2 放行 info。
@@ -291,4 +292,4 @@ order 与中文标签逐项核对、原有导航行与壳层区块丢失的回�
 CLI 的用法提示与取数失败、`--report` 覆盖与 token 脱敏。
 命令入口的 `nodeVersion` 可注入（默认仍取真实 `process.version`），用例断言四个入口在低于下限的 Node 上
 立即报错且不产生任何副作用——注入只为让用例与宿主 Node 无关，门禁本身不放宽。
-真实 install/start/stop/smoke 属自测步执行并落证据。
+真实 install/start/stop/smoke 属自测步执行并落证据。Slice 7（D5）只扩展装配台账与断言口径（组合包 / Client 包 / 挂载行 / `plugin_*` 工具），真实 DSH 运行时在当前胶囊 Node v22.23.5 下不可用，**未做真机装载验证**；D5 真实 `dsh-plugin-manager` 桥接与导航接线由 Slice 8 完成。
