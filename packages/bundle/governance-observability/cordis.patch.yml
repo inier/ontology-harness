@@ -1,0 +1,11 @@
+# DSH 组合包挂载补丁：只新增治理观测域插件挂载行，不改动 DSH 核心配置（C-01）。
+# 语法与既有组合包 cordis.patch.yml 一致：顶层是操作数组，insert 下每行以 id 标识、
+# name 为被挂载包名；Host/Client 半区由被挂载包自身的 dsh.plugin / dsh.client 声明。
+- insert:
+    - id: governance-observability
+      name: '@ontology-harness/governance-observability'
+      config:
+        dataFile: data/governance-observability.json
+
+    - id: ui-governance
+      name: '@ontology-harness/ui-governance'

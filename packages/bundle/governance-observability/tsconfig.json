@@ -1,0 +1,27 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types"
+  },
+  "include": [
+    "src"
+  ],
+  "references": [
+    {
+      "path": "../../shared/contracts"
+    },
+    {
+      "path": "../../governance/observability"
+    },
+    {
+      "path": "../../client/ui-governance"
+    },
+    {
+      "path": "../../knowledge/knowledge-base"
+    },
+    {
+      "path": "../../ontology/modeling"
+    }
+  ]
+}
