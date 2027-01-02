@@ -1,0 +1,60 @@
+{
+  "name": "@ontology-harness/plugin-extension-bundle",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "插件扩展域 DSH 组合包：挂载插件扩展 Host 插件与插件扩展 Client 界面插件，并提供功能块装配核对与端到端演示桩",
+  "main": "./lib/index.js",
+  "types": "./lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "src",
+    "README.md",
+    "cordis.patch.yml"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b && node ../../../scripts/bundle-package.mjs",
+    "typecheck": "tsc -b",
+    "test": "vitest run",
+    "demo:plugin": "node scripts/e2e.mjs"
+  },
+  "dependencies": {
+    "@ontology-harness/contracts": "workspace:*",
+    "@ontology-harness/plugin-extension": "workspace:*",
+    "@ontology-harness/ui-plugin": "workspace:*"
+  },
+  "engines": {
+    "dsh": ">=0.4.0-rc.2 <0.5.0"
+  },
+  "ontologyHarness": {
+    "bundle": {
+      "id": "plugin-extension",
+      "plugins": [
+        {
+          "package": "@ontology-harness/plugin-extension",
+          "runtime": "host",
+          "version": "0.1.0"
+        },
+        {
+          "package": "@ontology-harness/ui-plugin",
+          "runtime": "client",
+          "version": "0.1.0"
+        }
+      ]
+    }
+  }
+}
