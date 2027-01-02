@@ -12,3 +12,4 @@ export * from './ontology-query-service.js';
 export * from './ontology-read-service.js';
 export * from './asset-export-service.js';
 export * from './export/index.js';
+export * from './governance-ontology-read-adapter.js';

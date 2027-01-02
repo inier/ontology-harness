@@ -12,7 +12,7 @@ Slice 2 补齐 UI 支撑读接口、REP-01 需求增补口径、资产导出与 
 | `src/rules/` | REF-01~03、INV-01~06/16/17、R-06 准入规则，返回 yaml 中文 `violationMessage` |
 | `src/repository/` | `Repository`/`OntologyStore` 接口、内存仓储、JSON 文件仓储（原子写）、快照式事务 |
 | `src/dtos/` | 应用服务入参/出参 DTO 与 `ActorContext` |
-| `src/services/` | 单聚合应用服务：模型、校验、发布、YAML 导入导出、查询、读接口、资产导出、Schema 编译、受限 YAML 编解码、B-09 抽取 Schema 端口适配器、Q-06 模型名称只读端口适配器 |
+| `src/services/` | 单聚合应用服务：模型、校验、发布、YAML 导入导出、查询、读接口、资产导出、Schema 编译、受限 YAML 编解码、B-09 抽取 Schema 端口适配器、Q-06 模型名称只读端口适配器、治理观测本体只读适配器 |
 | `src/services/export/` | 纯 TS 导出 writer：CSV（BOM + RFC4180 + CRLF）、最小 OOXML XLSX、ZIP（deflateRaw + CRC32） |
 | `src/api/` | 权限守卫、跨聚合编排 `OntologyApi`、7 个 `ontology_*` 工具、`createOntologyClientGateway`、Typert Remote 门面 `remote.ts` |
 | `src/plugin.ts` | Host 插件入口（`ctx.provide` / `ctx.tools.register` / `ctx.emit`） |
@@ -185,6 +185,18 @@ yaml 建模的 C01~C06、10 列结果列、排序与分页口径保持不变；�
   D1 适配器由组合根（`bundle/knowledge-base`）注入，两个 Host 包之间不产生直接依赖（C-03）。
 - `model-query-adapter.test.ts` 覆盖草稿取名、多模型互不串名、未知/空编码落 `undefined`、
   发布版本下线后仍取名、改名后取最新名称。
+
+## 治理观测本体只读端口适配器（Slice 9 后续增强）
+
+`GovernanceOntologyReadAdapter`（`services/governance-ontology-read-adapter.ts`）实现契约包的
+`GovernanceOntologyReadPort.snapshot()`，为治理观测指标（`ontology-scale` / `pending-gaps` / `version-drift`）
+提供 D1 只读快照：
+
+- 统计模型总数/已发布与已归档模型数、有效元素总数（`activeElements`）、可用发布版本数、最近校验不通过模型数，
+  并逐模型给出当前可用发布基线（`currentReleaseCode` 与按 `schemaDigestPayload` 计算的 `currentSchemaDigest`）；
+  可用发布版本选择口径与 B-09 `PublishedReleaseExtractionSchemaAdapter` 一致（`releaseTime` DESC → `releaseCode` ASC）。
+- 纯只读，不写仓储、不要求 `ActorContext`；由治理观测组合包在组合根注入，两个 Host 包之间不产生直接依赖（C-03）。
+- `tests/governance-read-adapter.test.ts` 覆盖空仓储、多模型统计、可用版本基线与摘要稳定性、归档/校验失败计数。
 
 ## 约定与残留风险
 
