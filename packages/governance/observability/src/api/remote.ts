@@ -11,11 +11,7 @@
  * 前置条件：lib/typert.host.js / lib/typert.remote-client.js 由自测步 typert 生成管线产出，
  * 本文件不手写生成物；@deepseek-ai/dsh-typert-protocol 以 optional peer + devDep 声明。
  */
-import {
-  DomainError,
-  ERROR_CODES,
-  GOVERNANCE_REMOTE_NAMESPACE,
-} from '@ontology-harness/contracts';
+import { DomainError, ERROR_CODES } from '@ontology-harness/contracts';
 import type {
   ClientActorView,
   CorrectionMemoryQueryCommand,
@@ -78,8 +74,8 @@ export class GovernanceRemoteController extends TypertRemoteService {
   private readonly configuredActor: ActorContext | undefined;
 
   constructor(ctx: GovernanceRemoteContext, config: GovernanceRemoteConfig = {}) {
-    super(ctx as unknown as TypertServiceContext, GOVERNANCE_REMOTE_SERVICE_KEY, {
-      namespace: GOVERNANCE_REMOTE_NAMESPACE,
+    super(ctx as unknown as TypertServiceContext, 'governanceObservabilityRemote', {
+      namespace: 'governanceObservability',
     });
     this.hostCtx = ctx;
     this.configuredActor = config.actor;
@@ -128,17 +124,17 @@ export class GovernanceRemoteController extends TypertRemoteService {
   }
 
   @Remote('getGovernanceDashboard')
-  getGovernanceDashboard(input: GovernanceDashboardCommand = {}): GovernanceDashboardView {
+  getGovernanceDashboard(input: GovernanceDashboardCommand): GovernanceDashboardView {
     return this.boundary(() => this.gatewayOf().getGovernanceDashboard(input));
   }
 
   @Remote('listFreshnessAssets')
-  listFreshnessAssets(input: FreshnessListCommand = {}): PagedView<FreshnessAssetView> {
+  listFreshnessAssets(input: FreshnessListCommand): PagedView<FreshnessAssetView> {
     return this.boundary(() => this.gatewayOf().listFreshnessAssets(input));
   }
 
   @Remote('scanFreshness')
-  scanFreshness(input: GovernanceDashboardCommand = {}): FreshnessScanResult {
+  scanFreshness(input: GovernanceDashboardCommand): FreshnessScanResult {
     return this.boundary(() => this.gatewayOf().scanFreshness(input));
   }
 
@@ -148,12 +144,12 @@ export class GovernanceRemoteController extends TypertRemoteService {
   }
 
   @Remote('runRefreshTasks')
-  runRefreshTasks(input: FreshnessRunTaskCommand = {}): FreshnessRunTaskView {
+  runRefreshTasks(input: FreshnessRunTaskCommand): FreshnessRunTaskView {
     return this.boundary(() => this.gatewayOf().runRefreshTasks(input));
   }
 
   @Remote('listCorrectionMemories')
-  listCorrectionMemories(input: CorrectionMemoryQueryCommand = {}): PagedView<CorrectionMemoryView> {
+  listCorrectionMemories(input: CorrectionMemoryQueryCommand): PagedView<CorrectionMemoryView> {
     return this.boundary(() => this.gatewayOf().listCorrectionMemories(input));
   }
 

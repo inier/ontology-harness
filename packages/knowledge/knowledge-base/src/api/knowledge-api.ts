@@ -186,7 +186,7 @@ export class KnowledgeApi {
           return { outcome: '跳过', skipReason: '已索引文档未启用本体抽取，无法重新解析，保留原保鲜基线' };
         }
         const triggered = this.documentService(uow).triggerParse(actor, { docCode: document.docCode });
-        const parsed = this.parseWorker(uow).execute(actor, triggered.parseTaskId);
+        const parsed = this.parseWorker(uow).execute(actor, triggered.task.parseTaskId);
         if (parsed.document.docStatus !== '已索引') {
           return { outcome: '失败', failureReason: parsed.document.parseFailureReason ?? '重新解析未完成' };
         }
