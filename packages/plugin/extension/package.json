@@ -1,0 +1,61 @@
+{
+  "name": "@ontology-harness/plugin-extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "插件扩展域 Host 服务插件包：插件包/组合包投影、组合包安装与卸载（FUNC-24）、插件项启用/停用并经 PluginManagerPort 同步触发 B-08 装载/撤销插件能力（FUNC-25）、兼容性与配置查看（FUNC-26）、REP-05 插件与组合包启用状态查询导出（Q-05）",
+  "main": "./lib/index.js",
+  "types": "./lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "src",
+    "README.md"
+  ],
+  "peerDependencies": {
+    "@deepseek-ai/dsh": "*"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "build": "tsc -b && node ../../../scripts/bundle-package.mjs",
+    "typecheck": "tsc -b",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ontology-harness/contracts": "workspace:*"
+  },
+  "engines": {
+    "dsh": ">=0.4.0-rc.2 <0.5.0"
+  },
+  "ontologyHarness": {
+    "plugin": {
+      "id": "plugin-extension",
+      "runtime": "host",
+      "entry": "./lib/index.js",
+      "provides": [
+        "pluginExtension"
+      ],
+      "tools": [
+        "plugin_bundle_list",
+        "plugin_bundle_refresh",
+        "plugin_bundle_install",
+        "plugin_bundle_uninstall",
+        "plugin_toggle",
+        "plugin_compat_config",
+        "plugin_status_query",
+        "plugin_status_export"
+      ]
+    }
+  }
+}
