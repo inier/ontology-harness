@@ -1,4 +1,9 @@
-import type { ToolDefinitionLike, ToolTextBlock } from '@ontology-harness/contracts';
+import {
+  toolTraceEntry,
+  type RuntimeTraceContext,
+  type ToolDefinitionLike,
+  type ToolTextBlock,
+} from '@ontology-harness/contracts';
 
 /**
  * 上游 dsh-tools 注册表要求每个工具声明 output { schema, render } 与异步 execute。
@@ -17,10 +22,27 @@ export function renderOntologyToolValue(_args: unknown, value: unknown): ToolTex
 /** 业务侧只声明入参与同步 handler，宿主形状由 adaptOntologyTool 补齐 */
 export type OntologyToolSpec = Omit<ToolDefinitionLike, 'output' | 'execute'>;
 
-export function adaptOntologyTool(spec: OntologyToolSpec): ToolDefinitionLike {
+export function adaptOntologyTool(spec: OntologyToolSpec, trace?: RuntimeTraceContext): ToolDefinitionLike {
   return {
     ...spec,
     output: { schema: ONTOLOGY_TOOL_OUTPUT_SCHEMA, render: renderOntologyToolValue },
-    execute: async (args) => spec.handler((args ?? {}) as Record<string, unknown>),
+    execute: async (args) => {
+      const input = (args ?? {}) as Record<string, unknown>;
+      // SUPP-EVAL-02：未传 trace 时逐字走原路径，既有工具行为零变更
+      if (trace === undefined) return spec.handler(input);
+      const traceInput = {
+        toolName: spec.name,
+        behaviorRef: spec.behaviorRef,
+        actorRoles: trace.actorRoles,
+      };
+      try {
+        const result = spec.handler(input);
+        trace.sink.record(toolTraceEntry({ ...traceInput, result }));
+        return result;
+      } catch (error) {
+        trace.sink.record(toolTraceEntry({ ...traceInput, error }));
+        throw error;
+      }
+    },
   };
 }

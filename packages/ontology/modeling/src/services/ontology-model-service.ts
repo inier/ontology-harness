@@ -2,6 +2,7 @@ import {
   DomainError,
   ERROR_CODES,
   markDeleted,
+  normalizeEvolution,
   touchRecord,
 } from '@ontology-harness/contracts';
 import type {
@@ -21,6 +22,7 @@ import {
   type OntologyModelRecord,
 } from '../models/ontology-model.js';
 import type { OntologyStore } from '../repository/repository.js';
+import { checkEvolutionInvariants } from '../rules/evolution-invariants.js';
 import { checkOntologyInvariants } from '../rules/ontology-invariants.js';
 import { evaluateR06 } from '../rules/r06-publish-admission.js';
 import { checkRef01 } from '../rules/ref-rules.js';
@@ -60,7 +62,7 @@ export class OntologyModelService {
       takenCodes.push(built.definitionCode);
       return built;
     });
-    throwIfViolations(checkOntologyInvariants(elements));
+    throwIfViolations([...checkOntologyInvariants(elements), ...checkEvolutionInvariants(elements)]);
 
     const record: OntologyModelRecord = {
       ...withBase(ctx, 'model'),
@@ -137,7 +139,11 @@ export class OntologyModelService {
       }
     }
 
-    throwIfViolations(checkOntologyInvariants(working.filter((element) => element.flag === 0)));
+    const activeWorking = working.filter((element) => element.flag === 0);
+    throwIfViolations([
+      ...checkOntologyInvariants(activeWorking),
+      ...checkEvolutionInvariants(activeWorking),
+    ]);
 
     // yaml FUNC-01 未规定编辑元素后重置最近校验结论，此处保持原值（见 README 残留风险）
     const updated = touchRecord({ ...model, elementDefinitions: working }, ctx);
@@ -256,7 +262,7 @@ export class OntologyModelService {
     existing: OntologyElementDefinition,
     input: ElementInput,
   ): OntologyElementDefinition {
-    return {
+    const merged: OntologyElementDefinition = {
       ...existing,
       elementType: input.elementType,
       elementKey: requireNonEmpty(input.elementKey, '元素标识不能为空', 'elementKey'),
@@ -267,5 +273,14 @@ export class OntologyModelService {
       enabledStatus: input.enabledStatus ?? existing.enabledStatus,
       sortOrder: input.sortOrder,
     };
+    // 未给 evolution 表示保持原标记；给空对象表示清除全部标记
+    const evolution =
+      input.evolution === undefined ? existing.evolution : normalizeEvolution(input.evolution);
+    if (evolution === undefined) {
+      delete merged.evolution;
+    } else {
+      merged.evolution = evolution;
+    }
+    return merged;
   }
 }

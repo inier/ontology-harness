@@ -1,4 +1,4 @@
-import type { ClientScreenContribution } from './dsh-contracts.js';
+import type { ClientActionContribution, ClientScreenContribution } from './dsh-contracts.js';
 
 /**
  * Client 界面契约：屏幕元素、布局、表格列、弹窗、分页、汇总。
@@ -138,4 +138,22 @@ export interface ClientScreenSpec extends ClientScreenContribution {
   readonly dialogs: readonly ClientDialogContribution[];
   readonly pagination?: ClientPaginationContribution;
   readonly summary?: ClientSummaryContribution;
+}
+
+/**
+ * 屏幕增补契约（SUPP-D1-EVO 范式）：yaml/mu 未建模的能力以增补区挂在既有宿主屏幕之后，
+ * 宿主屏幕的 layout 字节副本、元素清单、表格列与行动点一律不改，
+ * 增补区不占用宿主 data-region，渲染为独立的 data-supplement-for 区块。
+ */
+export interface ClientScreenSupplement {
+  readonly supplementId: string;
+  /** 宿主屏幕 screenId（必须是既有 yaml 屏幕） */
+  readonly hostScreenId: string;
+  /** 增补溯源编号（SUPP-*） */
+  readonly supplementRef: string;
+  readonly title: string;
+  readonly elements: readonly ClientElementContribution[];
+  readonly grids: readonly ClientGridContribution[];
+  readonly dialogs: readonly ClientDialogContribution[];
+  readonly actions: readonly ClientActionContribution[];
 }

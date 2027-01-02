@@ -277,5 +277,5 @@ export function createSkillTools(api: SkillApi, actor: ActorContext): ToolDefini
         }),
     },
   ];
-  return specs.map(adaptSkillTool);
+  return specs.map((spec) => adaptSkillTool(spec));
 }

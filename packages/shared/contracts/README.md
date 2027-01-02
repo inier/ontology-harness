@@ -8,13 +8,13 @@ yaml 未建模或口径不同的增补项单独标注 `sourceRef` / `openItemRef
 | --- | --- | --- |
 | `enums.ts` | 元素类型、启用状态、模型状态、校验结论、版本状态、条目状态、知识库/文档状态、文档类型、接入类型、对象实例与链接实例状态、任务状态、技能状态/调用策略/来源类型、分隔符常量 | M1 + 需求 §2.2.7 |
 | `base-record.ts` | 默认字段 `id/createdAt/updatedAt/createdBy/updatedBy/flag`、`touchRecord`、`markDeleted`、`generateCode` | 工单架构约束 3 |
-| `errors.ts` | `DomainError { code, message, details }`、`ERROR_CODES`（含 INV-18/INV-19、REF-10/REF-11、INV-11/INV-12、R02、技能格式三码）、`isDomainError` | M1/M3 violationMessage |
+| `errors.ts` | `DomainError { code, message, details }`、`ERROR_CODES`（含 INV-18/INV-19、REF-10/REF-11、INV-11/INV-12、R02、技能格式三码、EVO-01~03 与制品两码）、`isDomainError` | M1/M3 violationMessage + SUPP-D1-EVO |
 | `behaviors.ts` | 38 条行为台账（D1 14 条 + D2 17 条 + D3 7 条：FUNC-12~16/30、Q-03），含 ownerAggregate / requiredPermissions / syncTriggers | M2 |
 | `permissions.ts` | ROLE-01/02/03/04、ROLE-AUTO-01/02/03 与 38 条权限，`findRole` / `permissionsOfRoles`（ROLE-04 本切片只登记 PERM-Q-03） | M5 |
 | `report-rep01.ts` | REP-01 参数 C01~C06、10 列结果列与中文表头、排序与分页口径；§5.2.1 增补口径（见下） | M7 + 需求 §5.2.1 |
 | `report-rep02.ts` | REP-02 参数 C01~C06、11 列结果列与中文表头、排序与分页口径；§5.2.2 增补口径 | M7 + 需求 §5.2.2 |
 | `report-rep06.ts` | REP-06 参数 C01~C06、11 列结果列与中文表头、J01~J05 关联、linkAgg 预聚合、排序与分页；§5.2.6 增补口径（见下） | M7 + 需求 §5.2.6 |
-| `client-ui-contracts.ts` | Client 界面契约：屏幕/控件类型、I/O、选项集、控件映射与布局规则、表格列/对话框/分页/汇总贡献、`ClientScreenSpec` | MU + 工单架构约束 1 |
+| `client-ui-contracts.ts` | Client 界面契约：屏幕/控件类型、I/O、选项集、控件映射与布局规则、表格列/对话框/分页/汇总贡献、`ClientScreenSpec`、`ClientScreenSupplement`（挂既有宿主屏幕的增补区） | MU + 工单架构约束 1 + SUPP-D1-EVO |
 | `client-gateway.ts` | `OntologyClientGateway` 接口与全部视图/命令 DTO（模型、元素、校验、版本、资产查询、资产导出、YAML 导入导出） | UI 原型 S01~S04 |
 | `knowledge-client-gateway.ts` | `KnowledgeClientGateway` 接口与知识库域视图/命令 DTO（知识库、数据源、文档、分块、解析/抽取/作废任务、REP-02 查询导出、REP-06 图谱查询导出、检索测试） | UI 原型 S05~S10 |
 | `agent-app-port.ts` | B-06 跨域端口 `AgentAppBindingPort`、`InvalidateBindingsCommand/Outcome`、默认实现 `EventOnlyAgentAppBindingPort` | M2 B-06 |
@@ -31,6 +31,8 @@ yaml 未建模或口径不同的增补项单独标注 `sourceRef` / `openItemRef
 | `skill-events.ts` | `SKILL_DISABLED`（LJ-08）事件契约与 `InMemorySkillEventSink` | M2 B-06 + 需求 §4.1 LJ-08 |
 | `skill-binding-port.ts` | LJ-08 技能侧写端口 `SkillBindingPort`、默认实现 `EventOnlySkillBindingPort` | M2 B-06 / M3 R-04 |
 | `skill-binding-query-port.ts` | R-02 与 REP-03 统计只读端口 `SkillBindingQueryPort`、`SkillBindingView`、默认实现 `EmptySkillBindingQueryPort` | M3 R-02 + M7 REP-03 |
+| `ontology-evolution.ts` | SUPP-D1-EVO-01~04 台账、演化标记与规范化、运行时制品结构与摘要规范化、版本差异与影响视图、5 个增补工具与 5 个增补行动点台账、跨域影响/制品端口与空实现 | 工单 10010（yaml 未建模） |
+| `ontology-evolution-client-gateway.ts` | `OntologyEvolutionClientGateway` 接口与增补命令/视图 DTO（演化标记保存、制品查询/导出、版本差异、影响分析） | 工单 10010 + UI 原型 S01~S03 之后 |
 | `knowledge-freshness.ts` | 知识保鲜字段 `KnowledgeFreshness`、状态 `新鲜/待刷新/已过期`（缺失字段展示「未标注」）、TTL 默认 90 天、`evaluateFreshness` / `freshMetadata` 判定口径 | 工单 10012 Slice 9 后续增强 §4.1 |
 | `correction-memory.ts` | 纠错记忆类型（纠错/拒答/反馈）、状态（待复核/生效/停用）、复用动作（采用纠错/触发拒答/无命中）、确定性分词 `tokenizeCorrectionQuestion` 与重叠分 `scoreCorrectionOverlap` | 工单 10012 Slice 9 后续增强 §4.2 |
 | `governance.ts` | 治理观测契约：六项指标定义、`GovernanceDashboardView` / 保鲜清单 / 纠错记忆 / 报表导出视图、`GovernanceClientGateway`、共享端口 `GovernanceOntologyReadPort` / `KnowledgeFreshnessReadPort` / `GovernanceAppBindingReadPort` / `GovernanceRefusalReadPort` / `CorrectionMemoryReusePort`、`GOVERNANCE_REMOTE_NAMESPACE` | 工单 10012 Slice 9 后续增强 |
@@ -150,6 +152,21 @@ yaml REP-03 的 C01~C04、10 列结果列与中文表头、J01/J02 关联、`bin
 本项目只注册**一个**自定义 provider `ontology-harness-skills`（`ONTOLOGY_SKILL_PROVIDER_NAME`），
 不重建第二套技能运行时；技能文件仍遵循 DSH 格式 `<name>/SKILL.md` 或 `<name>.md`。
 
+## SUPP-D1-EVO 演化治理与运行时制品契约（Slice D1-E）
+
+yaml 七模型未建模演化治理，本包以 `SUPP_D1_EVO_LEDGER` 四条增补显式登记（`sourceRef` 均指向工单 10010），
+**不改 yaml、不改 V9 文档编号**：
+
+| 编号 | 契约常量 / 类型 | 口径 |
+| --- | --- | --- |
+| SUPP-D1-EVO-01 | `ONTOLOGY_RUNTIME_ARTIFACT_SCHEMA_VERSION`、`RuntimeArtifact*`、`runtimeArtifactDigestPayload`、`OntologyRuntimeArtifactPort` | 制品只从「已发布 + 可用」冻结快照编译；摘要按数组排序 + 可选值归一化后 sha256，血缘不含可变的 `releaseStatus` |
+| SUPP-D1-EVO-02 | `OntologyEvolutionInput`、`normalizeEvolution`、`ONTOLOGY_CHANGE_TYPES`、`ERROR_CODES.EVOLUTION_REF_INVALID` / `EVOLUTION_CYCLE` / `EVOLUTION_ALIAS_INVALID` | 五个标记字段；别名去空格去重升序；`deprecated` 只在为真时落库；全空返回 `undefined`（不落标记） |
+| SUPP-D1-EVO-03 | `OntologyReleaseDiffView`、`OntologyImpactView`、`KnowledgeOntologyImpactQueryPort`、`AgentAppOntologyBindingQueryPort`、`ONTOLOGY_IMPACT_*` | 四类变更（新增/修改/废弃/重命名）；影响段未装配时 `available=false` + 显式原因常量，计数为 0 不伪造 |
+| SUPP-D1-EVO-04 | `ONTOLOGY_EVOLUTION_TOOLS`、`ONTOLOGY_EVOLUTION_ACTIONS`、`ERROR_CODES.ARTIFACT_RELEASE_UNAVAILABLE` / `ARTIFACT_DIGEST_MISMATCH` | 5 个增补工具缺省不注册；制品导出为规范化 JSON 文本，独立于 REP-01 CSV/XLSX |
+
+`ONTOLOGY_RUNTIME_RULES` 中 REF-01 / INV-01 / INV-16 / INV-17 / INV-04 / R-06 逐条带 `yaml/` 的 `sourceRef`
+且不带 `supplementRef`；EVO-01~03 标 `origin='增补'` + `supplementRef='SUPP-D1-EVO-02'`，两类不混淆。
+
 ## 治理观测增补契约（Slice 9 后续增强）
 
 新增契约模块独立追加，不改既有 yaml 编号、既有 `PERMISSIONS` / `ROLES` / `BEHAVIORS` 与既有报表口径：
@@ -177,6 +194,11 @@ Q-06 / REP-06 已在 Slice 4 落地，查询权限仍只绑定 Q-06 行为，不
 R-02 判定与 REP-03 绑定统计所需投影由 `SkillBindingQueryPort` 提供，默认空实现使 R-02 恒通过、统计恒为 0；
 D4（Slice 6）落地后由组合根注入实现替换默认端口。**D2 的 `AgentAppBindingQueryPort` 签名保持不变**，
 技能侧并列新增端口而非扩展旧接口，避免波及 D2 既有实现与测试。
+
+D1-E 同口径：影响分析所需的知识库/实例投影由 `KnowledgeOntologyImpactQueryPort` 提供（D2 包内实现适配器），
+应用绑定投影由 `AgentAppOntologyBindingQueryPort` 提供（D4 未落地，默认空实现使该段显式标注不可用）；
+运行时制品跨域消费由 `OntologyRuntimeArtifactPort` 提供，默认 `UnavailableOntologyRuntimeArtifactPort` 返回 `null`。
+三个端口都是**新增并列接口**，既有 `AgentAppBindingQueryPort` / `OntologyExtractionSchemaPort` 签名不变。
 
 DSH 运行时不引入硬依赖，`dsh-contracts.ts` 是兜底的结构化契约，形状按上游真实 seam 对齐：
 `ToolDefinitionLike` 含 `output { schema, render }` 与异步 `execute`（`ToolRuntime.register` 要求），

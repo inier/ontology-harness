@@ -5,6 +5,8 @@
 **「本体建模」一级导航入口**（`@ontology-harness/client-kit` 的 `mountPanel`）。
 界面业务只依赖 `@ontology-harness/contracts` 的 `OntologyClientGatewayPort`（异步端口），
 通过 Typert Remote 访问 Host，不反向依赖 Host 实现包。
+Slice D1-E 以**增补区**（`ClientScreenSupplement`）在 S01~S03 之后交付演化治理能力：
+宿主四屏的元素清单、表格列、layout 逐字副本与 21 个行动点**一律不改**。
 
 ## 贡献内容
 
@@ -28,13 +30,27 @@
 S04 的三个增补元素（`dtpReleasedFrom`、`dtpReleasedTo`、`cboExportFormat`）与顶部汇总区一律带
 `supplementRef`（OPEN-02 / OPEN-04），不冒充 yaml 建模内容。
 
+### D1-E 增补区（挂既有宿主屏幕，不改宿主规格）
+
+| 增补区 | 宿主屏幕 | 增补编号 | 行动点 |
+| --- | --- | --- | --- |
+| `supOntoImpact` | S01 `frmOntologyModelList` | SUPP-D1-EVO-03 | `actOntoImpactAnalyze` |
+| `supOntoEvolution` | S02 `frmOntologyElementEdit` | SUPP-D1-EVO-02 | `actOntoEvolutionSave` |
+| `supOntoArtifact` | S03 `frmOntologyReleaseList` | SUPP-D1-EVO-01 | `actOntoArtifactView` |
+| `supOntoArtifactExport` | S03 `frmOntologyReleaseList` | SUPP-D1-EVO-04 | `actOntoArtifactExport` |
+| `supOntoReleaseDiff` | S03 `frmOntologyReleaseList` | SUPP-D1-EVO-03 | `actOntoReleaseDiff` |
+
+增补元素、表格列与行动点逐项带 `supplementRef`；行动点元数据（名称/类型/`behaviorRef`/`permissionRef`）
+逐字取自 `ONTOLOGY_EVOLUTION_ACTIONS` 台账。`package.json` 的 `ontologyHarness.client.supplements` 与代码清单逐项一致，
+由 `tests/ui-evolution-supplement.test.ts` 断言。**增补行动点 5 个与既有 21 个分开计数**。
+
 ## 目录
 
 | 目录 | 职责 |
 | --- | --- |
 | `src/menus.ts`、`src/client.ts` | MU 菜单、Client 清单与 `apply(ctx)` 入口（Node 台账 / 浏览器贡献双口径） |
-| `src/screens/` | 四屏规格、行动点绑定、layout 逐字副本 |
-| `src/controllers/` | `createOntologyUiController`（异步工厂）与四个屏幕控制器，行动点权限门禁与结果封装 |
+| `src/screens/` | 四屏规格、行动点绑定、layout 逐字副本；`evolution-supplement.ts` 登记 5 个增补区与行动点绑定 |
+| `src/controllers/` | `createOntologyUiController`（异步工厂）与四个屏幕控制器，行动点权限门禁与结果封装；`evolution.ts` 为增补区控制器（别名按 `;`/`；` 切分、废弃勾选转布尔、始终传 `evolution`） |
 | `src/remote/contribution.ts` | Remote 生成物装载缝：取 `@ontology-harness/ontology-modeling/remote` 的 **default** 出口交 `$mount`（装载器可注入，便于单测） |
 | `src/remote/gateway.ts` | `createOntologyRemoteGateway`：`ctx.remote.ontology` 的 RemoteResult → 网关契约（失败折 DomainError，code/中文/details 原样保留） |
 | `src/panel/adapters.ts` | S01~S04 四个 `ScreenAdapter`：控制器状态 → 规格驱动渲染层（rows 键名逐字等于表格列 field） |
@@ -42,6 +58,7 @@ S04 的三个增补元素（`dtpReleasedFrom`、`dtpReleasedTo`、`cboExportForm
 | `src/panel/action-dialogs.ts` | `ONTOLOGY_ACTION_DIALOGS`：S01/S02 发布与导入的面板层参数弹窗声明 |
 | `src/screens/action-inputs.ts` | 21 个行动点的必填入参映射，message 逐字取自控制器原文 |
 | `src/render/html.ts` | `renderScreenHtml` / `renderWorkspaceHtml` / `escapeHtml`，纯 TS 字符串渲染离线 HTML |
+| `src/render/supplement-html.ts` | 增补区渲染：`data-supplement-for/-id/-ref` 溯源属性、权限门禁按钮（`disabled` + `title` 缺失权限）、多用表格取数 |
 
 包根 `src/index.ts` 除菜单/屏幕/控制器/HTML 渲染与 `default` 插件对象外，也导出 `src/panel/` 的接线件
 （`createOntologyScreenAdapters`、`ONTOLOGY_ACTION_DIALOGS`、`ONTOLOGY_CONTEXT_KEYS`、`ontologyContextOf`），
@@ -57,12 +74,13 @@ S04 的三个增补元素（`dtpReleasedFrom`、`dtpReleasedTo`、`cboExportForm
 
 ## DSH 声明
 
-`package.json` 的 `dsh.client`：`id=ui-ontology`、**`platform=web`（上游必填，缺失即拒绝激活）**、
-`runtime=client`、`entry=./dist/client.js`，并列出菜单与 4 个屏幕。
-`runtime/entry/menus/screens` 是本项目自有清单字段，上游只读 `platform`。
+`package.json` 的 `dsh.client`：**`platform=web`（上游必填，缺失即拒绝激活）**与 `inject` 依赖服务清单。
+自有清单（`id=ui-ontology`、`runtime=client`、`entry=./lib/client.js`、菜单与 4 个屏幕）
+登记在 `ontologyHarness.client`，上游不解析。
+D1-E 另在 `ontologyHarness.client.supplements` 登记 5 个增补区（同属自有台账字段，上游不解析）。
 
 宿主真正解析的浏览器入口是 **`exports["./client"].default = ./lib/client.js`**（上游 `clientExportOf`
-要求字符串 `default`）；`import` 仍指向 `./dist/client.js` 供 Node 侧测试使用。
+要求字符串 `default`）。
 `lib/client.js` 由 `scripts/build-client.mjs` 用 esbuild 打成 browser CJS 后包 closure-factory 外壳，
 按 `window.__ModuleLoader__.load({id, factory})` 注册，`id` 等于包名；
 自有 workspace 源码（contracts、client-kit、Host 生成的 remote 客户端）全部内联，
@@ -176,8 +194,9 @@ S02 保存要求从表至少一行（由增加行/表格内编辑保证）。S04
 不含浏览器事件绑定与真实前端框架；真实 DSH 前端渲染验收属 Slice 8。
 
 真实 Host↔Client 链路集成与 21 行动点端到端演示位于组合包
-`@ontology-harness/ontology-harness-bundle`（`pnpm demo:ui`）；本包单测使用
-`tests/fake-gateway.ts` 桩，以保持只依赖契约的分层约束。
+`@ontology-harness/ontology-harness-bundle`（`pnpm demo:ui`，D1-E 另覆盖 5 个增补行动点）；本包单测使用
+`tests/fake-gateway.ts` 桩，以保持只依赖契约的分层约束；增补区单测自带
+`createFakeEvolutionGateway()` 桩，同样只依赖契约。
 组合包里面板页端到端用例走 vitest 别名指向 **`src` 而非 `dist`**、react/组件表/运行时为替身，
 属**源码级端到端，非 dist/真机**平台验收证据。
 

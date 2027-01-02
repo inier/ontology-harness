@@ -217,6 +217,24 @@ importers:
         specifier: workspace:*
         version: link:../../shared/contracts
 
+  packages/testing/evals:
+    dependencies:
+      '@ontology-harness/contracts':
+        specifier: workspace:*
+        version: link:../../shared/contracts
+      '@ontology-harness/knowledge-base':
+        specifier: workspace:*
+        version: link:../../knowledge/knowledge-base
+      '@ontology-harness/ontology-modeling':
+        specifier: workspace:*
+        version: link:../../ontology/modeling
+      '@ontology-harness/skill-management':
+        specifier: workspace:*
+        version: link:../../skill/management
+      '@ontology-harness/skill-management-bundle':
+        specifier: workspace:*
+        version: link:../../bundle/skill-management
+
 packages:
 
   '@ampproject/remapping@2.3.0':

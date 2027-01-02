@@ -2,6 +2,7 @@ import type {
   ElementType,
   EnabledStatus,
   ModelStatus,
+  OntologyEvolutionInput,
   Rep01ExportFormat,
   ValidationResult,
 } from '@ontology-harness/contracts';
@@ -26,6 +27,8 @@ export interface ElementInput {
   definitionContent: string;
   enabledStatus?: EnabledStatus;
   sortOrder?: number;
+  /** SUPP-D1-EVO-02 演化标记，随元素定义保存并冻结进发布快照 */
+  evolution?: OntologyEvolutionInput;
 }
 
 /** FUNC-01 新建本体模型 */
@@ -131,3 +134,29 @@ export interface ModelDetailInput {
 export interface ListReleasesInput extends PageInput {
   modelCode?: string;
 }
+
+/** SUPP-D1-EVO-02 维护单个元素的演化标记（FUNC-01 增补入口） */
+export interface SaveEvolutionInput {
+  modelCode: string;
+  elementType: ElementType;
+  elementKey: string;
+  /** 省略表示保留既有标记；空对象表示清除该元素的全部演化标记 */
+  evolution?: OntologyEvolutionInput;
+}
+
+/** SUPP-D1-EVO-01/04 按发布版本查询或导出运行时制品 */
+export interface RuntimeArtifactInput {
+  modelCode: string;
+  /** 省略时取该模型最新「可用」发布版本 */
+  releaseCode?: string;
+}
+
+/** SUPP-D1-EVO-03 两个发布版本的差异比对 */
+export interface ReleaseDiffInput {
+  modelCode: string;
+  fromReleaseCode: string;
+  toReleaseCode: string;
+}
+
+/** SUPP-D1-EVO-03 变更影响分析（入参与差异比对一致） */
+export type ImpactAnalyzeInput = ReleaseDiffInput;

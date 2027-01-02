@@ -14,6 +14,7 @@
     { "path": "packages/bundle/governance-observability" },
     { "path": "packages/skill/management" },
     { "path": "packages/client/ui-skill" },
-    { "path": "packages/bundle/skill-management" }
+    { "path": "packages/bundle/skill-management" },
+    { "path": "packages/testing/evals" }
   ]
 }
