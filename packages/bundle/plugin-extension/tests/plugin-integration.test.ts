@@ -11,6 +11,7 @@ import {
   type InstallPluginBundleView,
   type PluginCompatConfigView,
   type PluginListRowView,
+  type PluginManagerPort,
   type PluginStatusQueryView,
   type PagedView,
   type TogglePluginView,
@@ -390,5 +391,33 @@ describe('插件扩展域集成：端口注入与默认端口隔离', () => {
     const api: PluginApi = host.api;
     expect(api.queryPluginStatus(PLUGIN_DEMO_ACTOR).summary.totalBundles).toBe(3);
     host.dispose();
+  });
+
+  it('mountPluginHost 对非 LocalPluginManagerMock 的自定义端口显式抛错而不静默丢弃', () => {
+    const customPort: PluginManagerPort = {
+      listBundles: () => [],
+      listPlugins: () => [],
+      listActivations: () => [],
+      readProfileEnablement: () => [],
+      installBundle: () => {
+        throw new Error('自定义端口不应被调用');
+      },
+      uninstallBundle: () => {
+        throw new Error('自定义端口不应被调用');
+      },
+      writeActivationOverride: () => {
+        throw new Error('自定义端口不应被调用');
+      },
+      awaitCapabilitySettled: () => {
+        throw new Error('自定义端口不应被调用');
+      },
+    };
+    expect(() => mountPluginHost({ port: customPort })).toThrow(TypeError);
+    expect(() => mountPluginHost({ port: customPort })).toThrow(
+      'demo-host 仅支持 LocalPluginManagerMock 端口替身，不支持注入其他 PluginManagerPort 实现',
+    );
+    expect(() => mountPluginHost({ config: { port: customPort } })).toThrow(
+      'demo-host 仅支持 LocalPluginManagerMock 端口替身，不支持注入其他 PluginManagerPort 实现',
+    );
   });
 });

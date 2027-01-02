@@ -161,6 +161,10 @@ export interface FakeCtx {
   tools: ToolDefinitionLike[];
   emitted: { eventName: string; payload: unknown }[];
   logs: string[];
+  /** ctx.effect 收集到的 disposer */
+  disposers: (() => unknown)[];
+  /** 模拟宿主作用域销毁（可重复调用，disposer 只执行一次） */
+  dispose(): void;
 }
 
 export function fakeCtx(
@@ -170,15 +174,42 @@ export function fakeCtx(
   const tools: ToolDefinitionLike[] = [];
   const emitted: { eventName: string; payload: unknown }[] = [];
   const logs: string[] = [];
+  const disposers: (() => unknown)[] = [];
   const ctx: CordisContextLike = {
     provide: (name, service) => {
       provided.set(name, service);
     },
+    removeService: (name) => {
+      provided.delete(name);
+    },
+    effect(callback) {
+      const body = callback();
+      if (body === undefined) return;
+      if (typeof body === 'function') {
+        disposers.push(body);
+        return;
+      }
+      let next = body.next();
+      while (!next.done) {
+        const cleanup = next.value;
+        if (typeof cleanup !== 'function') {
+          throw new TypeError('fakeCtx 只回收同步 disposer');
+        }
+        disposers.push(cleanup);
+        next = body.next();
+      }
+    },
   };
   if (options.tools !== false) {
-    (ctx as { tools?: { register(tool: ToolDefinitionLike): void } }).tools = {
+    (ctx as {
+      tools?: { register(tool: ToolDefinitionLike): void; unregister(tool: ToolDefinitionLike): void };
+    }).tools = {
       register: (tool) => {
         tools.push(tool);
+      },
+      unregister: (tool) => {
+        const index = tools.indexOf(tool);
+        if (index >= 0) tools.splice(index, 1);
       },
     };
   }
@@ -194,7 +225,11 @@ export function fakeCtx(
       emitted.push({ eventName, payload });
     };
   }
-  return { ctx, provided, tools, emitted, logs };
+  const dispose = (): void => {
+    const pending = disposers.splice(0);
+    for (const cleanup of pending) cleanup();
+  };
+  return { ctx, provided, tools, emitted, logs, disposers, dispose };
 }
 
 export function rowOf(rows: readonly PluginListRowView[], pluginName: string): PluginListRowView {

@@ -147,7 +147,7 @@ export function createPluginTools(api: PluginApi, actor: ActorContext): ToolDefi
     },
     {
       name: 'plugin_bundle_uninstall',
-      description: '卸载组合包（FUNC-24）；仅已安装可卸载，逻辑删除组合包下插件投影与启用配置',
+      description: '卸载组合包（FUNC-24）；仅已安装可卸载，置组合包为未安装、插件项投影保留并复位启用配置',
       behaviorRef: 'FUNC-24',
       parameters: {
         type: 'object',

@@ -13,6 +13,7 @@ import {
   type ActorContext,
   type PluginExtensionPluginConfig,
   type PluginManagerMockSeed,
+  type PluginManagerPort,
   type PluginStore,
 } from '@ontology-harness/plugin-extension';
 
@@ -113,7 +114,7 @@ export const PLUGIN_DEMO_SEED: PluginManagerMockSeed = {
 export interface PluginHostMountOptions {
   readonly store?: PluginStore;
   readonly seed?: PluginManagerMockSeed;
-  readonly port?: LocalPluginManagerMock;
+  readonly port?: PluginManagerPort;
   /** 组合期配置（createPluginExtensionPlugin 入参） */
   readonly config?: PluginExtensionPluginConfig;
   /** 运行期配置（cordis.patch.yml 行内 config，apply 第二参） */
@@ -130,29 +131,58 @@ export interface MountedPluginHost {
   readonly logs: readonly string[];
   readonly events: readonly PluginDomainEvent[];
   readonly services: ReadonlyMap<string, unknown>;
-  /** 作用域销毁：执行 ctx.effect 收集到的 disposer */
+  /** 注销历程：每次 destroy 清理期间成功注销的工具名 */
+  readonly unregisteredTools: readonly string[];
+  /** 移除历程：每次 destroy 清理期间移除的服务键 */
+  readonly removedServices: readonly string[];
+  /** dispose 调用次数（用于核对重复销毁幂等） */
+  readonly disposeCount: number;
+  /** disposer 实际执行次数（第二次 dispose 不应再执行清理） */
+  readonly cleanupRunCount: number;
+  /** 作用域销毁：执行 ctx.effect 收集到的 disposer，重复调用幂等 */
   dispose(): void;
 }
 
 /** 按 cordis 口径装载插件扩展 Host 插件，返回可核对的装载回执 */
 export function mountPluginHost(options: PluginHostMountOptions = {}): MountedPluginHost {
   const store = options.store ?? createMemoryPluginStore();
-  const port =
-    options.port ?? options.config?.port ?? new LocalPluginManagerMock(options.seed ?? PLUGIN_DEMO_SEED);
+  const configuredPort = options.port ?? options.config?.port;
+  if (configuredPort !== undefined && !(configuredPort instanceof LocalPluginManagerMock)) {
+    throw new TypeError(
+      'demo-host 仅支持 LocalPluginManagerMock 端口替身，不支持注入其他 PluginManagerPort 实现',
+    );
+  }
   const resolvedPort =
-    port instanceof LocalPluginManagerMock ? port : new LocalPluginManagerMock(options.seed ?? PLUGIN_DEMO_SEED);
+    configuredPort instanceof LocalPluginManagerMock
+      ? configuredPort
+      : new LocalPluginManagerMock(options.seed ?? PLUGIN_DEMO_SEED);
   const tools: ToolDefinitionLike[] = [];
   const logs: string[] = [];
   const events: PluginDomainEvent[] = [];
   const services = new Map<string, unknown>();
+  const unregisteredTools: string[] = [];
+  const removedServices: string[] = [];
   const disposers: (() => unknown)[] = [];
+  let disposeCount = 0;
+  let cleanupRunCount = 0;
   const sink: PluginDomainEventSink = { publish: (event) => void events.push(event) };
 
   const ctx: CordisContextLike = {
     provide(name, service) {
       services.set(name, service);
     },
-    tools: { register: (tool) => void tools.push(tool) },
+    removeService(name) {
+      if (services.delete(name)) removedServices.push(name);
+    },
+    tools: {
+      register: (tool) => void tools.push(tool),
+      unregister: (tool) => {
+        const index = tools.indexOf(tool);
+        if (index < 0) return;
+        tools.splice(index, 1);
+        unregisteredTools.push(tool.name);
+      },
+    },
     logger: { info: (message) => void logs.push(message) },
     emit(_eventName, payload) {
       events.push(payload as PluginDomainEvent);
@@ -192,8 +222,25 @@ export function mountPluginHost(options: PluginHostMountOptions = {}): MountedPl
     logs,
     events,
     services,
+    get unregisteredTools() {
+      return unregisteredTools;
+    },
+    get removedServices() {
+      return removedServices;
+    },
+    get disposeCount() {
+      return disposeCount;
+    },
+    get cleanupRunCount() {
+      return cleanupRunCount;
+    },
     dispose(): void {
-      for (const dispose of disposers) dispose();
+      disposeCount += 1;
+      const pending = disposers.splice(0);
+      for (const dispose of pending) {
+        cleanupRunCount += 1;
+        dispose();
+      }
     },
   };
 }

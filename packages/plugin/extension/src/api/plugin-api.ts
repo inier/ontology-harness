@@ -94,7 +94,7 @@ export class PluginApi {
     };
   }
 
-  /** FUNC-24 卸载组合包：逻辑删除组合包下插件投影与启用配置，更新组合包为未安装 */
+  /** FUNC-24 卸载组合包：刷新投影置组合包为未安装，其插件项投影保留且启用配置复位未配置 */
   uninstallBundle(actor: ActorContext, input: BundleRefInput): UninstallPluginBundleView {
     assertPermission(actor, 'FUNC-24');
     return this.committed((uow) => {

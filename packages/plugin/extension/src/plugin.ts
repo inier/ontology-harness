@@ -5,6 +5,7 @@ import {
   type PluginDomainEvent,
   type PluginDomainEventSink,
   type PluginManagerPort,
+  type ToolDefinitionLike,
 } from '@ontology-harness/contracts';
 import type { ActorContext } from './dtos/index.js';
 import { PluginApi } from './api/plugin-api.js';
@@ -77,14 +78,30 @@ export function createPluginExtensionPlugin(config: PluginExtensionPluginConfig 
       const actor = options.actor ?? DEFAULT_PLUGIN_PLUGIN_ACTOR;
       const logger = ctx.logger ?? console;
       const registry = ctx.tools;
+      const registeredTools: ToolDefinitionLike[] = [];
       if (registry) {
-        const registered: string[] = [];
         for (const tool of createPluginTools(api, actor)) {
           registry.register(tool);
-          registered.push(tool.name);
+          registeredTools.push(tool);
         }
         // 工具注册回执经宿主 logger 落 stdout，是装载冒烟核对 plugin_* 工具的唯一取证来源
-        logger.info(`${PLUGIN_EXTENSION_PLUGIN_NAME}: registered tools: ${registered.join(', ')}`);
+        logger.info(
+          `${PLUGIN_EXTENSION_PLUGIN_NAME}: registered tools: ${registeredTools.map((tool) => tool.name).join(', ')}`,
+        );
+      }
+      let disposed = false;
+      const cleanup = (): void => {
+        if (disposed) return;
+        disposed = true;
+        if (registry?.unregister) {
+          for (const tool of registeredTools) registry.unregister(tool);
+        }
+        ctx.removeService?.(PLUGIN_EXTENSION_SERVICE_KEY);
+      };
+      if (ctx.effect) {
+        ctx.effect(function* () {
+          yield cleanup;
+        }, `${PLUGIN_EXTENSION_PLUGIN_NAME}: unregister tools and remove service`);
       }
     },
   };

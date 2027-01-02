@@ -209,6 +209,48 @@ describe('Host 插件入口', () => {
     expect(persisted.rows.find((row) => row.pluginName === 'skill-runner')?.installStatus).toBe('已安装');
   });
 
+  it('ctx.effect 注册作用域销毁清理：dispose 注销 8 个工具并移除服务，重复销毁幂等', () => {
+    const fake = fakeCtx();
+    createPluginExtensionPlugin({
+      store: createMemoryPluginStore(),
+      port: new LocalPluginManagerMock(DEFAULT_SEED),
+      actor: ACTOR,
+    }).apply(fake.ctx);
+    expect(fake.tools).toHaveLength(8);
+    expect(fake.provided.has(PLUGIN_EXTENSION_SERVICE_KEY)).toBe(true);
+    expect(fake.disposers).toHaveLength(1);
+
+    fake.dispose();
+    expect(fake.tools).toEqual([]);
+    expect(fake.provided.has(PLUGIN_EXTENSION_SERVICE_KEY)).toBe(false);
+    expect(fake.disposers).toEqual([]);
+
+    expect(() => fake.dispose()).not.toThrow();
+    expect(fake.tools).toEqual([]);
+    expect(fake.provided.has(PLUGIN_EXTENSION_SERVICE_KEY)).toBe(false);
+  });
+
+  it('最小宿主缺少 effect/unregister/removeService 钩子时装载不抛错且保持既有注册行为', () => {
+    const provided = new Map<string, unknown>();
+    const tools: string[] = [];
+    const minimal = {
+      provide(name: string, service: unknown) {
+        provided.set(name, service);
+      },
+      tools: {
+        register(tool: ToolDefinitionLike) {
+          tools.push(tool.name);
+        },
+      },
+      logger: { info: () => {} },
+    };
+    expect(() =>
+      createPluginExtensionPlugin({ store: createMemoryPluginStore() }).apply(minimal),
+    ).not.toThrow();
+    expect(provided.has(PLUGIN_EXTENSION_SERVICE_KEY)).toBe(true);
+    expect(tools).toHaveLength(8);
+  });
+
   it('默认导出即单例插件', () => {
     expect(pluginExtensionPlugin.name).toBe(PLUGIN_EXTENSION_PLUGIN_NAME);
     const fake = fakeCtx();
