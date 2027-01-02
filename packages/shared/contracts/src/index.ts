@@ -28,3 +28,7 @@ export * from './skill-client-gateway.js';
 export * from './client-gateway-ports.js';
 export * from './client-remote.js';
 export * from './client-runtime.js';
+export * from './report-rep05.js';
+export * from './plugin-manager-port.js';
+export * from './plugin-events.js';
+export * from './plugin-client-gateway.js';

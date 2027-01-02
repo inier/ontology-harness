@@ -58,6 +58,14 @@ export const ERROR_CODES = {
   SKILL_DESCRIPTION_TOO_LONG: 'SKILL_DESCRIPTION_TOO_LONG',
   /** 技能包内容不符合 DSH 技能格式（<name>/SKILL.md 或 <name>.md 的 frontmatter + 正文） */
   INVALID_SKILL_FORMAT: 'INVALID_SKILL_FORMAT',
+  /** DSH plugin-manager 桥接端口不可用或调用失败 */
+  PLUGIN_MANAGER_UNAVAILABLE: 'PLUGIN_MANAGER_UNAVAILABLE',
+  /** 插件包未安装或兼容状态不为「兼容」，不允许启用/停用（FUNC-25 前置） */
+  PLUGIN_INCOMPATIBLE: 'PLUGIN_INCOMPATIBLE',
+  /** 组合包安装失败（PluginManagerPort.installBundle 失败） */
+  PLUGIN_BUNDLE_INSTALL_FAILED: 'PLUGIN_BUNDLE_INSTALL_FAILED',
+  /** 组合包未安装，不允许卸载或刷新插件投影（FUNC-24 前置） */
+  PLUGIN_BUNDLE_NOT_INSTALLED: 'PLUGIN_BUNDLE_NOT_INSTALLED',
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];
