@@ -240,7 +240,7 @@ describe('插件扩展域端到端演示（Client 控制器驱动真实 Host 服
       '插件项已停用：@ontology-harness/ui-skill（禁用，插件能力撤销）',
     );
     expect(step('功能块 停用仅改本插件项状态').passed).toBe(true);
-    expect(step('功能块 卸载知识库组合包').message).toBe(
+    expect(step('功能块 卸载知识库功能块组合包').message).toBe(
       '组合包已卸载：@ontology-harness/knowledge-base-bundle（移除插件 2 个：@ontology-harness/knowledge-base、@ontology-harness/ui-knowledge）',
     );
     expect(step('功能块 卸载知识库组合包不影响技能管理与其他功能块').passed).toBe(true);

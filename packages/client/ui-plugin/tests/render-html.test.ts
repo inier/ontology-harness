@@ -335,7 +335,7 @@ describe('纯 TS HTML 渲染器（插件扩展域）', () => {
       ...FULL,
       message: '插件项已停用：core-graph & <b>能力撤销</b>',
     });
-    expect(html).toContain(PLUGIN_MANAGER_SCREEN.layout);
+    expect(html).toContain(escapeHtml(PLUGIN_MANAGER_SCREEN.layout));
     expect(html).toContain('MU 布局原型（yaml/mu-ui-model.yaml L1543~L1566）');
     expect(html).toContain('插件项已停用：core-graph &amp; &lt;b&gt;能力撤销&lt;/b&gt;');
     expect(html).not.toContain('& <b>能力撤销</b>');

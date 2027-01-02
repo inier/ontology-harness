@@ -240,7 +240,7 @@ describe('补丁子集解析器边界', () => {
 
   it('字段缺少所属行、缩进层级非法、缺分隔符、缺 id/name 均显式报错', () => {
     expect(() => parseCordisPatchRows('- insert:\n      id: orphan\n')).toThrowError(
-      /字段缺少所属行/,
+      /字段缺少所属挂载行/,
     );
     expect(() =>
       parseCordisPatchRows('- insert:\n    - id: a\n      name: b\n          deep: c\n'),
@@ -298,7 +298,7 @@ describe('功能块组合包装配核对与 D5-OPEN-05', () => {
       name: 'Agent 应用',
       openItem: 'D5-OPEN-05',
     });
-    expect(report.absentBlocks[0]?.note).toContain('D5-OPEN-05');
+    expect(report.absentBlocks[0]?.note).toContain('不虚构包名');
     expect(EXISTING_FUNCTIONAL_BLOCK_SPECS.map((spec) => spec.blockId)).not.toContain('agent');
     const runtimeJson = readJson<{
       bundlePackages: string[];
@@ -306,7 +306,7 @@ describe('功能块组合包装配核对与 D5-OPEN-05', () => {
       hostRowIds: string[];
       clientRowIds: string[];
       expectedTools: string[];
-    }>('../../../platform/runtime-version.json');
+    }>('../../../../platform/runtime-version.json');
     expect(runtimeJson.bundlePackages.some((name) => name.includes('agent'))).toBe(false);
     expect(runtimeJson.clientPackages.some((name) => name.includes('agent'))).toBe(false);
     expect(runtimeJson.hostRowIds).not.toContain('agent');

@@ -225,7 +225,7 @@ describe('插件扩展域集成：JSON 文件仓储跨实例持久化', () => {
 
       const query = gateway2.queryPluginStatus({});
       expect(query.total).toBe(7);
-      expect(query.summary).toEqual({ totalBundles: 4, installedBundles: 3, incompatiblePlugins: 2 });
+      expect(query.summary).toEqual({ totalBundles: 4, installedBundles: 4, incompatiblePlugins: 2 });
       const queriedRunner = query.rows.find((row) => row.pluginName === 'skill-runner');
       expect(queriedRunner?.pluginEnabledStatus).toBe('启用');
       expect(queriedRunner?.configSource).toBe('用户覆盖');

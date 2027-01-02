@@ -130,9 +130,10 @@ export class PluginQueryService {
       });
     }
     const activationByPlugin = new Map<string, PluginActivationRecord>();
+    const compareCode = (left: string, right: string): number => (left < right ? -1 : left > right ? 1 : 0);
     for (const activation of this.store.activations
       .list()
-      .sort((left, right) => left.activationCode.localeCompare(right.activationCode))) {
+      .sort((left, right) => compareCode(left.activationCode, right.activationCode))) {
       if (!activationByPlugin.has(activation.pluginName)) {
         activationByPlugin.set(activation.pluginName, activation);
       }

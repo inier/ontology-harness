@@ -218,8 +218,12 @@ describe('REP-05 口径常量逐字对齐 yaml/m7', () => {
       { expression: 'plugin.pluginName', direction: 'ASC' },
     ]);
     expect(REP05_PAGINATION).toEqual({ enabled: true, defaultPageSize: 20, maxPageSize: 100 });
-    expect(block).toContain('defaultPageSize: 20');
-    expect(block).toContain('maxPageSize: 100');
+    // REP-05 分页引用 yaml 共享锚点（pagination: *id001），逐项核对锚点定义与常量一致
+    expect(block).toContain('pagination: *id001');
+    const paginationAnchor = readFileSync(M7_PATH, 'utf8').replace(/\r\n/g, '\n');
+    expect(paginationAnchor).toContain(
+      'pagination: &id001\n    enabled: true\n    defaultPageSize: 20\n    maxPageSize: 100',
+    );
   });
 
   it('顶部汇总、导出格式与可选每页条数显式标注需求增补来源，不冒充 yaml 建模', () => {

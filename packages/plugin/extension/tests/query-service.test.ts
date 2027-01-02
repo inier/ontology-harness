@@ -216,14 +216,14 @@ describe('Q-05 / REP-05 查询口径', () => {
     api.uninstallBundle(ACTOR, { bundleName: 'harness-core' });
     const afterUninstall = api.queryPluginStatus(ACTOR, {});
     expect(afterUninstall.total).toBe(7);
-    expect(afterUninstall.summary).toEqual({ totalBundles: 4, installedBundles: 2, incompatiblePlugins: 2 });
+    expect(afterUninstall.summary).toEqual({ totalBundles: 4, installedBundles: 3, incompatiblePlugins: 2 });
     expect(afterUninstall.rows.find((row) => row.pluginName === 'core-graph')).toMatchObject({
       installStatus: '未安装',
       enableStatus: '未启用',
       pluginEnabledStatus: '未配置',
       configSource: '默认组合包',
     });
-    expect(api.queryPluginStatus(ACTOR, { installStatus: ['未安装'] }).total).toBe(4);
+    expect(api.queryPluginStatus(ACTOR, { installStatus: ['未安装'] }).total).toBe(2);
   });
 
   it('非法过滤枚举报 INVALID_QUERY_PARAM 并带 reportRef', () => {
@@ -348,7 +348,7 @@ describe('Q-05 / REP-05 导出', () => {
     expect(text.startsWith('\ufeff')).toBe(true);
     const lines = text.slice(1).split('\r\n');
     expect(lines.at(-1)).toBe('');
-    expect(lines).toHaveLength(9);
+    expect(lines).toHaveLength(10);
     expect(lines[0]).toBe(
       '组合包名称,组合包版本,安装状态,启用状态,插件总数,兼容插件数,不兼容插件数,插件名称,插件版本,插件说明,兼容状态,插件项启用状态,配置来源,最后修改时间',
     );

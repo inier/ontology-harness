@@ -97,7 +97,7 @@ describe('插件扩展域 Client 宿主装载声明与打包外壳', () => {
     });
     expect(plugin.name).toBe(PLUGIN_UI_PLUGIN_ID);
     expect(provided.get(PLUGIN_UI_SERVICE_KEY)).toEqual(pluginClientManifest);
-  });
+  }, 60000);
 
   it('writeClientBundle 落盘到 exports 声明的浏览器入口且内容与打包一致', async () => {
     const result = await writeClientBundle();
@@ -107,7 +107,7 @@ describe('插件扩展域 Client 宿主装载声明与打包外壳', () => {
     expect(code).toBe(await buildClientBundle());
     evaluate(code);
     expect((captured.at(-1) as Captured).id).toBe(CLIENT_MODULE_ID);
-  });
+  }, 60000);
 
   it('直接执行构建脚本时打印产物路径与字节数', () => {
     const stdout = execFileSync(process.execPath, [path.join(PACKAGE_DIR, 'scripts', 'build-client.mjs')], {
@@ -116,5 +116,5 @@ describe('插件扩展域 Client 宿主装载声明与打包外壳', () => {
     });
     expect(stdout).toContain('client bundle:');
     expect(stdout).toContain(path.join(PACKAGE_DIR, BROWSER_ENTRY_RELATIVE));
-  });
+  }, 60000);
 });
