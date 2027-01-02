@@ -55,8 +55,8 @@ describe('SUPP-EVAL-01 检索零命中拒答', () => {
     expect(view.totalHits).toBe(1);
     expect('refusal' in view).toBe(false);
     expect(Object.keys(view).sort()).toEqual([
-      'degraded',
       'degradeReason',
+      'degraded',
       'hits',
       'kbCode',
       'keyword',
@@ -100,7 +100,7 @@ describe('SUPP-EVAL-01 检索零命中拒答', () => {
     const doc = uploadDoc(harness, kb.kbCode, { content: '' });
     const triggered = harness.api.triggerParse(ACTOR, { docCode: doc.docCode });
     harness.api.runParseTask(ACTOR, { parseTaskId: triggered.task.parseTaskId });
-    expect(harness.api.getDocumentDetail(ACTOR, { docCode: doc.docCode }).docStatus).toBe('解析失败');
+    expect(harness.api.getDocumentDetail(ACTOR, { docCode: doc.docCode }).document.docStatus).toBe('解析失败');
     const view = harness.api.searchKnowledge(ACTOR, { kbCode: kb.kbCode, keyword: '供应商' });
     expect(view.totalHits).toBe(0);
     expect(view.refusal?.reason).toBe('NO_EVIDENCE');

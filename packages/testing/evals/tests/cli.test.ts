@@ -101,9 +101,11 @@ describe('SUPP-EVAL-03 评测命令行运行、报告落盘与退出码', () => 
   it('缺省输出到 artifacts/output/evidence 并写出 JSON / Markdown / 缺口清单', async () => {
     const cwd = makeTmpDir();
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-    const result = await runEvalCli([], { cwd, cases: cliCases }).finally(() =>
-      logSpy.mockRestore(),
-    );
+    let logs = '';
+    const result = await runEvalCli([], { cwd, cases: cliCases }).finally(() => {
+      logs = logSpy.mock.calls.map((call) => String(call[0])).join('\n');
+      logSpy.mockRestore();
+    });
     const expectedOutDir = path.join(cwd, 'artifacts', 'output', 'evidence');
     expect(result.outDir).toBe(expectedOutDir);
     expect(result.exitCode).toBe(0);
@@ -144,7 +146,6 @@ describe('SUPP-EVAL-03 评测命令行运行、报告落盘与退出码', () => 
       '### CLI-GAP 正常业务路径（FAIL_GAP）— 归属工单 10006',
     );
 
-    const logs = logSpy.mock.calls.map((call) => String(call[0])).join('\n');
     expect(logs).toContain('能力评测完成：共 2 条，PASS 1，FAIL 0，FAIL_GAP 1');
     expect(logs).toContain('正确率 50.0%');
     expect(logs).toContain(`评测报告（JSON）：${result.jsonPath}`);

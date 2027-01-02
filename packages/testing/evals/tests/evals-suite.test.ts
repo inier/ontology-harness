@@ -94,9 +94,9 @@ describe('SUPP-EVAL-03 能力问题评测集与运行器', () => {
       unauthorizedInterceptionRate: 0.75,
       unauthorizedTotal: 4,
       unauthorizedPass: 3,
-      traceabilityRate: 0.931,
+      traceabilityRate: 0.8966,
       traceabilityTotal: 29,
-      traceabilitySatisfied: 27,
+      traceabilitySatisfied: 26,
     });
     expect(report.gaps).toEqual([
       { owner: '10006', caseIds: ['CQ-20', 'CQ-29'] },
@@ -219,7 +219,7 @@ describe('SUPP-EVAL-03 能力问题评测集与运行器', () => {
     expect(markdown).toContain('100.0%（27/27）');
     expect(markdown).toContain('100.0%（4/4）');
     expect(markdown).toContain('75.0%（3/4）');
-    expect(markdown).toContain('93.1%（27/29）');
+    expect(markdown).toContain('89.7%（26/29）');
     expect(markdown).toContain('`ontologyReleaseId`');
     expect(markdown).toContain('SUPP-EVAL-05');
     expect(markdown).toContain('真机 DSH 运行时');

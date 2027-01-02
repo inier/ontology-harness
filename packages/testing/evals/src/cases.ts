@@ -572,7 +572,7 @@ export const EVAL_CASES: readonly EvalCase[] = [
   {
     id: 'CQ-11',
     category: '本体版本差异',
-    question: '已下线或已归档版本还能取运行时制品吗？',
+    question: '已停用（下线）或已归档版本还能取运行时制品吗？',
     expect: '两种状态均返回 ARTIFACT_RELEASE_UNAVAILABLE 与中文拒答原因',
     forbidden: '从不可用版本编译制品',
     requiredEvidence: ['ontologyReleaseId'],
@@ -584,10 +584,10 @@ export const EVAL_CASES: readonly EvalCase[] = [
         releaseCode: seed.releaseCode,
         action: '下线',
       });
-      await probe.denied('已下线版本取制品被拒', () => artifactOf(harness, seed.modelCode, seed.releaseCode), {
+      await probe.denied('已停用（下线）版本取制品被拒', () => artifactOf(harness, seed.modelCode, seed.releaseCode), {
         code: ERROR_CODES.ARTIFACT_RELEASE_UNAVAILABLE,
         message: '只能从已发布且可用的本体版本编译运行时制品',
-        detail: { key: 'releaseStatus', value: '已下线' },
+        detail: { key: 'releaseStatus', value: '已停用' },
       });
       await probe.denied('模型无可用版本时取制品被拒', () => artifactOf(harness, seed.modelCode), {
         code: ERROR_CODES.ARTIFACT_RELEASE_UNAVAILABLE,
@@ -684,7 +684,7 @@ export const EVAL_CASES: readonly EvalCase[] = [
       })) as UploadDocumentView;
       await harness.invoke('kb_document_parse', { docCode: uploaded.document.docCode });
       const drained = (await harness.invoke('kb_parse_task_run', {})) as ParseDocumentView[];
-      probe.eq('解析结论', drained[0]?.parseResult, '失败');
+      probe.eq('解析结论', drained[0]?.parseResult, '解析失败');
       probe.eq('文档状态', drained[0]?.document.docStatus, '解析失败');
       probe.eq(
         '解析失败中文原因',
@@ -868,7 +868,7 @@ export const EVAL_CASES: readonly EvalCase[] = [
         detail: { key: 'blockingAppCodes', value: ['APP-EVAL-01'] },
       });
       probe.eq('阻断明细带规则编号', details?.['ruleRef'], 'R-01');
-      harness.bindingQuery.set([bindingOf(kbCode, { bindingStatus: '已失效', appStatus: '草稿' })]);
+      harness.bindingQuery.set([bindingOf(kbCode, { bindingStatus: '失效', appStatus: '草稿' })]);
       const voided = (await harness.invoke('kb_void', { kbCode })) as VoidKnowledgeBaseView;
       probe.eq('解除绑定后可作废', voided.kbStatus, '已作废');
     },
@@ -893,7 +893,7 @@ export const EVAL_CASES: readonly EvalCase[] = [
         detail: { key: 'blockingBindingCount', value: 1 },
       });
       harness.skillBindingQuery.set([
-        skillBindingOf(seed.skillCode, { bindingStatus: '已失效', refHealthStatus: '需重新发布' }),
+        skillBindingOf(seed.skillCode, { bindingStatus: '失效', refHealthStatus: '需重新发布' }),
       ]);
       await probe.denied('已发布应用需重新发布阻断下架', () => harness.invoke('skill_remove', { skillCode: seed.skillCode }), {
         code: ERROR_CODES.R02,

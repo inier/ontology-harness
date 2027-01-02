@@ -31,9 +31,9 @@ function tool(name: string): ToolDefinitionLike {
   return found;
 }
 
-function newModel(): OntologyModelRecord {
+function newModel(modelName = '供应链本体'): OntologyModelRecord {
   return tool('ontology_model_save').handler({
-    modelName: '供应链本体',
+    modelName,
     businessDomain: '供应链',
   }) as OntologyModelRecord;
 }
@@ -165,7 +165,7 @@ describe('SUPP-EVAL-05 element_save 工具透传演化标记', () => {
       { ...SUPPLIER, evolution: { aliases: ['Vendor'], changeSummary: '补充别名' } },
       VALID_ELEMENTS[1],
     ]);
-    const viaEvolution = newModel();
+    const viaEvolution = newModel('供应链本体对照');
     saveElements(viaEvolution.modelCode, VALID_ELEMENTS);
     tool('ontology_evolution_save').handler({
       modelCode: viaEvolution.modelCode,
