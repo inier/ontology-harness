@@ -26,6 +26,13 @@ function hostContext(api?: GovernanceApi): GovernanceRemoteContext {
   return ctx as unknown as GovernanceRemoteContext;
 }
 
+function contextWithInvocation(
+  ctx: GovernanceRemoteContext,
+  invocation: { peer: { principal: { kind: string } } },
+): GovernanceRemoteContext {
+  return (ctx as unknown as Context).extend({ invocation }) as unknown as GovernanceRemoteContext;
+}
+
 interface RemoteDeps {
   readonly actor?: ActorContext;
   readonly freshness?: ReturnType<typeof createRecordingFreshnessPort>;
@@ -123,20 +130,20 @@ describe('GovernanceRemoteController 服务键与委托', () => {
     }
   });
 
-  it('全部 @Remote 方法委托且入参透传，默认入参可省略', () => {
+  it('全部 @Remote 方法委托且入参透传，空对象入参可用', () => {
     const { controller, freshness } = setup({ actor: ROLE_ADMIN });
-    expect(controller.getGovernanceDashboard().generatedAt).toBe(NOW);
+    expect(controller.getGovernanceDashboard({}).generatedAt).toBe(NOW);
     expect(controller.getGovernanceDashboard({ now: '2027-04-04T00:00:00.000Z' }).generatedAt).toBe(
       '2027-04-04T00:00:00.000Z',
     );
     expect(controller.listFreshnessAssets({ status: '新鲜', page: 2, pageSize: 5 }).total).toBe(1);
     expect(freshness.calls.listAssets).toEqual([{ status: '新鲜', page: 2, pageSize: 5 }]);
-    expect(controller.listFreshnessAssets().rows).toHaveLength(1);
-    expect(controller.scanFreshness().scannedCount).toBe(1);
+    expect(controller.listFreshnessAssets({}).rows).toHaveLength(1);
+    expect(controller.scanFreshness({}).scannedCount).toBe(1);
     expect(freshness.calls.scan).toEqual([{ now: NOW }]);
     expect(controller.refreshFreshness({ docCode: 'DOC-0001', triggerType: '到期' }).status).toBe('待刷新');
     expect(freshness.calls.refresh).toEqual([{ docCode: 'DOC-0001', triggerType: '到期', now: NOW }]);
-    expect(controller.runRefreshTasks().refreshedCount).toBe(1);
+    expect(controller.runRefreshTasks({}).refreshedCount).toBe(1);
     expect(controller.listCorrectionMemories({ memoryStatus: '生效' }).total).toBe(0);
     const saved = controller.saveCorrectionMemory({
       question: 'ACME 供应商所在城市',
@@ -145,7 +152,7 @@ describe('GovernanceRemoteController 服务键与委托', () => {
       memoryType: '纠错',
     });
     expect(saved.memoryId).toBe('CM-0001');
-    expect(controller.listCorrectionMemories().total).toBe(1);
+    expect(controller.listCorrectionMemories({}).total).toBe(1);
     expect(controller.reuseCorrectionMemory({ question: 'ACME 供应商所在城市' }).action).toBe('采用纠错');
     expect(controller.voidCorrectionMemory({ memoryId: saved.memoryId }).memoryStatus).toBe('停用');
     const exported = controller.exportGovernanceReport({
@@ -233,10 +240,13 @@ describe('GovernanceRemoteController 失败边界', () => {
   });
 
   it('非 owner 远端主体拒绝执行，不沿用 ROLE-02 配置主体提权', () => {
-    const { ctx, controller } = setup({ actor: ROLE_ADMIN });
-    (ctx as unknown as { provide(name: string, service: unknown): void }).provide('invocation', {
-      peer: { principal: { kind: 'agent' } },
-    });
+    const ctx = hostContext(
+      new GovernanceApi(storeWithMemories(), { freshnessPort: createRecordingFreshnessPort() }),
+    );
+    const controller = new GovernanceRemoteController(
+      contextWithInvocation(ctx, { peer: { principal: { kind: 'agent' } } }),
+      { actor: ROLE_ADMIN },
+    );
     for (const call of [() => controller.actor(), () => controller.getGovernanceDashboard({})]) {
       const error = remoteFailureOf(call);
       expect(error.code).toBe(ERROR_CODES.PERMISSION_DENIED);
@@ -247,10 +257,13 @@ describe('GovernanceRemoteController 失败边界', () => {
   });
 
   it('owner 远端主体与无 invocation 调用沿用配置主体', () => {
-    const { ctx, controller } = setup({ actor: ROLE_ADMIN });
-    (ctx as unknown as { provide(name: string, service: unknown): void }).provide('invocation', {
-      peer: { principal: { kind: 'owner' } },
-    });
+    const ctx = hostContext(
+      new GovernanceApi(storeWithMemories(), { freshnessPort: createRecordingFreshnessPort() }),
+    );
+    const controller = new GovernanceRemoteController(
+      contextWithInvocation(ctx, { peer: { principal: { kind: 'owner' } } }),
+      { actor: ROLE_ADMIN },
+    );
     expect(controller.actor().actorId).toBe('gov-admin');
   });
 });

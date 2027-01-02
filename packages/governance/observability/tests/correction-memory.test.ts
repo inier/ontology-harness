@@ -54,8 +54,8 @@ describe('纠错记忆台账查询 list', () => {
     const service = new CorrectionMemoryService(
       storeWithMemories(
         memoryRecord({ memoryId: 'CM-0001', id: 'a', memoryType: '纠错', memoryStatus: '生效', question: 'ACME 供应商所在城市', correction: '上海' }),
-        memoryRecord({ memoryId: 'CM-0002', id: 'b', memoryType: '拒答', memoryStatus: '待复核', question: '内部薪酬数据', wrongAnswer: '保密' }),
-        memoryRecord({ memoryId: 'CM-0003', id: 'c', memoryType: '反馈', memoryStatus: '停用', question: '财务口径' }),
+        memoryRecord({ memoryId: 'CM-0002', id: 'b', memoryType: '拒答', memoryStatus: '待复核', question: '内部薪酬数据', wrongAnswer: '保密', correction: '不应透露' }),
+        memoryRecord({ memoryId: 'CM-0003', id: 'c', memoryType: '反馈', memoryStatus: '停用', question: '财务口径', wrongAnswer: '旧口径', correction: '以财务系统为准' }),
       ),
     );
     expect(service.list(ROLE_ADMIN, { memoryType: '拒答' }).rows.map((r) => r.memoryId)).toEqual(['CM-0002']);

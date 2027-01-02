@@ -330,6 +330,7 @@ describe('纠错记忆台账适配器', () => {
       cboFilterMemoryStatus: ['待复核', '生效', '停用'],
       cboMemoryType: ['纠错', '拒答', '反馈'],
       cboMemoryStatus: ['待复核', '生效', '停用'],
+      cboExportFormat: ['CSV', 'XLSX'],
     });
     expect(view.selectedKey).toBeUndefined();
     expect(view.dialog).toBeUndefined();

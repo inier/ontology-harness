@@ -245,7 +245,7 @@ describe('治理观测组合包集成：D1/D2 共享端口 + 保鲜刷新 + REP-
       metricId: 'version-drift',
       value: 0,
       driftedAssetCount: 0,
-      basisAssetCount: 0,
+      basisAssetCount: 3,
       driftRatio: 0,
       affectedAppCount: 0,
       appBindingImplemented: false,

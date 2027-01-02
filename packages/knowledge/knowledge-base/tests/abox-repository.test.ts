@@ -195,6 +195,7 @@ describe('ABox 持久化（JsonFileKnowledgeStore）', () => {
       'linkInstances',
       'objectInstances',
       'parseTasks',
+      'refreshTasks',
       'voidTasks',
     ]);
     const reloaded = new JsonFileKnowledgeStore(file);
