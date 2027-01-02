@@ -10,7 +10,9 @@ import {
   markDeleted,
 } from '@ontology-harness/contracts';
 import type { PluginActivationRecord } from '../src/models/plugin-activation.js';
+import { escapeXml } from '../src/services/export/xlsx-writer.js';
 import { ACTOR, createHarness, installSkillSuite, seedActivation } from './helpers.js';
+import { readZipParts, sheetRows, sheetXml } from './zip-reader.js';
 
 function expectDomainError(work: () => unknown, code: string, messageContains: string): void {
   try {
@@ -139,11 +141,14 @@ describe('Q-05 / REP-05 查询口径', () => {
       ERROR_CODES.INVALID_QUERY_PARAM,
       '每页条数不得超过 100',
     );
+    let pageError: unknown;
     try {
       api.queryPluginStatus(ACTOR, { page: -1 });
     } catch (error) {
-      expect((error as DomainError).details).toMatchObject({ reportRef: 'REP-05', attribute: 'page', value: -1 });
+      pageError = error;
     }
+    expect(pageError).toBeInstanceOf(DomainError);
+    expect((pageError as DomainError).details).toMatchObject({ reportRef: 'REP-05', attribute: 'page', value: -1 });
   });
 
   it('C01~C06 过滤：AND 组合、空多选/空关键词 skipWhenParameterEmpty、关键词 LIKE 去空白不区分大小写', () => {
@@ -324,6 +329,63 @@ describe('Q-05 / REP-05 查询口径', () => {
       lastModifiedTime: '2027-01-01T00:00:00.000Z',
     });
   });
+
+  it('同名插件项跨两个组合包时按组合包预聚合且汇总不重复计数', () => {
+    const harness = createHarness({ refresh: false });
+    const now = ACTOR.now ?? '2026-12-31T10:00:00.000Z';
+    const ctx = { actorId: ACTOR.actorId, now };
+    for (const [bundleName, bundleVersion] of [
+      ['bundle-a', '1.0.0'],
+      ['bundle-b', '2.0.0'],
+    ] as const) {
+      harness.store.bundles.insert({
+        ...createBaseRecord(ctx, 'bnd'),
+        bundleName,
+        bundleVersion,
+        installStatus: '已安装',
+        enableStatus: '已启用',
+      });
+    }
+    for (const bundleName of ['bundle-a', 'bundle-b']) {
+      harness.store.packages.insert({
+        ...createBaseRecord(ctx, 'pkg'),
+        pluginName: 'shared-plugin',
+        pluginVersion: '1.0.0',
+        pluginDescription: '共享插件',
+        bundleName,
+        compatStatus: '兼容',
+      });
+    }
+    harness.store.activations.insert({
+      ...createBaseRecord(ctx, 'act'),
+      activationCode: 'AC-SHARED-1',
+      pluginName: 'shared-plugin',
+      enabledStatus: '启用',
+      configSource: '用户覆盖',
+      lastModifiedTime: now,
+    });
+    const result = harness.api.queryPluginStatus(ACTOR);
+    expect(result.total).toBe(2);
+    expect(result.rows.map((row) => `${row.bundleName}/${row.pluginName}`)).toEqual([
+      'bundle-a/shared-plugin',
+      'bundle-b/shared-plugin',
+    ]);
+    for (const row of result.rows) {
+      expect(row).toMatchObject({
+        pluginName: 'shared-plugin',
+        pluginCount: 1,
+        compatibleCount: 1,
+        incompatibleCount: 0,
+        pluginEnabledStatus: '启用',
+        configSource: '用户覆盖',
+      });
+    }
+    expect(result.summary).toEqual({
+      totalBundles: 2,
+      installedBundles: 2,
+      incompatiblePlugins: 0,
+    });
+  });
 });
 
 describe('Q-05 / REP-05 导出', () => {
@@ -367,7 +429,7 @@ describe('Q-05 / REP-05 导出', () => {
     expect(filteredText).not.toContain('core-graph');
   });
 
-  it('XLSX 导出：ZIP 魔数、文件名与 MIME、过滤后全量行数', () => {
+  it('XLSX 导出：ZIP 部件齐全、14 列表头逐字对齐、逐行逐列填充且过滤后全量导出', () => {
     const harness = createHarness();
     const api = harness.api;
     const exported = api.exportPluginStatus(ACTOR, { format: 'XLSX' });
@@ -378,9 +440,71 @@ describe('Q-05 / REP-05 导出', () => {
     expect(Array.from(exported.content.slice(0, 4))).toEqual([0x50, 0x4b, 0x03, 0x04]);
     expect(exported.content.length).toBeGreaterThan(500);
 
+    const zip = readZipParts(exported.content);
+    expect(zip.names).toEqual([
+      '[Content_Types].xml',
+      '_rels/.rels',
+      'xl/workbook.xml',
+      'xl/_rels/workbook.xml.rels',
+      'xl/worksheets/sheet1.xml',
+    ]);
+    expect(zip.parts.get('[Content_Types].xml')).toContain('/xl/worksheets/sheet1.xml');
+    expect(zip.parts.get('_rels/.rels')).toContain('Target="xl/workbook.xml"');
+    expect(zip.parts.get('xl/workbook.xml')).toContain(
+      '<sheet name="插件与组合包启用状态" sheetId="1" r:id="rId1"/>',
+    );
+    expect(zip.parts.get('xl/_rels/workbook.xml.rels')).toContain('Target="worksheets/sheet1.xml"');
+
+    const xml = sheetXml(zip);
+    const rows = sheetRows(xml);
+    const labels = REP05_RESULT_COLUMNS.map((column) => REP05_COLUMN_LABELS[column]);
+    expect(labels).toHaveLength(14);
+    expect(rows[0]).toEqual(labels);
+    expect(xml).toContain('<c r="A1" t="inlineStr"><is><t>组合包名称</t></is></c>');
+    expect(rows).toEqual([
+      labels,
+      ['harness-core', '1.0.0', '已安装', '已启用', '2', '2', '0', 'core-audit', '1.0.0', '', '兼容', '未配置', '默认组合包', ''],
+      ['harness-core', '1.0.0', '已安装', '已启用', '2', '2', '0', 'core-graph', '1.0.0', '图谱投影', '兼容', '未配置', '默认组合包', ''],
+      ['knowledge-suite', '0.9.0', '已安装', '已启用', '2', '1', '0', 'kb-indexer', '0.9.0', '知识索引', '兼容', '未配置', '默认组合包', ''],
+      ['knowledge-suite', '0.9.0', '已安装', '已启用', '2', '1', '0', 'kb-legacy', '0.9.0', '旧版知识适配', '未知', '未配置', '默认组合包', ''],
+      ['legacy-bridge', '0.5.0', '已安装', '已启用', '1', '0', '1', 'legacy-bridge-plugin', '0.5.0', '旧版桥接项', '不兼容', '未配置', '默认组合包', ''],
+      ['skill-suite', '1.2.0', '未安装', '未启用', '2', '1', '1', 'skill-lint', '1.2.0', '', '不兼容', '未配置', '默认组合包', ''],
+      ['skill-suite', '1.2.0', '未安装', '未启用', '2', '1', '1', 'skill-runner', '1.2.0', '技能执行器', '兼容', '未配置', '默认组合包', ''],
+    ]);
+    expect(rows).toHaveLength(exported.rowCount + 1);
+    for (const row of rows) expect(row).toHaveLength(REP05_RESULT_COLUMNS.length);
+    expect(xml).toContain('<c r="E2"><v>2</v></c>');
+    expect(xml).toContain('<c r="F2"><v>2</v></c>');
+    expect(xml).toContain('<c r="G2"><v>0</v></c>');
+    expect(xml).toContain('<c r="H2" t="inlineStr"><is><t>core-audit</t></is></c>');
+    // 空值省略单元格：core-audit 无插件说明与最后修改时间，全部行均无最后修改时间
+    expect(xml).not.toContain('<c r="J2"');
+    expect(xml).not.toContain('<c r="N2"');
+    expect(xml).not.toContain('<c r="N8"');
+    // 文本走 inlineStr、数值走 <v>，无 sharedStrings 依赖
+    expect(zip.names.some((name) => name.includes('sharedStrings'))).toBe(false);
+    for (const match of xml.matchAll(/<c r="([A-Z]+\d+)"([^>]*)>([\s\S]*?)<\/c>/g)) {
+      if (match[2]!.includes('t="inlineStr"')) {
+        expect(match[3], `${match[1]} 文本单元格应使用 inlineStr`).toMatch(/^<is><t>[\s\S]*<\/t><\/is>$/);
+      } else {
+        expect(match[2], `${match[1]} 数值单元格不应带类型属性`).toBe('');
+        expect(match[3], `${match[1]} 数值单元格应使用 <v>`).toMatch(/^<v>\d+<\/v>$/);
+      }
+    }
+
     const filtered = api.exportPluginStatus(ACTOR, { format: 'XLSX', pageSize: 1, compatStatus: ['兼容'] });
     expect(filtered.rowCount).toBe(4);
     expect(filtered.content).toBeInstanceOf(Uint8Array);
+    const filteredRows = sheetRows(sheetXml(readZipParts(filtered.content)));
+    expect(filteredRows).toHaveLength(filtered.rowCount + 1);
+    expect(filteredRows[0]).toEqual(labels);
+    expect(filteredRows.slice(1).map((row) => row[7])).toEqual([
+      'core-audit',
+      'core-graph',
+      'kb-indexer',
+      'skill-runner',
+    ]);
+    expect(filteredRows.slice(1).map((row) => row[10])).toEqual(['兼容', '兼容', '兼容', '兼容']);
   });
 
   it('导出格式非法报 INVALID_QUERY_PARAM', () => {
@@ -392,7 +516,10 @@ describe('Q-05 / REP-05 导出', () => {
     );
   });
 
-  it('XLSX 写入器对空值与 XML 特殊字符编码正确（通过导出过滤散布数据）', () => {
+  it('XLSX 写入器：XML 特殊字符转义、空值单元格省略且不产生额外行列', () => {
+    expect(escapeXml(`A&B <tag> "quote" 'single'`)).toBe(
+      'A&amp;B &lt;tag&gt; &quot;quote&quot; &apos;single&apos;',
+    );
     const harness = createHarness();
     const now = ACTOR.now ?? '2026-12-31T10:00:00.000Z';
     harness.store.packages.insert({
@@ -405,6 +532,18 @@ describe('Q-05 / REP-05 导出', () => {
     });
     const exported = harness.api.exportPluginStatus(ACTOR, { format: 'XLSX', pluginKeyword: 'xml' });
     expect(exported.rowCount).toBe(1);
-    expect(exported.content[0]).toBe(0x50);
+    expect(Array.from(exported.content.slice(0, 4))).toEqual([0x50, 0x4b, 0x03, 0x04]);
+    const xml = sheetXml(readZipParts(exported.content));
+    const rows = sheetRows(xml);
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toHaveLength(REP05_RESULT_COLUMNS.length);
+    expect(rows[1]?.[7]).toBe('xml-plugin');
+    expect(rows[1]?.[9]).toBe('A&amp;B &lt;tag&gt; &quot;quote&quot;');
+    expect(xml).toContain(
+      '<c r="J2" t="inlineStr"><is><t>A&amp;B &lt;tag&gt; &quot;quote&quot;</t></is></c>',
+    );
+    expect(xml).not.toContain('A&B <tag> "quote"');
+    expect(xml).not.toContain('<tag>');
+    expect((xml.match(/<row r="/g) ?? []).length).toBe(2);
   });
 });

@@ -10,6 +10,7 @@ import {
 } from '@ontology-harness/contracts';
 import { PLUGIN_SCREENS } from '@ontology-harness/ui-plugin';
 import { runPluginDemo, type PluginDemoReport, type PluginDemoStep } from '../src/index.js';
+import { readZipParts, sheetRows, sheetXml } from '../src/xlsx-inspect.js';
 
 const outDir = mkdtempSync(join(tmpdir(), 'plugin-extension-demo-test-'));
 let report: PluginDemoReport;
@@ -196,6 +197,10 @@ describe('插件扩展域端到端演示（Client 控制器驱动真实 Host 服
     expect(step('S19 导出默认 XLSX 全量结果').message).toBe(
       '已导出 7 行（XLSX）：REP-05-插件与组合包启用状态.xlsx',
     );
+    expect(step('S19 XLSX 导出 ZIP/OOXML 结构、14 列表头与逐行对齐').passed).toBe(true);
+    expect(step('S19 XLSX 导出 ZIP/OOXML 结构、14 列表头与逐行对齐').message).toBe(
+      'format=XLSX rows=7 parts=5 xmlRows=8 error=无',
+    );
     expect(step('S19 导出 CSV 全量结果').message).toBe(
       '已导出 7 行（CSV）：REP-05-插件与组合包启用状态.csv',
     );
@@ -256,6 +261,16 @@ describe('插件扩展域端到端演示（Client 控制器驱动真实 Host 服
     );
   });
 
+  it('宿主作用域销毁通过 ctx.effect 清理并支持重复 dispose 幂等', () => {
+    for (const name of ['B/ctx.emit 宿主作用域销毁幂等', '功能块 契约桩宿主作用域销毁幂等']) {
+      const disposeStep = step(name);
+      expect(disposeStep.passed).toBe(true);
+      expect(disposeStep.message).toBe(
+        'secondOk=true disposeCount=2 cleanup=1 tools=0 service=false unregistered=8 removed=pluginExtension',
+      );
+    }
+  });
+
   it('产物完整：离线 HTML、功能块核对 HTML、日志、报告与导出文件', () => {
     expect(existsSync(report.htmlPath)).toBe(true);
     expect(existsSync(report.blocksHtmlPath)).toBe(true);
@@ -292,6 +307,27 @@ describe('插件扩展域端到端演示（Client 控制器驱动真实 Host 服
 
     const xlsx = readFileSync(report.exportPaths[0] as string);
     expect([xlsx[0], xlsx[1], xlsx[2], xlsx[3]]).toEqual([0x50, 0x4b, 0x03, 0x04]);
+    const xlsxParts = readZipParts(new Uint8Array(xlsx));
+    expect(xlsxParts.names).toEqual([
+      '[Content_Types].xml',
+      '_rels/.rels',
+      'xl/workbook.xml',
+      'xl/_rels/workbook.xml.rels',
+      'xl/worksheets/sheet1.xml',
+    ]);
+    const xlsxRows = sheetRows(sheetXml(xlsxParts));
+    expect(xlsxRows[0]).toEqual(REP05_RESULT_COLUMNS.map((column) => REP05_COLUMN_LABELS[column]));
+    expect(xlsxRows).toHaveLength(8);
+    expect(xlsxRows.every((row) => row.length === 14)).toBe(true);
+    expect(xlsxRows.slice(1).map((row) => row[7])).toEqual([
+      'core-audit',
+      'core-graph',
+      'kb-indexer',
+      'kb-legacy',
+      'legacy-bridge-plugin',
+      'skill-lint',
+      'skill-runner',
+    ]);
     const csv = readFileSync(report.exportPaths[1] as string);
     expect([csv[0], csv[1], csv[2]]).toEqual([0xef, 0xbb, 0xbf]);
     const csvText = csv.toString('utf8');

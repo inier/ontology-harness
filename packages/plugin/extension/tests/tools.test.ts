@@ -3,6 +3,8 @@ import {
   DomainError,
   ERROR_CODES,
   PLUGIN_CAPABILITY_SETTLED,
+  REP05_COLUMN_LABELS,
+  REP05_RESULT_COLUMNS,
   type PluginBundleView,
   type PluginCompatConfigView,
   type PluginListRowView,
@@ -15,6 +17,7 @@ import type { PagedView } from '@ontology-harness/contracts';
 import { adaptPluginTool, PLUGIN_TOOL_OUTPUT_SCHEMA, renderPluginToolValue } from '../src/api/tool-adapter.js';
 import { createPluginTools } from '../src/api/tools.js';
 import { ACTOR, NO_ROLE, createHarness } from './helpers.js';
+import { readZipParts, sheetRows, sheetXml } from './zip-reader.js';
 
 const TOOL_NAMES = [
   'plugin_bundle_list',
@@ -261,6 +264,32 @@ describe('plugin_* 工具主路径（一律经 execute 出口）', () => {
     expect(xlsx.fileName).toBe('REP-05-插件与组合包启用状态.xlsx');
     expect(xlsx.rowCount).toBe(7);
     expect(xlsx.content.slice(0, 4)).toEqual([0x50, 0x4b, 0x03, 0x04]);
+    const xlsxXml = sheetXml(readZipParts(new Uint8Array(xlsx.content)));
+    const xlsxRows = sheetRows(xlsxXml);
+    const labels = REP05_RESULT_COLUMNS.map((column) => REP05_COLUMN_LABELS[column]);
+    expect(xlsxRows[0]).toEqual(labels);
+    expect(xlsxRows).toHaveLength(xlsx.rowCount + 1);
+    expect(xlsxRows.slice(1).map((row) => row[7])).toEqual([
+      'core-audit',
+      'core-graph',
+      'kb-indexer',
+      'kb-legacy',
+      'legacy-bridge-plugin',
+      'skill-lint',
+      'skill-runner',
+    ]);
+    expect(xlsxRows.slice(1).map((row) => row[0])).toEqual([
+      'harness-core',
+      'harness-core',
+      'knowledge-suite',
+      'knowledge-suite',
+      'legacy-bridge',
+      'skill-suite',
+      'skill-suite',
+    ]);
+    expect(xlsxRows.every((row) => row.length === REP05_RESULT_COLUMNS.length)).toBe(true);
+    expect(xlsxXml).toContain('<c r="H2" t="inlineStr"><is><t>core-audit</t></is></c>');
+    expect(xlsxXml).toContain('<c r="E2"><v>2</v></c>');
   });
 
   it('工具沿用 PluginApi 权限守卫与业务异常（不吞 DomainError）', async () => {

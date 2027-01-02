@@ -12,6 +12,7 @@ import {
   PLUGIN_EXTENSION_PLUGIN_NAME,
   PLUGIN_EXTENSION_SERVICE_KEY,
   createPluginClientGateway,
+  escapeXml,
   type ActorContext,
   type PluginApi,
 } from '@ontology-harness/plugin-extension';
@@ -25,6 +26,7 @@ import {
   type UiActionResult,
 } from '@ontology-harness/ui-plugin';
 import { mountPluginHost, PLUGIN_DEMO_ACTOR } from './demo-host.js';
+import { readZipParts, sheetRows, sheetXml } from './xlsx-inspect.js';
 import {
   ABSENT_FUNCTIONAL_BLOCKS,
   EXISTING_FUNCTIONAL_BLOCK_SPECS,
@@ -981,8 +983,40 @@ export function runPluginDemo(outDir: string): PluginDemoReport {
   // 导出主路径：XLSX 默认格式 → CSV → 过滤后 CSV → 非法格式/表单边界
   const xlsxResult = act('S19 导出默认 XLSX 全量结果', S19, 'actPluginQueryExport');
   const xlsxView = ui.pluginQuery.state().lastExport;
+  const xlsxQueryRows = ui.pluginQuery.state().rows;
+  const expectedXlsxLabels = REP05_RESULT_COLUMNS.map(
+    (column) => REP05_COLUMN_LABELS[column],
+  );
+  const expectedXlsxRows = xlsxQueryRows.map((row) =>
+    REP05_RESULT_COLUMNS.map((column) => {
+      const value = row[column] as string | number | null;
+      if (value === null) return '';
+      return typeof value === 'number' ? String(value) : escapeXml(value);
+    }),
+  );
+  let xlsxPartNames: string[] = [];
+  let xlsxWorkbook = '';
+  let xlsxSheetXml = '';
+  let xlsxRows: string[][] = [];
+  let xlsxParseError: string | null = null;
+  try {
+    const parts = readZipParts(new Uint8Array(xlsxView?.content ?? []));
+    xlsxPartNames = parts.names;
+    xlsxWorkbook = parts.parts.get('xl/workbook.xml') ?? '';
+    xlsxSheetXml = sheetXml(parts);
+    xlsxRows = sheetRows(xlsxSheetXml);
+  } catch (error) {
+    xlsxParseError = error instanceof Error ? error.message : String(error);
+  }
+  const expectedXlsxParts = [
+    '[Content_Types].xml',
+    '_rels/.rels',
+    'xl/workbook.xml',
+    'xl/_rels/workbook.xml.rels',
+    'xl/worksheets/sheet1.xml',
+  ];
   local(
-    'S19 XLSX 导出字节头与行数正确',
+    'S19 XLSX 导出 ZIP/OOXML 结构、14 列表头与逐行对齐',
     S19,
     'btnExport',
     xlsxResult.ok &&
@@ -992,8 +1026,25 @@ export function runPluginDemo(outDir: string): PluginDemoReport {
       xlsxView?.content[0] === 0x50 &&
       xlsxView?.content[1] === 0x4b &&
       xlsxView?.content[2] === 0x03 &&
-      xlsxView?.content[3] === 0x04,
-    `format=${xlsxView?.format ?? 'null'} rows=${xlsxView?.rowCount ?? 0} head=${xlsxView ? Array.from(xlsxView.content.slice(0, 4)).join(',') : '无'}`,
+      xlsxView?.content[3] === 0x04 &&
+      xlsxParseError === null &&
+      xlsxPartNames.join(',') === expectedXlsxParts.join(',') &&
+      !xlsxPartNames.includes('xl/sharedStrings.xml') &&
+      xlsxWorkbook.includes('name="插件与组合包启用状态"') &&
+      xlsxRows.length === xlsxView.rowCount + 1 &&
+      xlsxRows[0]?.join('|') === expectedXlsxLabels.join('|') &&
+      xlsxRows.every((row) => row.length === REP05_RESULT_COLUMNS.length) &&
+      xlsxRows
+        .slice(1)
+        .every(
+          (row, rowIndex) =>
+            row.join('|') === (expectedXlsxRows[rowIndex] ?? []).join('|'),
+        ) &&
+      xlsxSheetXml.includes('<c r="E2"><v>2</v></c>') &&
+      xlsxSheetXml.includes('<c r="H2" t="inlineStr"><is><t>core-audit</t></is></c>') &&
+      !xlsxSheetXml.includes('<c r="J2"') &&
+      !xlsxSheetXml.includes('<c r="N2"'),
+    `format=${xlsxView?.format ?? 'null'} rows=${xlsxView?.rowCount ?? 0} parts=${xlsxPartNames.length} xmlRows=${xlsxRows.length} error=${xlsxParseError ?? '无'}`,
   );
   ui.pluginQuery.setExportFormat('CSV');
   local(
@@ -1126,7 +1177,26 @@ export function runPluginDemo(outDir: string): PluginDemoReport {
     `events=${emittedEvents.map((event) => `${event.eventName}:${event.pluginName}:${event.capabilityStatus}`).join(',')}`,
   );
   hostB.dispose();
-  ledgerB.local('B/ctx.emit 宿主作用域销毁幂等', 'all', 'dispose', true, 'dispose 已执行');
+  let secondDisposeBOk = true;
+  try {
+    hostB.dispose();
+  } catch {
+    secondDisposeBOk = false;
+  }
+  ledgerB.local(
+    'B/ctx.emit 宿主作用域销毁幂等',
+    'all',
+    'dispose',
+    secondDisposeBOk &&
+      hostB.disposeCount === 2 &&
+      hostB.cleanupRunCount === 1 &&
+      hostB.tools.length === 0 &&
+      !hostB.services.has(PLUGIN_EXTENSION_SERVICE_KEY) &&
+      hostB.unregisteredTools.length === 8 &&
+      hostB.unregisteredTools.every((name) => name.startsWith('plugin_')) &&
+      hostB.removedServices.join(',') === PLUGIN_EXTENSION_SERVICE_KEY,
+    `secondOk=${secondDisposeBOk} disposeCount=${hostB.disposeCount} cleanup=${hostB.cleanupRunCount} tools=${hostB.tools.length} service=${hostB.services.has(PLUGIN_EXTENSION_SERVICE_KEY)} unregistered=${hostB.unregisteredTools.length} removed=${hostB.removedServices.join(',')}`,
+  );
 
   // ---- 组合 C：功能块组合包契约桩独立启用/停用/卸载互不影响（D5-OPEN-05 不虚构 Agent 包）----
   const blockSeed = createFunctionalBlockSeed(blockAudit);
@@ -1219,7 +1289,26 @@ export function runPluginDemo(outDir: string): PluginDemoReport {
     message: '所属组合包未安装，不允许启用/停用插件项',
   });
   hostC.dispose();
-  ledgerC.local('功能块 契约桩宿主作用域销毁幂等', 'all', 'dispose', true, 'dispose 已执行');
+  let secondDisposeCOk = true;
+  try {
+    hostC.dispose();
+  } catch {
+    secondDisposeCOk = false;
+  }
+  ledgerC.local(
+    '功能块 契约桩宿主作用域销毁幂等',
+    'all',
+    'dispose',
+    secondDisposeCOk &&
+      hostC.disposeCount === 2 &&
+      hostC.cleanupRunCount === 1 &&
+      hostC.tools.length === 0 &&
+      !hostC.services.has(PLUGIN_EXTENSION_SERVICE_KEY) &&
+      hostC.unregisteredTools.length === 8 &&
+      hostC.unregisteredTools.every((name) => name.startsWith('plugin_')) &&
+      hostC.removedServices.join(',') === PLUGIN_EXTENSION_SERVICE_KEY,
+    `secondOk=${secondDisposeCOk} disposeCount=${hostC.disposeCount} cleanup=${hostC.cleanupRunCount} tools=${hostC.tools.length} service=${hostC.services.has(PLUGIN_EXTENSION_SERVICE_KEY)} unregistered=${hostC.unregisteredTools.length} removed=${hostC.removedServices.join(',')}`,
+  );
 
   // ---- 行动点覆盖与渲染产物 ----
   const allActionIds = ui.screens.flatMap((screen) => screen.actions.map((action) => action.actionId));
